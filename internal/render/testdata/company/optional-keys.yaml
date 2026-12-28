@@ -44,9 +44,7 @@ providers:
       optional_keys:
       - .npmrc
 roles:
-- contact:
-    slack_user_id: U0FOUNDER
-  handle: founder
+- handle: founder
   kind: human
   name: founder
 units:

@@ -47,24 +47,28 @@ func unitType(t v1alpha1.UnitType) string {
 // crewletNone is how Crewlet spells the absence of a backend.
 const crewletNone = "none"
 
-func trackerBackend(b v1alpha1.TrackerBackend) string {
-	switch b {
+func trackerBackend(t v1alpha1.TrackerSettings) string {
+	switch t.Backend {
 	case v1alpha1.TrackerWorklet:
 		return "worklet"
 	case v1alpha1.TrackerJira:
 		return "jira"
+	case v1alpha1.TrackerModule:
+		return t.Connection
 	case v1alpha1.TrackerNone:
 		return crewletNone
 	}
 	return ""
 }
 
-func knowledgeBackend(b v1alpha1.KnowledgeBackend) string {
-	switch b {
+func knowledgeBackend(k *v1alpha1.KnowledgeSettings) string {
+	switch k.Backend {
 	case v1alpha1.KnowledgeDoclet:
 		return "doclet"
 	case v1alpha1.KnowledgeConfluence:
 		return "confluence"
+	case v1alpha1.KnowledgeModule:
+		return k.Connection
 	case v1alpha1.KnowledgeNone:
 		return crewletNone
 	}
@@ -310,14 +314,11 @@ func seatCredentialKind(k v1alpha1.SeatCredentialKind) string {
 		return VendorAtlassian
 	case v1alpha1.SeatCredentialGoogleCloud:
 		return VendorGoogleCloud
-	case v1alpha1.SeatCredentialSlack:
-		return VendorSlack
 	}
 	return ""
 }
 
-// The level names Google Analytics', Google Ads', Search Console's, Google
-// Play's, AdMob's, AdSense's, Apple Ads' and Meta Ads' seats share in Crewlet.
+// The level names Google Play's and Meta Ads' seats share in Crewlet.
 const (
 	levelRead       = "read"
 	levelOperate    = "operate"
@@ -343,71 +344,6 @@ func googleCloudLevel(l v1alpha1.GoogleCloudLevel) string {
 	case v1alpha1.GoogleCloudLevelOperator:
 		return "operator"
 	case v1alpha1.GoogleCloudLevelAdminister:
-		return levelAdminister
-	}
-	return ""
-}
-
-// googleAnalyticsLevel maps onto a seat's Google Analytics level. Unset maps
-// to nothing, which Crewlet reads as read.
-func googleAnalyticsLevel(l v1alpha1.GoogleAnalyticsLevel) string {
-	switch l {
-	case v1alpha1.GoogleAnalyticsLevelRead:
-		return levelRead
-	case v1alpha1.GoogleAnalyticsLevelOperate:
-		return levelOperate
-	case v1alpha1.GoogleAnalyticsLevelAdminister:
-		return levelAdminister
-	}
-	return ""
-}
-
-// googleAnalyticsRole maps onto a seat's Google Analytics role. Unset maps to
-// nothing, which Crewlet reads as Operate's own, Editor's.
-func googleAnalyticsRole(r v1alpha1.GoogleAnalyticsRole) string {
-	if r == v1alpha1.GoogleAnalyticsRoleMarketer {
-		return "marketer"
-	}
-	return ""
-}
-
-// adMobLevel maps onto a seat's AdMob level. Unset maps to nothing, which
-// Crewlet reads as read.
-func adMobLevel(l v1alpha1.AdMobLevel) string {
-	switch l {
-	case v1alpha1.AdMobLevelRead:
-		return levelRead
-	case v1alpha1.AdMobLevelOperate:
-		return levelOperate
-	case v1alpha1.AdMobLevelAdminister:
-		return levelAdminister
-	}
-	return ""
-}
-
-// adSenseLevel maps onto a seat's AdSense level. Unset maps to nothing, which
-// Crewlet reads as read.
-func adSenseLevel(l v1alpha1.AdSenseLevel) string {
-	switch l {
-	case v1alpha1.AdSenseLevelRead:
-		return levelRead
-	case v1alpha1.AdSenseLevelOperate:
-		return levelOperate
-	case v1alpha1.AdSenseLevelAdminister:
-		return levelAdminister
-	}
-	return ""
-}
-
-// appleAdsLevel maps onto a seat's Apple Ads level. Unset maps to nothing,
-// which Crewlet reads as read.
-func appleAdsLevel(l v1alpha1.AppleAdsLevel) string {
-	switch l {
-	case v1alpha1.AppleAdsLevelRead:
-		return levelRead
-	case v1alpha1.AppleAdsLevelOperate:
-		return levelOperate
-	case v1alpha1.AppleAdsLevelAdminister:
 		return levelAdminister
 	}
 	return ""
@@ -439,30 +375,13 @@ func metaAdsIdentity(i v1alpha1.MetaAdsIdentity) string {
 	return ""
 }
 
-// googleAdsLevel maps onto a seat's Google Ads level. Unset maps to nothing,
-// which Crewlet reads as read.
-func googleAdsLevel(l v1alpha1.GoogleAdsLevel) string {
-	switch l {
-	case v1alpha1.GoogleAdsLevelRead:
-		return levelRead
-	case v1alpha1.GoogleAdsLevelOperate:
-		return levelOperate
-	case v1alpha1.GoogleAdsLevelAdminister:
-		return levelAdminister
-	}
-	return ""
-}
-
-// searchConsoleLevel maps onto a seat's Search Console level. Unset maps to
-// nothing, which Crewlet reads as read.
-func searchConsoleLevel(l v1alpha1.SearchConsoleLevel) string {
-	switch l {
-	case v1alpha1.SearchConsoleLevelRead:
-		return levelRead
-	case v1alpha1.SearchConsoleLevelOperate:
-		return levelOperate
-	case v1alpha1.SearchConsoleLevelAdminister:
-		return levelAdminister
+// moduleIdentity is whose account an agent works with at a module's app, "" for unset.
+func moduleIdentity(i v1alpha1.ModuleIdentity) string {
+	switch i {
+	case v1alpha1.ModuleIdentityOwn:
+		return identityOwn
+	case v1alpha1.ModuleIdentityCompany:
+		return identityCompany
 	}
 	return ""
 }

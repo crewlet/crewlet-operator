@@ -6,8 +6,9 @@ import (
 )
 
 // TrackerBackend is which work tracker a company runs. It maps onto Crewlet's
-// tracker.backend (Worklet is `worklet`, Jira is `jira`, None is `none`).
-// +kubebuilder:validation:Enum=Worklet;Jira;None
+// tracker.backend (Worklet is `worklet`, Jira is `jira`, None is `none`, and
+// Module is the name of a connection).
+// +kubebuilder:validation:Enum=Worklet;Jira;Module;None
 type TrackerBackend string
 
 // The tracker backends.
@@ -16,24 +17,39 @@ const (
 	TrackerWorklet TrackerBackend = "Worklet"
 	// TrackerJira is Jira, connected by the company's Jira Integration.
 	TrackerJira TrackerBackend = "Jira"
+	// TrackerModule is the app of an Integration with a module that keeps
+	// work, which connection names.
+	TrackerModule TrackerBackend = "Module"
 	// TrackerNone is a company with no tracker.
 	TrackerNone TrackerBackend = "None"
 )
 
 // TrackerSettings is which work tracker a company runs. It maps onto
 // Crewlet's tracker block.
+// +kubebuilder:validation:XValidation:rule="self.backend == 'Module' ? has(self.connection) : !has(self.connection)",message="connection is required with backend Module and not allowed otherwise"
 // +kubebuilder:validation:MinProperties=1
 type TrackerSettings struct {
 	// backend is which tracker the company runs.
 	// +optional
 	// +default="Worklet"
 	Backend TrackerBackend `json:"backend,omitempty"`
+
+	// connection is the module Integration whose app is the tracker, by its
+	// connection's name (its module.connection, else product, else name). The
+	// engine's dry run refuses one that the company doesn't have, or whose
+	// module keeps no work. An Integration it names can't go before this
+	// does. Crewlet's `backend`.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=40
+	// +kubebuilder:validation:Pattern=`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`
+	Connection string `json:"connection,omitempty"`
 }
 
 // KnowledgeBackend is which knowledge base a company runs. It maps onto
 // Crewlet's knowledge.backend (Doclet is `doclet`, Confluence is
-// `confluence`, None is `none`).
-// +kubebuilder:validation:Enum=Doclet;Confluence;None
+// `confluence`, None is `none`, and Module is the name of a connection).
+// +kubebuilder:validation:Enum=Doclet;Confluence;Module;None
 type KnowledgeBackend string
 
 // The knowledge backends.
@@ -43,18 +59,33 @@ const (
 	// KnowledgeConfluence is Confluence, connected by the company's
 	// Confluence Integration.
 	KnowledgeConfluence KnowledgeBackend = "Confluence"
+	// KnowledgeModule is the app of an Integration with a module that keeps
+	// pages, which connection names.
+	KnowledgeModule KnowledgeBackend = "Module"
 	// KnowledgeNone is a company with no knowledge base.
 	KnowledgeNone KnowledgeBackend = "None"
 )
 
 // KnowledgeSettings is which knowledge base a company runs and how it is
 // searched. It maps onto Crewlet's knowledge block.
+// +kubebuilder:validation:XValidation:rule="self.backend == 'Module' ? has(self.connection) : !has(self.connection)",message="connection is required with backend Module and not allowed otherwise"
 // +kubebuilder:validation:MinProperties=1
 type KnowledgeSettings struct {
 	// backend is which knowledge base the company runs.
 	// +optional
 	// +default="Doclet"
 	Backend KnowledgeBackend `json:"backend,omitempty"`
+
+	// connection is the module Integration whose app is the knowledge base, by
+	// its connection's name (its module.connection, else product, else name).
+	// The engine's dry run refuses one that the company doesn't have, or whose
+	// module keeps no pages. An Integration it names can't go before this
+	// does. Crewlet's `backend`.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=40
+	// +kubebuilder:validation:Pattern=`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`
+	Connection string `json:"connection,omitempty"`
 
 	// scope narrows every knowledge search to these containers. Empty
 	// searches the whole company. Each is a container key, which Crewlet
@@ -287,9 +318,8 @@ const (
 	// ChatChatlet is Chatlet, Crewlet's own chat: rooms the engine keeps, a
 	// room for each unit's channel, read on the dashboard.
 	ChatChatlet ChatBackend = "Chatlet"
-	// ChatVendor is a vendor's chat: the Slack that the company's Slack
-	// Integration (or a seat's Slack app) connects it to, or the app of an
-	// Integration with a module that is a chat.
+	// ChatVendor is a vendor's chat: the app of an Integration with a module
+	// that is a chat.
 	ChatVendor ChatBackend = "Vendor"
 	// ChatNone is a company with no chat.
 	ChatNone ChatBackend = "None"
@@ -307,7 +337,7 @@ const (
 	WorkingStatusAlways WorkingStatus = "Always"
 	// WorkingStatusAddressed shows it only when a person is plausibly
 	// waiting on the seat: a direct message, a mention of it by name, and
-	// on Slack a thread it is in because it was named there,
+	// on a vendor's chat a thread it is in because it was named there,
 	// on Chatlet a reply in a thread it started or a person's message in a
 	// unit's room that reached nobody else and so falls to it as the unit's
 	// lead. Never a message it reached through a room-wide address, or only
@@ -375,9 +405,8 @@ type ChatletSettings struct {
 // +kubebuilder:validation:MinProperties=1
 type ChatSettings struct {
 	// backend is which chat surface the company runs. Unset derives it, as
-	// Crewlet does: Vendor for a company with a Slack Integration, a seat
-	// with a Slack app or an Integration with a module that is a chat,
-	// Chatlet for every other. So there is no default here: a Chatlet
+	// Crewlet does: Vendor for a company with an Integration with a module that
+	// is a chat, Chatlet for every other. So there is no default here: a Chatlet
 	// written beside such an Integration, a Vendor without one, or two of
 	// them, is refused by the engine's dry run, reported on the Company,
 	// since a company's conversations cannot live in two places.

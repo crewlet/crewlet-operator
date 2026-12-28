@@ -2215,7 +2215,7 @@ func (run *configRun) readHealth(ctx context.Context, eng *engine.Client) (engin
 	run.identityClaimed = identityClaimed(health, healthErr, run.humanSeats(ctx), access,
 		dataStatefulSetName(run.company)+"-0", run.company, seed)
 
-	if len(run.vendors()) == 0 {
+	if !run.connects() {
 		return health, healthErr
 	}
 	tools, err := eng.Integrations(ctx)

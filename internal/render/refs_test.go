@@ -2,6 +2,7 @@ package render
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -290,66 +291,6 @@ func TestCompanyRefusesWhatItCannotRender(t *testing.T) {
 				v1alpha1.ReasonReferenceNotAllowed}},
 		},
 		{
-			name:   "google analytics routes held acts to a seat that does not exist",
-			mutate: func(in *Input) { withGoogleAnalytics(in, "growth") },
-			want: []refusal{{KindIntegration, caseGoogleAnalytics, "spec.googleAnalytics.approverRefs[0].name",
-				v1alpha1.ReasonRefNotFound}},
-		},
-		{
-			name:   "google analytics routes held acts to an agent",
-			mutate: func(in *Input) { withGoogleAnalytics(in, seatJane, seatAna) },
-			want: []refusal{{KindIntegration, caseGoogleAnalytics, "spec.googleAnalytics.approverRefs[1].name",
-				v1alpha1.ReasonAgentSeat}},
-		},
-		{
-			name:   "admob routes held acts to a seat that does not exist",
-			mutate: func(in *Input) { withAdMob(in, "monetization") },
-			want: []refusal{{KindIntegration, caseAdMob, "spec.admob.approverRefs[0].name",
-				v1alpha1.ReasonRefNotFound}},
-		},
-		{
-			name:   "admob routes held acts to an agent",
-			mutate: func(in *Input) { withAdMob(in, seatJane, seatAna) },
-			want: []refusal{{KindIntegration, caseAdMob, "spec.admob.approverRefs[1].name",
-				v1alpha1.ReasonAgentSeat}},
-		},
-		{
-			name:   "adsense routes held acts to a seat that does not exist",
-			mutate: func(in *Input) { withAdSense(in, "monetization") },
-			want: []refusal{{KindIntegration, caseAdSense, "spec.adsense.approverRefs[0].name",
-				v1alpha1.ReasonRefNotFound}},
-		},
-		{
-			name:   "adsense routes held acts to an agent",
-			mutate: func(in *Input) { withAdSense(in, seatJane, seatAna) },
-			want: []refusal{{KindIntegration, caseAdSense, "spec.adsense.approverRefs[1].name",
-				v1alpha1.ReasonAgentSeat}},
-		},
-		{
-			name:   "google ads routes held acts to a seat that does not exist",
-			mutate: func(in *Input) { withGoogleAds(in, "growth") },
-			want: []refusal{{KindIntegration, caseGoogleAds, "spec.googleAds.approverRefs[0].name",
-				v1alpha1.ReasonRefNotFound}},
-		},
-		{
-			name:   "google ads routes held acts to an agent",
-			mutate: func(in *Input) { withGoogleAds(in, seatJane, seatAna) },
-			want: []refusal{{KindIntegration, caseGoogleAds, "spec.googleAds.approverRefs[1].name",
-				v1alpha1.ReasonAgentSeat}},
-		},
-		{
-			name:   "search console routes held acts to a seat that does not exist",
-			mutate: func(in *Input) { withSearchConsole(in, "growth") },
-			want: []refusal{{KindIntegration, caseSearchConsole, "spec.searchConsole.approverRefs[0].name",
-				v1alpha1.ReasonRefNotFound}},
-		},
-		{
-			name:   "search console routes held acts to an agent",
-			mutate: func(in *Input) { withSearchConsole(in, seatJane, seatAna) },
-			want: []refusal{{KindIntegration, caseSearchConsole, "spec.searchConsole.approverRefs[1].name",
-				v1alpha1.ReasonAgentSeat}},
-		},
-		{
 			name:   "google play routes held acts to a seat that does not exist",
 			mutate: func(in *Input) { withGooglePlay(in, "growth") },
 			want: []refusal{{KindIntegration, caseGooglePlay, "spec.googlePlay.approverRefs[0].name",
@@ -369,7 +310,7 @@ func TestCompanyRefusesWhatItCannotRender(t *testing.T) {
 					TokenSecretRef: v1alpha1.SecretKeyReference{Name: "jira", Key: "apiToken"},
 				}
 				for _, name := range []string{"jira-a", "jira-b"} {
-					i := *integration(in, "slack")
+					i := *integration(in, sampleCloud)
 					i.Name = name
 					i.Spec = v1alpha1.IntegrationSpec{CompanyRef: i.Spec.CompanyRef, Jira: jira}
 					in.Integrations = append(in.Integrations, i)
@@ -380,11 +321,11 @@ func TestCompanyRefusesWhatItCannotRender(t *testing.T) {
 		{
 			name: "two integrations connect one vendor",
 			mutate: func(in *Input) {
-				i := *integration(in, "slack")
-				i.Name = "slack-2"
+				i := *integration(in, sampleCloud)
+				i.Name = sampleCloud + "-2"
 				in.Integrations = append(in.Integrations, i)
 			},
-			want: []refusal{{KindIntegration, "slack-2", "spec.slack", v1alpha1.ReasonConflict}},
+			want: []refusal{{KindIntegration, sampleCloud + "-2", "spec.googleCloud", v1alpha1.ReasonConflict}},
 		},
 
 		// What Crewlet's own validation refuses as duplicates is refused
@@ -408,16 +349,6 @@ func TestCompanyRefusesWhatItCannotRender(t *testing.T) {
 			},
 		},
 
-		{
-			name: "two seats claim one Slack account",
-			mutate: func(in *Input) {
-				seat(in, seatAna).Spec.Contact.SlackUserID = " U0FOUNDER"
-			},
-			want: []refusal{
-				{KindSeat, seatAna, "spec.contact.slackUserID", v1alpha1.ReasonConflict},
-				{KindSeat, seatJane, "spec.contact.slackUserID", v1alpha1.ReasonConflict},
-			},
-		},
 		{
 			name: "two seats claim one Atlassian account",
 			mutate: func(in *Input) {
@@ -629,9 +560,9 @@ func TestAttributeFindsTheInnermostObject(t *testing.T) {
 		{"providers.llm.anthropic.auth.api_key", ObjectRef{KindLLMProvider, "anthropic"}},
 		{"providers.llm.platform-claude.model", ObjectRef{KindEngineClass, "standard"}},
 		{"mcp_servers[0].url", ObjectRef{KindMCPServer, sampleGitHub}},
-		{"integrations.slack.app_config_token", ObjectRef{KindIntegration, "slack"}},
+		{"integrations.google_cloud.federation_key", ObjectRef{KindIntegration, sampleCloud}},
 		{"chat.typing_status", company},
-		{"integrations.slack", ObjectRef{KindIntegration, "slack"}},
+		{"integrations.google_cloud", ObjectRef{KindIntegration, sampleCloud}},
 		{"roles[0].contact", ObjectRef{KindSeat, seatJane}},
 		{"units[0].lead", ObjectRef{KindUnit, unitEngineering}},
 		{"units[0].roles[0].llm", ObjectRef{KindSeat, seatCTO}},
@@ -776,4 +707,23 @@ func withModule(in *Input, setting *v1alpha1.ModuleSetting) {
 			Name: connectionPager, Settings: []v1alpha1.ModuleSetting{*setting},
 		}},
 	})
+}
+
+// TestARefusedIntegrationIsNamedAtItsOwnMember holds the field a second
+// Integration for one vendor is refused at to the API's own: Crewlet's key for
+// a vendor is not how the API spells its member.
+func TestARefusedIntegrationIsNamedAtItsOwnMember(t *testing.T) {
+	members := map[string]bool{}
+	for f := range reflect.TypeFor[v1alpha1.IntegrationSpec]().Fields() {
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		members[name] = true
+	}
+	for vendor := range ownIntegrations {
+		if vendor == "check_interval_seconds" {
+			continue
+		}
+		if got := integrationMember(vendor); !members[got] {
+			t.Errorf("%s is named as spec.%s, which an Integration does not have", vendor, got)
+		}
+	}
 }

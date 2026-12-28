@@ -1,19 +1,4 @@
 integrations:
-  admob:
-    accounts:
-    - pub-1234567890123456
-    approvers:
-    - rosa
-    enabled: true
-  adsense:
-    enabled: true
-    oauth:
-      client_id: 123456789012-harborsites.apps.googleusercontent.com
-      client_secret: ${K8S_ADSENSE_OAUTH_CLIENT_SECRET_YNUYNVMGXAOR}
-  google_analytics:
-    enabled: true
-    properties:
-    - "123456789"
   google_cloud:
     enabled: true
     provisioning:
@@ -23,6 +8,14 @@ integrations:
     sign_in_client:
       client_id: 123456789012-harbor.apps.googleusercontent.com
       client_secret: ${K8S_GOOGLE_OAUTH_CLIENT_SECRET_UOIEK3TLRURN}
+  google_play:
+    approvers:
+    - rosa
+    apps:
+    - com.harbor.app
+    developer_accounts:
+    - "5732191048837265001"
+    enabled: true
 name: Harbor
 providers:
   llm:
@@ -38,47 +31,22 @@ providers:
   sandbox:
     default_run_in: direct
     local:
-      kept_boxes_max_bytes: 0
+      kept_boxes_max_bytes: 10737418240
       state_dir: /var/lib/crewlet-sandboxes
 roles:
 - goal: Write the weekly growth report.
   handle: analyst
   integrations:
-    google_analytics:
+    google_play:
+      apps:
+      - com.harbor.app
       enabled: true
-      properties:
-      - "123456789"
   kind: agent
   name: analyst
   placement:
     labels:
       crewlet.ai/pool: data
-- goal: Keep Harbor's mediation groups earning.
-  handle: monetization
-  integrations:
-    admob:
-      accounts:
-      - pub-1234567890123456
-      enabled: true
-      level: operate
-  kind: agent
-  name: monetization
-  placement:
-    labels:
-      crewlet.ai/pool: data
-- goal: Own Harbor's ad revenue and approve what cannot be undone in AdMob.
+- goal: Own Harbor's app and approve what agents ask for on Google Play.
   handle: rosa
   kind: human
   name: Rosa Lind
-- goal: Report what Harbor's sites earn.
-  handle: sites
-  integrations:
-    adsense:
-      accounts:
-      - pub-6543210987654321
-      enabled: true
-  kind: agent
-  name: sites
-  placement:
-    labels:
-      crewlet.ai/pool: data

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"k8s.io/apimachinery/pkg/api/equality"
@@ -26,11 +27,10 @@ func (run *configRun) writeStatus(ctx context.Context) error {
 		// stated whatever became of the document.
 		run.checkExecutors(render.ExecutorOf(run.input()))
 	}
-	vendors := run.vendors()
 	units := unitTree(run.parts)
 	var errs []error
 	for _, p := range run.parts {
-		run.decide(p, vendors, units)
+		run.decide(p, units)
 		run.announce(p)
 		if err := run.patchPartStatus(ctx, p); err != nil {
 			errs = append(errs, err)
@@ -43,7 +43,7 @@ func (run *configRun) writeStatus(ctx context.Context) error {
 }
 
 // decide sets a part's status from what the reconcile found.
-func (run *configRun) decide(p *part, vendors map[string]bool, units map[string]unitFacts) {
+func (run *configRun) decide(p *part, units map[string]unitFacts) {
 	gen := p.obj.GetGeneration()
 	conditions := p.conditions()
 
@@ -114,9 +114,6 @@ func (run *configRun) decide(p *part, vendors map[string]bool, units map[string]
 			o.Status.Placement.Workload = seatWorkloadName(run.company, o.Status.Placement.Pool, handle)
 		}
 		run.decideReady(p, o)
-		if base != "" && vendors[render.VendorSlack] {
-			o.Status.Integrations.Slack.RequestURL = base + "/webhooks/slack/" + handle
-		}
 	case *crewletaiv1alpha1.Unit:
 		facts := units[o.Name]
 		o.Status.Depth = facts.depth
@@ -193,21 +190,15 @@ func (run *configRun) decideApplied(p *part) {
 }
 
 // companyWebhook reports whether a vendor delivers webhooks to one
-// company-wide route, /webhooks/<vendor>. Slack has none: each seat's app
-// delivers to its own, in the Seat's status. An Atlassian organization is
-// where accounts are made, not a source of events.
+// company-wide route, /webhooks/<vendor>, and so cannot work without a public
+// address. An Atlassian organization is where accounts are made, not a source
+// of events.
 func companyWebhook(vendor string) bool {
 	switch vendor {
 	case render.VendorJira, render.VendorConfluence:
 		return true
 	}
 	return false
-}
-
-// needsInbound reports whether a vendor reaches the engine over webhooks,
-// and so cannot work without a public address.
-func needsInbound(vendor string) bool {
-	return vendor == render.VendorSlack || companyWebhook(vendor)
 }
 
 // healthTool is the key of the tool the engine reports a vendor under: Jira,
@@ -228,7 +219,7 @@ func healthTool(vendor string) string {
 func (run *configRun) decideHealthy(p *part, vendor, base string) {
 	gen := p.obj.GetGeneration()
 	conditions := p.conditions()
-	if base == "" && needsInbound(vendor) {
+	if base == "" && companyWebhook(vendor) {
 		setCondition(conditions, gen, crewletaiv1alpha1.ConditionHealthy, false, crewletaiv1alpha1.ReasonNotExposed, fmt.Sprintf(
 			"Company %s has no public address (status.endpoints.publicBaseURL), so %s cannot deliver webhooks to its engine.",
 			run.company.Name, vendor))
@@ -267,15 +258,12 @@ func (run *configRun) decideHealthy(p *part, vendor, base string) {
 	}
 }
 
-// vendors are the vendors the company's Integrations connect.
-func (run *configRun) vendors() map[string]bool {
-	out := map[string]bool{}
-	for _, p := range run.parts {
-		if in, ok := p.obj.(*crewletaiv1alpha1.Integration); ok {
-			out[render.Vendor(in)] = true
-		}
-	}
-	return out
+// connects reports whether the company has any Integration.
+func (run *configRun) connects() bool {
+	return slices.ContainsFunc(run.parts, func(p *part) bool {
+		_, ok := p.obj.(*crewletaiv1alpha1.Integration)
+		return ok
+	})
 }
 
 // unitFacts is what a Unit's status says about its place in the chart.

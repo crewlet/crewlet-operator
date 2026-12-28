@@ -67,9 +67,6 @@ type credentialSource struct {
 const (
 	notOfferedStreamToken = "The data pod runs Crewlet's embedded broker, which needs no token; an external NATS " +
 		"cluster (`stream.type: nats`), where Crewlet reads one, is not offered."
-	notOfferedSlackAppConfig = "The operator's Slack seats are apps made outside the engine, whose credentials each " +
-		"Seat hands in from a Secret (`Seat.spec.integrations.slack.credentialsSecretRef`); the engine creating each " +
-		"agent's app, which this token is for, is not offered."
 	notOfferedLocalSandbox = "Crewlet's `container` cell, the one this environment is for, is not offered: " +
 		executorCells
 	executorCells = "every seat's executor runs in Crewlet's `direct` cell, on the engine pod that holds the seat, " +
@@ -161,16 +158,6 @@ var credentialPositions = []credentialPosition{
 	{Tier: tierCompany, Path: "roles[].sandbox.setup[].env.*", Sources: []credentialSource{
 		{Field: "Seat.spec.sandbox.setup[].env[].valueFrom.secretKeyRef", Reference: perVariable},
 	}},
-	{Tier: tierCompany, Path: "roles[].integrations.slack.bot_token", Sources: []credentialSource{
-		{Field: "Seat.spec.integrations.slack.credentialsSecretRef", Reference: "`SecretReference`, key `botToken` (`SlackBotTokenKey`)"},
-	}},
-	{Tier: tierCompany, Path: "roles[].integrations.slack.signing_secret", Sources: []credentialSource{
-		{
-			Field:     "Seat.spec.integrations.slack.credentialsSecretRef",
-			Reference: "`SecretReference`, key `signingSecret` (`SlackSigningSecretKey`)",
-		},
-	}},
-	{Tier: tierCompany, Path: "integrations.slack.app_config_token", Unsupported: notOfferedSlackAppConfig},
 	{Tier: tierCompany, Path: "integrations.jira.token", Sources: []credentialSource{
 		{Field: "Integration.spec.jira.tokenSecretRef", Reference: oneKey},
 	}},
@@ -192,23 +179,11 @@ var credentialPositions = []credentialPosition{
 	{Tier: tierCompany, Path: "integrations.google_cloud.sign_in_client.client_secret", Sources: []credentialSource{
 		{Field: "Integration.spec.googleCloud.signInClient.clientSecretRef", Reference: oneKey},
 	}},
-	{Tier: tierCompany, Path: "integrations.admob.oauth.client_secret", Sources: []credentialSource{
-		{Field: "Integration.spec.admob.oauth.clientSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.adsense.oauth.client_secret", Sources: []credentialSource{
-		{Field: "Integration.spec.adsense.oauth.clientSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.google_analytics.oauth.client_secret", Sources: []credentialSource{
-		{Field: "Integration.spec.googleAnalytics.oauth.clientSecretRef", Reference: oneKey},
-	}},
 	{Tier: tierCompany, Path: "integrations.google_play.oauth.client_secret", Sources: []credentialSource{
 		{Field: "Integration.spec.googlePlay.oauth.clientSecretRef", Reference: oneKey},
 	}},
 	{Tier: tierCompany, Path: "integrations.*.settings.*", Sources: []credentialSource{
 		{Field: "Integration.spec.module.settings[].secretKeyRef", Reference: perSetting},
-	}},
-	{Tier: tierCompany, Path: "integrations.apple_ads.connections.*.private_key", Sources: []credentialSource{
-		{Field: "Integration.spec.appleAds.connections[].privateKeySecretRef", Reference: oneKey},
 	}},
 	{Tier: tierCompany, Path: "integrations.meta_ads.app_secret", Sources: []credentialSource{
 		{Field: "Integration.spec.metaAds.appSecretSecretRef", Reference: oneKey},

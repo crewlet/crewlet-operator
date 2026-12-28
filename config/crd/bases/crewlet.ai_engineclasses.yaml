@@ -3776,12 +3776,12 @@ spec:
                           == 'APIKey')
                     autoMode:
                       description: |-
-                        autoMode has the seats' executor runs on the provider work in the
-                        harness's own auto mode: a model of its vendor's reads the conversation
-                        before a step that reaches past the run's checkout, and refuses one that
-                        nobody asked for or allowed. Unset or false takes every step unasked, the
-                        run's box being what bounds it. Crewlet turns on ClaudeCode's and refuses
-                        the setting on every other harness. Crewlet's `auto_mode`.
+                        autoMode is whether the seats' executor runs on the provider work in the
+                        harness's own auto mode, ClaudeCode's: a model of its vendor's reads the
+                        conversation before a step that reaches past the run's checkout, and
+                        refuses one that nobody asked for or allowed. Unset leaves it on; false
+                        takes every step unasked, the run's box being what bounds it. Crewlet
+                        refuses true on every other harness. Crewlet's `auto_mode`.
                       type: boolean
                     effort:
                       description: |-

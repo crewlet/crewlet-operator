@@ -50,7 +50,7 @@ type SecretKeyReference struct {
 
 // SecretReference names a whole Secret in the referring object's namespace.
 // It is used where one credential is several values that are always issued
-// together (a Slack app's bot token and signing secret, for example); the
+// together (an access key's id and its secret, for example); the
 // field that holds the reference documents the keys the Secret must carry.
 type SecretReference struct {
 	// name is the metadata.name of the Secret.
@@ -1122,10 +1122,9 @@ const (
 	ReasonHumanSeat = "HumanSeat"
 
 	// ReasonAgentSeat is ResolvedRefs=False on an Integration whose
-	// approverRefs names an Agent seat, as a Google Analytics, Google Ads,
-	// Search Console, Google Play, AdMob or AdSense Integration's may: only a
-	// person is asked to approve an agent's held acts, so the engine refuses
-	// it. Name Human seats alone.
+	// approverRefs names an Agent seat, as a Google Play Integration's may:
+	// only a person is asked to approve an agent's held acts, so the engine
+	// refuses it. Name Human seats alone.
 	ReasonAgentSeat = "AgentSeat"
 
 	// ReasonSeatPaused is Paused=True: the engine holds the seat paused, as
@@ -1271,13 +1270,6 @@ const (
 // Secrets the operator writes. A program that writes or reads these Secrets
 // uses the constants rather than repeating the strings.
 const (
-	// SlackBotTokenKey holds a seat's Slack bot token, in the Secret named by
-	// a Seat's spec.integrations.slack.credentialsSecretRef.
-	SlackBotTokenKey = "botToken"
-	// SlackSigningSecretKey holds the signing secret of a seat's Slack app,
-	// in the same Secret.
-	SlackSigningSecretKey = "signingSecret"
-
 	// S3AccessKeyIDKey holds the access key id, in the Secret named by a
 	// Company's spec.objects.credentialsSecretRef or
 	// spec.engineBackup.credentialsSecretRef.

@@ -123,7 +123,7 @@ func TestContractOfflineFetchesNoModule(t *testing.T) {
 }
 
 // advisoryNoUnitChannel is Crewlet's advisory on a company on Chatlet, the
-// chat of one that declares no Slack, whose units name no
+// chat of one that connects no other, whose units name no
 // channel (config.channelAdvisories): each channel a unit names is a room
 // whose members follow the org chart, so with none no team has a room until
 // somebody opens one by hand. It is said at the first unit's channel.
@@ -1910,64 +1910,50 @@ func TestContractGettingStarted(t *testing.T) {
 
 // TestContractContactAdvisoryFollowsTheChatSurface holds what the Seat API
 // and the guides say of a Human seat with no chat account to the engine: on a
-// company that talks on Slack, here through its Slack Integration, Crewlet
-// warns at the seat's contact of a Human seat that names no Slack account, an
-// Atlassian one not counting, since it says nothing of whether a Slack mention
-// reaches the person; and it says nothing of one that names its Slack member
-// id. On Chatlet it warns of neither, which TestContractGettingStarted
-// holds.
+// company that talks on a module's chat Crewlet warns of a Human seat that
+// names no account there, an Atlassian one not counting, since it says nothing
+// of whether a mention in the chat reaches the person; and it says nothing of
+// one that names its account. A node judges it, which has the module: a file
+// is no chat to crewlet validate. On Chatlet it warns of neither, which
+// TestContractGettingStarted holds.
 func TestContractContactAdvisoryFollowsTheChatSurface(t *testing.T) {
-	tierA, err := Bootstrap(bootstrapCases()[0].input(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	config := write(t, "crewlet.yaml", tierA.YAML)
 	for _, c := range []struct {
 		name    string
 		contact v1alpha1.SeatContact
 		warns   bool
 	}{
 		{name: "an Atlassian account alone", contact: v1alpha1.SeatContact{AtlassianAccount: "jane.doe"}, warns: true},
-		{name: "a Slack member id", contact: v1alpha1.SeatContact{SlackUserID: "U0JANEDOE", AtlassianAccount: "jane.doe"}},
+		{name: "an account in the chat", contact: v1alpha1.SeatContact{
+			AtlassianAccount: "jane.doe",
+			Accounts:         []v1alpha1.SeatModuleAccount{{Connection: "lounge", Account: "M-2077"}},
+		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			in := companyCaseNamed(t, caseSlack).input(t)
-			person := v1alpha1.Seat{
+			in := companyCaseNamed(t, caseChatModule).input(t)
+			e := enginetest.Start(t)
+			addModules(t, e, in)
+			in.Seats = append(in.Seats, v1alpha1.Seat{
 				Namespace: in.Company.Namespace, Name: "jane",
 				Spec: v1alpha1.SeatSpec{
 					CompanyRef: v1alpha1.CompanyReference{Name: in.Company.Name},
 					Kind:       v1alpha1.SeatKindHuman,
 					Contact:    c.contact,
 				},
-			}
-			in.Seats = append(in.Seats, person)
+			})
 			doc, err := Company(in)
 			if err != nil {
 				t.Fatal(err)
 			}
-			i := slices.IndexFunc(doc.Sources, func(s Source) bool {
-				return s.Object == ObjectRef{Kind: KindSeat, Name: person.Name}
-			})
-			if i < 0 {
-				t.Fatalf("the document renders Seat %s nowhere", person.Name)
+			checked, err := e.Client().ApplyConfig(t.Context(), engine.ApplyRequest{Document: doc.YAML, DryRun: true})
+			if err != nil {
+				t.Fatalf("the engine's dry run refused the company: %v", err)
 			}
-			// The case's agent seat holds no health grant, which a Seat does
-			// not offer.
-			want := []advisory{advisoryHealthUnheld(firstRole)}
-			if c.warns {
-				want = append(want, advisory{
-					path: doc.Sources[i].Path.String() + ".contact",
-					says: fmt.Sprintf("the human seat %q has no account on Slack", person.Name),
-				})
+			const says = `the human seat "jane" has no account on Acme Lounge`
+			if warned := slices.ContainsFunc(checked.Warnings, func(w string) bool {
+				return strings.Contains(w, says)
+			}); warned != c.warns {
+				t.Errorf("the engine warns that %s: %v, want %v; it warned %q", says, warned, c.warns, checked.Warnings)
 			}
-			env := bootstrapEnv(tierA)
-			for _, k := range doc.Refs {
-				env[secretsync.StoreName(k)] = dummyCredential(k)
-			}
-			for _, name := range doc.Provisioned {
-				env[name] = "minted-" + name
-			}
-			validate(t, env, want, "-config", config, "-company", write(t, "company.yaml", doc.YAML))
 		})
 	}
 }
@@ -2045,17 +2031,17 @@ func TestContractScheduleRefusalsReachTheSchedule(t *testing.T) {
 }
 
 // TestContractChatSettingsFollowTheEngine has the engine's dry run judge the
-// chat settings no API rule can, because each turns on the company's
-// Integrations and seats. Chatlet beside a Slack Integration would split the
-// company's conversations between two surfaces, Vendor on a company with no
-// chat Integration has nothing to talk through, and a chatlet block with no
-// backend beside a Slack Integration sets a policy for a chat the company does
-// not run: each is refused where Crewlet says, and the document attributes it
-// to the Company, which is where the controller reports it. A chatlet block
-// with no backend on a company with no chat Integration is Chatlet's policy,
-// which the API admits as the engine does, and the engine takes it.
+// chat settings no API rule can, because each turns on whether an Integration's
+// module is a chat. Chatlet beside one would split the company's conversations
+// between two surfaces, Vendor on a company with none has nothing to talk
+// through, and a chatlet block with no backend beside one sets a policy for a
+// chat the company does not run: each is refused where Crewlet says, and the
+// document attributes it to the Company, which is where the controller reports
+// it. A chatlet block with no backend on a company with no module that is a
+// chat is Chatlet's policy, which the API admits as the engine does, and the
+// engine takes it.
 func TestContractChatSettingsFollowTheEngine(t *testing.T) {
-	client := enginetest.Start(t).Client()
+	e := enginetest.Start(t)
 	chatlet := v1alpha1.ChatletSettings{DefaultChannelPrivate: new(true)}
 	for _, c := range []struct {
 		name      string
@@ -2064,30 +2050,31 @@ func TestContractChatSettingsFollowTheEngine(t *testing.T) {
 		refusedAt string
 	}{
 		{
-			name: "Chatlet beside a Slack Integration", from: caseSlack,
+			name: "Chatlet beside a module that is a chat", from: caseChatModule,
 			chat: v1alpha1.ChatSettings{Backend: v1alpha1.ChatChatlet}, refusedAt: "chat.backend",
 		},
 		{
-			name: "Vendor with no chat Integration", from: caseMinimal,
+			name: "Vendor with no module that is a chat", from: caseMinimal,
 			chat: v1alpha1.ChatSettings{Backend: v1alpha1.ChatVendor}, refusedAt: "chat.backend",
 		},
 		{
-			name: "a chatlet block with no backend beside a Slack Integration", from: caseSlack,
+			name: "a chatlet block with no backend beside a module that is a chat", from: caseChatModule,
 			chat: v1alpha1.ChatSettings{Chatlet: chatlet}, refusedAt: "chat.chatlet",
 		},
 		{
-			name: "a chatlet block with no backend and no chat Integration", from: caseMinimal,
+			name: "a chatlet block with no backend and no module that is a chat", from: caseMinimal,
 			chat: v1alpha1.ChatSettings{Chatlet: chatlet},
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			in := companyCaseNamed(t, c.from).input(t)
+			addModules(t, e, in)
 			in.Company.Spec.Chat = c.chat
 			doc, err := Company(in)
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = client.ApplyConfig(t.Context(), engine.ApplyRequest{Document: doc.YAML, DryRun: true})
+			_, err = e.Client().ApplyConfig(t.Context(), engine.ApplyRequest{Document: doc.YAML, DryRun: true})
 			if c.refusedAt == "" {
 				if err != nil {
 					t.Fatalf("the dry run refused a chat the API admits: %v", err)

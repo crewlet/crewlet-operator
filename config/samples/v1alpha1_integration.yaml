@@ -1,11 +1,19 @@
-# Slack for Nimbus. It needs no company-wide credential: each seat brings its
-# own app. An app such as GitHub is an installed module, which an Integration
+# Google Cloud for Nimbus: the engine makes each agent that is on it a service
+# account of its own in the identity project, and hands no key to anyone. An
+# app such as GitHub or Slack is an installed module, which an Integration
 # connects with spec.module (docs/guides/integrations.md, "Modules").
 apiVersion: crewlet.ai/v1alpha1
 kind: Integration
 metadata:
-  name: slack
+  name: google-cloud
 spec:
   companyRef:
     name: nimbus
-  slack: {}
+  googleCloud:
+    identityProject: nimbus-crewlet-id
+    # Set provider to the name the Cloud Shell block on the engine's Google
+    # Cloud card prints. Until then the engine makes no agent's account, and
+    # says which step is missing.
+    federationKeySecretRef:
+      name: nimbus-google-cloud
+      key: federationKey

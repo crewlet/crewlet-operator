@@ -33,6 +33,7 @@ type connectionDoc struct {
 // roleConnectionDoc is a seat's part in a connected module.
 type roleConnectionDoc struct {
 	Enabled     bool              `json:"enabled"`
+	Identity    string            `json:"identity,omitempty"`
 	Level       string            `json:"level,omitempty"`
 	Permissions map[string]string `json:"permissions,omitempty"`
 	Scope       []string          `json:"scope,omitempty"`
@@ -40,8 +41,6 @@ type roleConnectionDoc struct {
 }
 
 // MarshalJSON writes the connections beside the engine's own integrations.
-//
-//nolint:gocritic // hugeParam: the field that holds it is a value, for which a pointer's method is not called.
 func (d integrationsDoc) MarshalJSON() ([]byte, error) {
 	type fields integrationsDoc
 	return marshalOpen(fields(d), d.Connections)
@@ -49,8 +48,6 @@ func (d integrationsDoc) MarshalJSON() ([]byte, error) {
 
 // MarshalJSON writes the seat's connections beside its blocks at the engine's
 // own integrations.
-//
-//nolint:gocritic // hugeParam: the field that holds it is a value, for which a pointer's method is not called.
 func (d roleIntegrationsDoc) MarshalJSON() ([]byte, error) {
 	type fields roleIntegrationsDoc
 	return marshalOpen(fields(d), d.Connections)
@@ -178,7 +175,8 @@ func (r *renderer) roleConnections(s *v1alpha1.Seat) map[string]roleConnectionDo
 			r.errs.add(HarmsBeyond, KindSeat, s.Name, at+".connection", v1alpha1.ReasonConflict, ownName(m.Connection))
 			continue
 		}
-		part := roleConnectionDoc{Enabled: m.Enabled != nil && *m.Enabled, Level: m.Level, Permissions: modulePermissions(m.Permissions), Scope: m.Scope}
+		part := roleConnectionDoc{Enabled: m.Enabled != nil && *m.Enabled, Identity: moduleIdentity(m.Identity), Level: m.Level,
+			Permissions: modulePermissions(m.Permissions), Scope: m.Scope}
 		for j := range m.Settings {
 			set := &m.Settings[j]
 			field := fmt.Sprintf("%s.settings[%d]", at, j)

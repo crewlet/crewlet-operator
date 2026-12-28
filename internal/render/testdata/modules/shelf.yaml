@@ -1,0 +1,29 @@
+# A module whose app keeps pages, which the sample company has as its knowledge base.
+format: 1
+name: shelf
+version: 1.0.0
+title: Acme Shelf
+summary: Pages in spaces, which agents search and write.
+category: docs
+hosts: ["{company.site}.shelf.example.com"]
+program:
+  protocol: 1
+company:
+  settings:
+    site:
+      kind: text
+      label: Site
+      shape: {pattern: "[a-z0-9-]{2,40}", says: "small letters, digits and dashes"}
+agent:
+  settings:
+    token: {kind: secret, label: Token}
+  check:
+    get: https://{company.site}.shelf.example.com/me
+    account: {id: id, name: name}
+auth:
+  agent:
+    headers: {Authorization: "Bearer {agent.token}"}
+jobs:
+  knowledge:
+    by: program
+    pages: "https://{company.site}.shelf.example.com/{space}/{id}"

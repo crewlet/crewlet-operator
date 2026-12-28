@@ -273,7 +273,7 @@ func TestSlugsFollowGitHub(t *testing.T) {
 		"The image needs the harness":          "the-image-needs-the-harness",
 		"crewlet.ai/v1alpha1":                  "crewletaiv1alpha1",
 		"LLM ↔ tool proxy":                     "llm--tool-proxy",
-		"What an agent's Slack app is":         "what-an-agents-slack-app-is",
+		"What an agent's own account is":       "what-an-agents-own-account-is",
 		"spec.paused and `status.paused`":      "specpaused-and-statuspaused",
 		"Seats, pools & [placement](x.md)":     "seats-pools--placement",
 		"snake_case keys":                      "snake_case-keys",

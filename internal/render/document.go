@@ -136,7 +136,7 @@ type llmProviderDoc struct {
 	MaxConcurrent  int32             `json:"max_concurrent,omitempty"`
 	Effort         string            `json:"effort,omitempty"`
 	Workflows      bool              `json:"workflows,omitempty"`
-	AutoMode       bool              `json:"auto_mode,omitempty"`
+	AutoMode       *bool             `json:"auto_mode,omitempty"`
 	Env            map[string]string `json:"env,omitempty"`
 	Auth           llmAuthDoc        `json:"auth,omitzero"`
 	Overrides      *llmOverridesDoc  `json:"overrides,omitempty"`
@@ -188,22 +188,13 @@ type setupStepDoc struct {
 }
 
 type integrationsDoc struct {
-	// Slack is a pointer because an empty block is meaningful to Crewlet:
-	// `slack: {}` turns Slack on with nothing overridden.
-	Slack                *slackDoc           `json:"slack,omitempty"`
-	Jira                 *jiraDoc            `json:"jira,omitempty"`
-	Confluence           *confluenceDoc      `json:"confluence,omitempty"`
-	GoogleCloud          *googleCloudDoc     `json:"google_cloud,omitempty"`
-	GoogleAnalytics      *googleAnalyticsDoc `json:"google_analytics,omitempty"`
-	AdMob                *adMobDoc           `json:"admob,omitempty"`
-	AdSense              *adSenseDoc         `json:"adsense,omitempty"`
-	AppleAds             *appleAdsDoc        `json:"apple_ads,omitempty"`
-	MetaAds              *metaAdsDoc         `json:"meta_ads,omitempty"`
-	GoogleAds            *googleAdsDoc       `json:"google_ads,omitempty"`
-	SearchConsole        *searchConsoleDoc   `json:"search_console,omitempty"`
-	GooglePlay           *googlePlayDoc      `json:"google_play,omitempty"`
-	Atlassian            *atlassianDoc       `json:"atlassian,omitempty"`
-	CheckIntervalSeconds int32               `json:"check_interval_seconds,omitempty"`
+	Jira                 *jiraDoc        `json:"jira,omitempty"`
+	Confluence           *confluenceDoc  `json:"confluence,omitempty"`
+	GoogleCloud          *googleCloudDoc `json:"google_cloud,omitempty"`
+	MetaAds              *metaAdsDoc     `json:"meta_ads,omitempty"`
+	GooglePlay           *googlePlayDoc  `json:"google_play,omitempty"`
+	Atlassian            *atlassianDoc   `json:"atlassian,omitempty"`
+	CheckIntervalSeconds int32           `json:"check_interval_seconds,omitempty"`
 	// Connections are the connected modules, by the connection's name.
 	Connections map[string]connectionDoc `json:"-"`
 }
@@ -241,55 +232,9 @@ type googleCloudProvisioningDoc struct {
 	FederationKey   string `json:"federation_key"`
 }
 
-// googleAnalyticsDoc holds no credential: the seats sign in as the growth
-// identities the Google Cloud connection makes them.
-type googleAnalyticsDoc struct {
-	Enabled    bool                  `json:"enabled"`
-	Properties []string              `json:"properties,omitempty"`
-	OAuth      *googleOAuthClientDoc `json:"oauth,omitempty"`
-	Approvers  []string              `json:"approvers,omitempty"`
-}
-
-// adMobDoc never holds the grant a person signs in with, which the engine
-// seals itself: its one credential is its own OAuth client's secret, where
-// it does not sign in as google_cloud's sign_in_client.
-type adMobDoc struct {
-	Enabled   bool                  `json:"enabled"`
-	OAuth     *googleOAuthClientDoc `json:"oauth,omitempty"`
-	Accounts  []string              `json:"accounts,omitempty"`
-	Approvers []string              `json:"approvers,omitempty"`
-}
-
-// adSenseDoc is adMobDoc's shape: the grant stays in the engine, and its
-// OAuth client may be AdMob's own, secret and all.
-type adSenseDoc struct {
-	Enabled   bool                  `json:"enabled"`
-	OAuth     *googleOAuthClientDoc `json:"oauth,omitempty"`
-	Accounts  []string              `json:"accounts,omitempty"`
-	Approvers []string              `json:"approvers,omitempty"`
-}
-
 type googleOAuthClientDoc struct {
 	ClientID     string `json:"client_id"`
 	ClientSecret string `json:"client_secret"`
-}
-
-// appleAdsDoc holds each API user's private key as a reference, the one
-// credential position of the block: no seat holds a key or a token.
-type appleAdsDoc struct {
-	Enabled     bool                             `json:"enabled"`
-	Approvers   []string                         `json:"approvers,omitempty"`
-	AdAccounts  []string                         `json:"ad_accounts,omitempty"`
-	Connections map[string]appleAdsConnectionDoc `json:"connections"`
-	Spend       *growthSpendDoc                  `json:"spend,omitempty"`
-}
-
-type appleAdsConnectionDoc struct {
-	OrgID      string `json:"org_id,omitempty"`
-	ClientID   string `json:"client_id"`
-	TeamID     string `json:"team_id"`
-	KeyID      string `json:"key_id"`
-	PrivateKey string `json:"private_key"`
 }
 
 type growthSpendDoc struct {
@@ -319,28 +264,6 @@ type metaAdsDoc struct {
 	Spend                *growthSpendDoc `json:"spend,omitempty"`
 }
 
-// googleAdsDoc holds no credential: the seats sign in as the growth
-// identities the Google Cloud connection makes them.
-type googleAdsDoc struct {
-	Enabled   bool                   `json:"enabled"`
-	Customers []googleAdsCustomerDoc `json:"customers,omitempty"`
-	Approvers []string               `json:"approvers,omitempty"`
-	Spend     *growthSpendDoc        `json:"spend,omitempty"`
-}
-
-type googleAdsCustomerDoc struct {
-	ID      string `json:"id"`
-	Manager string `json:"manager,omitempty"`
-}
-
-// searchConsoleDoc holds no credential: the seats sign in as the growth
-// identities the Google Cloud connection makes them.
-type searchConsoleDoc struct {
-	Enabled   bool     `json:"enabled"`
-	Sites     []string `json:"sites,omitempty"`
-	Approvers []string `json:"approvers,omitempty"`
-}
-
 // googlePlayDoc holds no credential: the seats sign in as the growth
 // identities the Google Cloud connection makes them.
 type googlePlayDoc struct {
@@ -356,10 +279,6 @@ type atlassianDoc struct {
 	OrgID  string `json:"org_id"`
 	APIKey string `json:"api_key"`
 }
-
-// slackDoc is Slack turned on: the block is the declaration, and holds
-// nothing.
-type slackDoc struct{}
 
 type mcpServerDoc struct {
 	Name                  string                        `json:"name"`
@@ -533,26 +452,13 @@ type placementDoc struct {
 // every block: a block is a stored setting, never inferred from what else the
 // seat holds.
 type roleIntegrationsDoc struct {
-	Slack           *roleSlackDoc           `json:"slack,omitempty"`
-	Jira            *roleJiraDoc            `json:"jira,omitempty"`
-	Confluence      *roleConfluenceDoc      `json:"confluence,omitempty"`
-	GoogleCloud     *roleGoogleCloudDoc     `json:"google_cloud,omitempty"`
-	GoogleAnalytics *roleGoogleAnalyticsDoc `json:"google_analytics,omitempty"`
-	AdMob           *roleAdMobDoc           `json:"admob,omitempty"`
-	AdSense         *roleAdSenseDoc         `json:"adsense,omitempty"`
-	AppleAds        *roleAppleAdsDoc        `json:"apple_ads,omitempty"`
-	MetaAds         *roleMetaAdsDoc         `json:"meta_ads,omitempty"`
-	GoogleAds       *roleGoogleAdsDoc       `json:"google_ads,omitempty"`
-	SearchConsole   *roleSearchConsoleDoc   `json:"search_console,omitempty"`
-	GooglePlay      *roleGooglePlayDoc      `json:"google_play,omitempty"`
+	Jira        *roleJiraDoc        `json:"jira,omitempty"`
+	Confluence  *roleConfluenceDoc  `json:"confluence,omitempty"`
+	GoogleCloud *roleGoogleCloudDoc `json:"google_cloud,omitempty"`
+	MetaAds     *roleMetaAdsDoc     `json:"meta_ads,omitempty"`
+	GooglePlay  *roleGooglePlayDoc  `json:"google_play,omitempty"`
 	// Connections are the seat's part in the connected modules.
 	Connections map[string]roleConnectionDoc `json:"-"`
-}
-
-type roleSlackDoc struct {
-	Enabled       bool   `json:"enabled"`
-	BotToken      string `json:"bot_token"`
-	SigningSecret string `json:"signing_secret"`
 }
 
 type roleJiraDoc struct {
@@ -574,49 +480,12 @@ type roleGoogleCloudDoc struct {
 	Projects []string `json:"projects,omitempty"`
 }
 
-type roleGoogleAnalyticsDoc struct {
-	Enabled    bool     `json:"enabled"`
-	Level      string   `json:"level,omitempty"`
-	Role       string   `json:"role,omitempty"`
-	Properties []string `json:"properties,omitempty"`
-}
-
-type roleAdMobDoc struct {
-	Enabled  bool     `json:"enabled"`
-	Level    string   `json:"level,omitempty"`
-	Accounts []string `json:"accounts,omitempty"`
-}
-
-type roleAdSenseDoc struct {
-	Enabled  bool     `json:"enabled"`
-	Level    string   `json:"level,omitempty"`
-	Accounts []string `json:"accounts,omitempty"`
-}
-
-type roleAppleAdsDoc struct {
-	Enabled    bool     `json:"enabled"`
-	Level      string   `json:"level,omitempty"`
-	AdAccounts []string `json:"ad_accounts,omitempty"`
-}
-
 type roleMetaAdsDoc struct {
 	Enabled           bool     `json:"enabled"`
 	Level             string   `json:"level,omitempty"`
 	AdAccounts        []string `json:"ad_accounts,omitempty"`
 	BusinessResources bool     `json:"business_resources,omitempty"`
 	Identity          string   `json:"identity,omitempty"`
-}
-
-type roleGoogleAdsDoc struct {
-	Enabled   bool     `json:"enabled"`
-	Level     string   `json:"level,omitempty"`
-	Customers []string `json:"customers,omitempty"`
-}
-
-type roleSearchConsoleDoc struct {
-	Enabled bool     `json:"enabled"`
-	Level   string   `json:"level,omitempty"`
-	Sites   []string `json:"sites,omitempty"`
 }
 
 type roleGooglePlayDoc struct {

@@ -327,9 +327,8 @@ spec:
                   backend:
                     description: |-
                       backend is which chat surface the company runs. Unset derives it, as
-                      Crewlet does: Vendor for a company with a Slack Integration, a seat
-                      with a Slack app or an Integration with a module that is a chat,
-                      Chatlet for every other. So there is no default here: a Chatlet
+                      Crewlet does: Vendor for a company with an Integration with a module that
+                      is a chat, Chatlet for every other. So there is no default here: a Chatlet
                       written beside such an Integration, a Vendor without one, or two of
                       them, is refused by the engine's dry run, reported on the Company,
                       since a company's conversations cannot live in two places.
@@ -1379,7 +1378,19 @@ spec:
                     enum:
                     - Doclet
                     - Confluence
+                    - Module
                     - None
+                    type: string
+                  connection:
+                    description: |-
+                      connection is the module Integration whose app is the knowledge base, by
+                      its connection's name (its module.connection, else product, else name).
+                      The engine's dry run refuses one that the company doesn't have, or whose
+                      module keeps no pages. An Integration it names can't go before this
+                      does. Crewlet's `backend`.
+                    maxLength: 40
+                    minLength: 1
+                    pattern: ^[a-z][a-z0-9]*(_[a-z0-9]+)*$
                     type: string
                   rootSpace:
                     description: |-
@@ -1417,6 +1428,10 @@ spec:
                         or digits'
                       rule: self == '' || self.matches('^[A-Z][A-Z0-9]{1,9}$')
                 type: object
+                x-kubernetes-validations:
+                - message: connection is required with backend Module and not allowed
+                    otherwise
+                  rule: 'self.backend == ''Module'' ? has(self.connection) : !has(self.connection)'
               llm:
                 description: llm is how the company chooses among its model providers.
                 minProperties: 1
@@ -2584,9 +2599,25 @@ spec:
                     enum:
                     - Worklet
                     - Jira
+                    - Module
                     - None
                     type: string
+                  connection:
+                    description: |-
+                      connection is the module Integration whose app is the tracker, by its
+                      connection's name (its module.connection, else product, else name). The
+                      engine's dry run refuses one that the company doesn't have, or whose
+                      module keeps no work. An Integration it names can't go before this
+                      does. Crewlet's `backend`.
+                    maxLength: 40
+                    minLength: 1
+                    pattern: ^[a-z][a-z0-9]*(_[a-z0-9]+)*$
+                    type: string
                 type: object
+                x-kubernetes-validations:
+                - message: connection is required with backend Module and not allowed
+                    otherwise
+                  rule: 'self.backend == ''Module'' ? has(self.connection) : !has(self.connection)'
               vision:
                 description: |-
                   vision is a longer statement of where the company is going, in

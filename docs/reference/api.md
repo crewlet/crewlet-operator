@@ -117,170 +117,6 @@ _Appears in:_
 | `None` | AccessTokenNone mints no access token and publishes none: the engine<br />knows the operator's own token alone.<br /> |
 
 
-#### AdMobIntegration
-
-
-
-AdMobIntegration lets agent seats read and change the company's AdMob app
-monetization through the engine's tools. Google refuses service accounts at
-AdMob, so a person who manages the AdMob account signs in with Google once,
-on the engine's dashboard, as the company's own OAuth client: its oauth, or
-else the Google Cloud Integration's signInClient. The engine seals and renews
-that grant and makes every agent's call through it, held to the seat's level
-and accounts. It maps onto Crewlet's integrations.admob, which it turns on,
-and needs no Google Cloud Integration where it names its own oauth. The grant
-never reaches the document: the one credential here is the OAuth client's
-secret. The engine creates nothing at AdMob for a seat and AdMob delivers
-nothing to the engine, so the Integration has no webhook. An empty block is a
-setting of its own: every account, signed in as signInClient.
-
-
-
-_Appears in:_
-- [IntegrationSpec](#integrationspec)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `oauth` _[GoogleOAuthClient](#googleoauthclient)_ | oauth is the OAuth client the AdMob sign-in alone is made as, a Web<br />application in a Google Cloud project the company controls, in place of<br />the Google Cloud Integration's signInClient. Unset, AdMob signs in as<br />signInClient; with neither, the engine's dry run refuses the block,<br />Invalid on this Integration. The AdSense Integration may name the same<br />client. Crewlet's `oauth`. |  | Optional: \{\} <br /> |
-| `accounts` _string array_ | accounts are the AdMob publisher IDs agents may be given, such as<br />pub-1234567890123456, each once. Unset is every account the person who<br />signs in reaches. Crewlet's `accounts`. |  | MaxItems: 50 <br />items:MaxLength: 20 <br />items:MinLength: 20 <br />items:Pattern: `^pub-[0-9]\{16\}$` <br />Optional: \{\} <br /> |
-| `approverRefs` _[LocalObjectReference](#localobjectreference) array_ | approverRefs name the Human Seats, in this namespace, an agent's held<br />acts, the changes that cannot be undone, are routed to first. Only an<br />administrator answers one, at a fresh sign-in; unset asks every<br />administrator. Crewlet's `approvers`, which names a seat by its handle. |  | MaxItems: 64 <br />Optional: \{\} <br /> |
-
-
-#### AdMobLevel
-
-_Underlying type:_ _string_
-
-AdMobLevel is what a seat may do in each of its AdMob accounts, least access
-first. It maps onto Crewlet's level (Read `read`, Operate `operate`,
-Administer `administer`). Read reads accounts, apps, ad units, mediation and
-the reports, changing nothing; Operate adds creating apps, ad units and ad
-unit mappings and changing mediation groups and A/B experiments, at once and
-recorded; Administer adds asking an administrator to approve each change that
-cannot be undone, such as linking an app to its store listing or removing a
-mediation line. Raised on the dashboard, Operate and Administer ask for a
-fresh sign-in there; at either, the company's Google sign-in is made again
-to allow changes. The role of the person who signed in is AdMob's own
-ceiling beside the level, for every seat alike.
-
-_Validation:_
-- Enum: [Read Operate Administer]
-
-_Appears in:_
-- [AdMobSeatIntegration](#admobseatintegration)
-
-| Field | Description |
-| --- | --- |
-| `Read` |  |
-| `Operate` |  |
-| `Administer` |  |
-
-
-#### AdMobSeatIntegration
-
-
-
-AdMobSeatIntegration is a seat's access to the company's AdMob accounts. It
-maps onto Crewlet's role integrations.admob and needs the company's AdMob
-Integration. Every seat's call goes as the one grant a person signed in
-with, so nothing at Google tells two seats apart: the engine holds each call
-to the seat's level and accounts before Google is asked, and no Seat names
-an AdMob credential.
-
-
-
-_Appears in:_
-- [SeatIntegrations](#seatintegrations)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `enabled` _boolean_ | enabled is whether the seat may reach AdMob. False takes its access<br />away at once. Crewlet's `enabled`. |  | Required: \{\} <br /> |
-| `level` _[AdMobLevel](#admoblevel)_ | level is what the seat may do in each of its accounts. Unset is Read.<br />Crewlet's `level`. |  | Enum: [Read Operate Administer] <br />Optional: \{\} <br /> |
-| `accounts` _string array_ | accounts are the AdMob publisher IDs the seat may reach, such as<br />pub-1234567890123456, each within the AdMob Integration's accounts<br />where it lists them: Crewlet refuses another, which the engine's dry<br />run reports as Invalid on the Seat. Required while the seat is on. At<br />most 50, the Integration's own bound, held here where it lists none.<br />Crewlet's `accounts`. |  | MaxItems: 50 <br />items:MaxLength: 20 <br />items:MinLength: 20 <br />items:Pattern: `^pub-[0-9]\{16\}$` <br />Optional: \{\} <br /> |
-
-
-#### AdSenseIntegration
-
-
-
-AdSenseIntegration lets agent seats read and change the company's AdSense
-website monetization through the engine's tools. Google refuses service
-accounts at AdSense, so a person who manages the AdSense account signs in
-with Google once, on the engine's dashboard, as the company's own OAuth
-client: its oauth, or else the Google Cloud Integration's signInClient. The
-engine seals and renews that grant and makes every agent's call through it,
-held to the seat's level and accounts. It maps onto Crewlet's
-integrations.adsense, which it turns on, and needs no Google Cloud
-Integration where it names its own oauth. The grant never reaches the
-document: the one credential here is the OAuth client's secret, which AdMob's
-may share. The engine creates nothing at AdSense for a seat and AdSense
-delivers nothing to the engine, so the Integration has no webhook. An empty
-block is a setting of its own: every account, signed in as signInClient.
-
-
-
-_Appears in:_
-- [IntegrationSpec](#integrationspec)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `oauth` _[GoogleOAuthClient](#googleoauthclient)_ | oauth is the OAuth client the AdSense sign-in alone is made as, a Web<br />application in a Google Cloud project the company controls, in place of<br />the Google Cloud Integration's signInClient. Unset, AdSense signs in as<br />signInClient; with neither, the engine's dry run refuses the block,<br />Invalid on this Integration. The AdMob Integration may name the same<br />client. Crewlet's `oauth`. |  | Optional: \{\} <br /> |
-| `accounts` _string array_ | accounts are the AdSense publisher IDs agents may be given, such as<br />pub-1234567890123456, each once. Unset is every account the person who<br />signs in reaches. Crewlet's `accounts`. |  | MaxItems: 50 <br />items:MaxLength: 20 <br />items:MinLength: 20 <br />items:Pattern: `^pub-[0-9]\{16\}$` <br />Optional: \{\} <br /> |
-| `approverRefs` _[LocalObjectReference](#localobjectreference) array_ | approverRefs name the Human Seats, in this namespace, an agent's held<br />acts, the changes visitors see and those that cannot be undone, are<br />routed to first. Only an administrator answers one, at a fresh<br />sign-in; unset asks every administrator. Crewlet's `approvers`, which<br />names a seat by its handle. |  | MaxItems: 64 <br />Optional: \{\} <br /> |
-
-
-#### AdSenseLevel
-
-_Underlying type:_ _string_
-
-AdSenseLevel is what a seat may do in each of its AdSense accounts, least
-access first. It maps onto Crewlet's level (Read `read`, Operate `operate`,
-Administer `administer`). Read reads accounts, sites, ad clients, ad units,
-channels, alerts, policy issues, payments, ad code and the reports, changing
-nothing; Operate adds creating ad units and custom channels and renaming,
-archiving or turning them on, at once and recorded, and asking an
-administrator to approve each change visitors see, a live ad unit's size or
-type or a platform site's review; Administer adds asking an administrator to
-approve each change that cannot be undone or sets up accounts, such as
-deleting a custom channel or moving a site to another revenue group. Raised
-on the dashboard, Operate and Administer ask for a fresh sign-in there; at
-either, the company's Google sign-in is made again to allow changes.
-
-_Validation:_
-- Enum: [Read Operate Administer]
-
-_Appears in:_
-- [AdSenseSeatIntegration](#adsenseseatintegration)
-
-| Field | Description |
-| --- | --- |
-| `Read` |  |
-| `Operate` |  |
-| `Administer` |  |
-
-
-#### AdSenseSeatIntegration
-
-
-
-AdSenseSeatIntegration is a seat's access to the company's AdSense accounts.
-It maps onto Crewlet's role integrations.adsense and needs the company's
-AdSense Integration. Every seat's call goes as the one grant a person signed
-in with, so nothing at Google tells two seats apart: the engine holds each
-call to the seat's level and accounts before Google is asked, and no Seat
-names an AdSense credential.
-
-
-
-_Appears in:_
-- [SeatIntegrations](#seatintegrations)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `enabled` _boolean_ | enabled is whether the seat may reach AdSense. False takes its access<br />away at once. Crewlet's `enabled`. |  | Required: \{\} <br /> |
-| `level` _[AdSenseLevel](#adsenselevel)_ | level is what the seat may do in each of its accounts. Unset is Read.<br />Crewlet's `level`. |  | Enum: [Read Operate Administer] <br />Optional: \{\} <br /> |
-| `accounts` _string array_ | accounts are the AdSense publisher IDs the seat may reach, such as<br />pub-1234567890123456, each within the AdSense Integration's accounts<br />where it lists them: Crewlet refuses another, which the engine's dry<br />run reports as Invalid on the Seat. Required while the seat is on. At<br />most 50, the Integration's own bound, held here where it lists none.<br />Crewlet's `accounts`. |  | MaxItems: 50 <br />items:MaxLength: 20 <br />items:MinLength: 20 <br />items:Pattern: `^pub-[0-9]\{16\}$` <br />Optional: \{\} <br /> |
-
-
 #### AnswerFormat
 
 _Underlying type:_ _string_
@@ -320,102 +156,6 @@ _Appears in:_
 | `Brief` | AnswerLengthBrief is a few sentences.<br /> |
 | `Balanced` | AnswerLengthBalanced is a short paragraph or list.<br /> |
 | `Detailed` | AnswerLengthDetailed adds the reasons and relevant detail.<br /> |
-
-
-#### AppleAdsConnection
-
-
-
-AppleAdsConnection is one Apple Ads API user: its organization, the client
-credentials Apple shows under Account Settings, API, and its private key.
-It maps onto one entry of Crewlet's connections.
-
-
-
-_Appears in:_
-- [AppleAdsIntegration](#appleadsintegration)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `name` _string_ | name is the connection's id: lowercase letters, digits and hyphens,<br />starting with a letter. Crewlet's key of the entry in `connections`. |  | MaxLength: 32 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9-]\{0,31\}$` <br />Required: \{\} <br /> |
-| `orgID` _string_ | orgID is the organization's ID, its digits, shown beside the account<br />name in Apple Ads. When set, the engine checks that the API user<br />answers it. Crewlet's `org_id`. |  | MaxLength: 20 <br />MinLength: 1 <br />Pattern: `^[0-9]+$` <br />Optional: \{\} <br /> |
-| `clientID` _string_ | clientID is the API user's client ID, SEARCHADS. followed by an<br />identifier, shown under Account Settings, API once its public key is<br />uploaded. No two connections share one. Crewlet's `client_id`. |  | MaxLength: 74 <br />MinLength: 11 <br />Pattern: `^SEARCHADS\.[0-9A-Za-z-]+$` <br />Required: \{\} <br /> |
-| `teamID` _string_ | teamID is the API user's team ID, SEARCHADS. followed by an<br />identifier, shown beside the client ID. Crewlet's `team_id`. |  | MaxLength: 74 <br />MinLength: 11 <br />Pattern: `^SEARCHADS\.[0-9A-Za-z-]+$` <br />Required: \{\} <br /> |
-| `keyID` _string_ | keyID is the uploaded public key's ID, shown beside the client ID: one<br />word, as Apple shows it. Crewlet's `key_id`. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^[^\s]+$` <br />Required: \{\} <br /> |
-| `privateKeySecretRef` _[SecretKeyReference](#secretkeyreference)_ | privateKeySecretRef is the Secret key holding the API user's private<br />key whose public half was uploaded: the PEM block from BEGIN EC<br />PRIVATE KEY to END EC PRIVATE KEY that openssl ecparam wrote, or the<br />same P-256 key as one PKCS#8 block. Apple keeps no copy. No other field<br />of the company may reference the same Secret key: the engine's dry run<br />refuses one. Crewlet's `private_key`, a credential position. |  | Required: \{\} <br /> |
-
-
-#### AppleAdsIntegration
-
-
-
-AppleAdsIntegration connects a company's Apple Ads organizations through the
-Apple Ads Platform API. The engine holds each API user's private key and
-makes every call for the agents through Crewlet's own tools. No seat holds a
-key or a token and no account is made for one. It maps onto Crewlet's
-integrations.apple_ads, which it turns on. Apple Ads delivers nothing to the
-engine: the Integration has no webhook.
-
-
-
-_Appears in:_
-- [IntegrationSpec](#integrationspec)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `approverRefs` _[LocalObjectReference](#localobjectreference) array_ | approverRefs name the Human Seats asked first about a spend, a<br />creative or an account change an agent asks for. Only an<br />administrator answers, at a fresh sign-in; unset asks every<br />administrator. Crewlet's `approvers`, which names a Seat by its handle;<br />the engine's dry run refuses an Agent seat. |  | MaxItems: 32 <br />Optional: \{\} <br /> |
-| `adAccounts` _string array_ | adAccounts are the IDs, each the ad account's digits, of the ad<br />accounts agents may be given; every Seat's adAccounts are among them.<br />Unset is every ad account the connections' API users reach. Crewlet's<br />`ad_accounts`. |  | MaxItems: 200 <br />items:MaxLength: 20 <br />items:MinLength: 1 <br />items:Pattern: `^[0-9]+$` <br />Optional: \{\} <br /> |
-| `connections` _[AppleAdsConnection](#appleadsconnection) array_ | connections are the API users the engine signs in as, each under its<br />name. Crewlet's `connections`, a mapping keyed by the name. |  | MaxItems: 16 <br />MinItems: 1 <br />Required: \{\} <br /> |
-| `spend` _[GrowthSpend](#growthspend)_ | spend caps each ad account's daily capacity, in its own currency. An<br />ad account without both caps refuses every spend call. Crewlet's<br />`spend`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
-
-
-#### AppleAdsLevel
-
-_Underlying type:_ _string_
-
-AppleAdsLevel is what a seat may do through the engine's Apple Ads tools on
-its ad accounts, least access first. It maps onto Crewlet's level (Read
-`read`, Operate `operate`, Administer `administer`). Read reads campaigns,
-ad groups, keywords, ads, creatives and reports; Operate adds, at once, a
-change that raises no spend and publishes nothing (a pause, a lowered
-budget or bid, a negative keyword), and asking an administrator for any
-spend or creative customers see; Administer adds asking for ad account
-changes and deletes.
-
-_Validation:_
-- Enum: [Read Operate Administer]
-
-_Appears in:_
-- [AppleAdsSeatIntegration](#appleadsseatintegration)
-
-| Field | Description |
-| --- | --- |
-| `Read` |  |
-| `Operate` |  |
-| `Administer` |  |
-
-
-#### AppleAdsSeatIntegration
-
-
-
-AppleAdsSeatIntegration is a seat's access to Apple Ads. It maps onto
-Crewlet's role integrations.apple_ads and needs the company's Apple Ads
-Integration. The seat holds no key or token: the engine makes each call the
-seat asks for with the company's API users, within its level and ad
-accounts, and holds a spend, a creative customers see or an account change
-for an administrator.
-
-
-
-_Appears in:_
-- [SeatIntegrations](#seatintegrations)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `enabled` _boolean_ | enabled is whether the seat may use Apple Ads through the engine's<br />tools. Crewlet's `enabled`. |  | Required: \{\} <br /> |
-| `level` _[AppleAdsLevel](#appleadslevel)_ | level is what the seat may do on its ad accounts. Unset is Read.<br />Crewlet's `level`. |  | Enum: [Read Operate Administer] <br />Optional: \{\} <br /> |
-| `adAccounts` _string array_ | adAccounts are the IDs, each the ad account's digits, of the ad<br />accounts the seat may touch, among the Integration's adAccounts where<br />it lists them: the engine's dry run refuses another. Required while the<br />seat is on. Crewlet's `ad_accounts`. |  | MaxItems: 200 <br />items:MaxLength: 20 <br />items:MinLength: 1 <br />items:Pattern: `^[0-9]+$` <br />Optional: \{\} <br /> |
 
 
 #### AppliedObjectCounts
@@ -915,7 +655,7 @@ _Appears in:_
 | Field | Description |
 | --- | --- |
 | `Chatlet` | ChatChatlet is Chatlet, Crewlet's own chat: rooms the engine keeps, a<br />room for each unit's channel, read on the dashboard.<br /> |
-| `Vendor` | ChatVendor is a vendor's chat: the Slack that the company's Slack<br />Integration (or a seat's Slack app) connects it to, or the app of an<br />Integration with a module that is a chat.<br /> |
+| `Vendor` | ChatVendor is a vendor's chat: the app of an Integration with a module<br />that is a chat.<br /> |
 | `None` | ChatNone is a company with no chat.<br /> |
 
 
@@ -935,7 +675,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `backend` _[ChatBackend](#chatbackend)_ | backend is which chat surface the company runs. Unset derives it, as<br />Crewlet does: Vendor for a company with a Slack Integration, a seat<br />with a Slack app or an Integration with a module that is a chat,<br />Chatlet for every other. So there is no default here: a Chatlet<br />written beside such an Integration, a Vendor without one, or two of<br />them, is refused by the engine's dry run, reported on the Company,<br />since a company's conversations cannot live in two places. |  | Enum: [Chatlet Vendor None] <br />Optional: \{\} <br /> |
+| `backend` _[ChatBackend](#chatbackend)_ | backend is which chat surface the company runs. Unset derives it, as<br />Crewlet does: Vendor for a company with an Integration with a module that<br />is a chat, Chatlet for every other. So there is no default here: a Chatlet<br />written beside such an Integration, a Vendor without one, or two of<br />them, is refused by the engine's dry run, reported on the Company,<br />since a company's conversations cannot live in two places. |  | Enum: [Chatlet Vendor None] <br />Optional: \{\} <br /> |
 | `typingStatus` _[WorkingStatus](#workingstatus)_ | typingStatus is when a seat shows that it is working on a chat message,<br />on whichever chat the company runs. Unset takes Crewlet's default,<br />Always. Crewlet's `typing_status`. |  | Enum: [Always Addressed] <br />Optional: \{\} <br /> |
 | `statusPhrases` _[StatusPhrases](#statusphrases)_ | statusPhrases replaces the words the working indicator shows.<br />Crewlet's `status_phrases`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `chatlet` _[ChatletSettings](#chatletsettings)_ | chatlet is the policy of Chatlet: for backend Chatlet, or for no<br />backend on a company Crewlet derives Chatlet for. On a company whose<br />chat is a vendor's nothing would read it, so the engine's dry run<br />refuses it there, reported on the Company. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
@@ -2413,206 +2153,6 @@ _Appears in:_
 | `people` _integer_ | people is every person in the company's directory but a retired one:<br />the engine's people. |  | Minimum: 0 <br />Required: \{\} <br /> |
 
 
-#### GoogleAdsCustomer
-
-
-
-GoogleAdsCustomer is one Google Ads account agents may be given. It maps
-onto one entry of Crewlet's integrations.google_ads.customers.
-
-
-
-_Appears in:_
-- [GoogleAdsIntegration](#googleadsintegration)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `id` _string_ | id is the account's 10-digit customer ID, without hyphens, such as<br />1234567890 for 123-456-7890. Crewlet's `id`. |  | MaxLength: 10 <br />MinLength: 10 <br />Pattern: `^[0-9]\{10\}$` <br />Required: \{\} <br /> |
-| `manager` _string_ | manager is the 10-digit customer ID of the manager account the<br />identity is added to, where it reaches this account through a<br />manager; the engine sends it as login-customer-id. Unset is an<br />account the identity is added to directly. Crewlet's `manager`. |  | MaxLength: 10 <br />MinLength: 10 <br />Pattern: `^[0-9]\{10\}$` <br />Optional: \{\} <br /> |
-
-
-#### GoogleAdsIntegration
-
-
-
-GoogleAdsIntegration lets agent seats read and manage the company's Google
-Ads accounts through the engine's tools, each as its own Google growth
-identity, which the engine makes through the company's Google Cloud
-Integration and a person adds to each account at the access level the seat
-may act with. It maps onto Crewlet's integrations.google_ads, which needs
-integrations.google_cloud: without the company's Google Cloud Integration the
-engine's dry run refuses it, Invalid on this Integration. It holds no
-credential, the engine creates nothing at Google Ads, and Google Ads delivers
-nothing to the engine, so the Integration has no webhook. An empty block is a
-setting of its own: every account an agent's identity is added to directly.
-
-
-
-_Appears in:_
-- [IntegrationSpec](#integrationspec)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `customers` _[GoogleAdsCustomer](#googleadscustomer) array_ | customers are the Google Ads accounts agents may be given, each once,<br />with the manager account it is reached through. Unset is every<br />account an agent's identity is added to directly. Crewlet's<br />`customers`. |  | MaxItems: 200 <br />Optional: \{\} <br /> |
-| `approverRefs` _[LocalObjectReference](#localobjectreference) array_ | approverRefs name the Human Seats, in this namespace, an agent's held<br />acts, the ones an administrator must approve, are routed to first. Only<br />an administrator answers one, at a fresh sign-in; unset asks every<br />administrator. Crewlet's `approvers`, which names a seat by its handle. |  | MaxItems: 64 <br />Optional: \{\} <br /> |
-| `spend` _[GrowthSpend](#growthspend)_ | spend caps each account's daily capacity, in its own currency. An<br />account without both caps refuses every spend call. Crewlet's<br />`spend`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
-
-
-#### GoogleAdsLevel
-
-_Underlying type:_ _string_
-
-GoogleAdsLevel is what a seat may do in each of its Google Ads accounts,
-least access first. It maps onto Crewlet's level (Read `read`, Operate
-`operate`, Administer `administer`). Read runs reports and planning and
-reads every setting, changing nothing; Operate adds pausing, lowering
-budgets and bids, negatives and other changes that spend nothing more;
-Administer adds asking an administrator to approve each change that spends,
-publishes ad text, removes, or touches users, links and billing, every
-spend held to the account's caps. Raising a seat to Operate or Administer
-needs a fresh sign-in on the dashboard. The access level a person gives the
-seat's identity in each account is Google's own ceiling beside it.
-
-_Validation:_
-- Enum: [Read Operate Administer]
-
-_Appears in:_
-- [GoogleAdsSeatIntegration](#googleadsseatintegration)
-
-| Field | Description |
-| --- | --- |
-| `Read` |  |
-| `Operate` |  |
-| `Administer` |  |
-
-
-#### GoogleAdsSeatIntegration
-
-
-
-GoogleAdsSeatIntegration is a seat's access to the company's Google Ads
-accounts. It maps onto Crewlet's role integrations.google_ads and needs the
-company's Google Ads Integration. The seat signs in as its own Google growth
-identity, which the engine makes through the company's Google Cloud
-Integration and a person adds to each account; the engine mints its tokens
-inside itself at use and holds every call to the seat's level and accounts,
-so no Seat names a Google Ads credential.
-
-
-
-_Appears in:_
-- [SeatIntegrations](#seatintegrations)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `enabled` _boolean_ | enabled is whether the seat may reach Google Ads. False turns its<br />Google growth identity off once no other Google growth product is on<br />for it. Crewlet's `enabled`. |  | Required: \{\} <br /> |
-| `level` _[GoogleAdsLevel](#googleadslevel)_ | level is what the seat may do in each of its accounts. Unset is Read.<br />Crewlet's `level`. |  | Enum: [Read Operate Administer] <br />Optional: \{\} <br /> |
-| `customers` _string array_ | customers are the 10-digit customer IDs, without hyphens, of the<br />accounts the seat may reach, each within the Google Ads Integration's<br />customers where it lists them: Crewlet refuses another, which the<br />engine's dry run reports as Invalid on the Seat. Required while the<br />seat is on. Crewlet's `customers`. |  | MaxItems: 200 <br />items:MaxLength: 10 <br />items:MinLength: 10 <br />items:Pattern: `^[0-9]\{10\}$` <br />Optional: \{\} <br /> |
-
-
-#### GoogleAnalyticsIntegration
-
-
-
-GoogleAnalyticsIntegration lets agent seats read and manage the company's
-Google Analytics 4 properties through the engine's tools, each as its own
-Google growth identity, which the engine makes through the company's Google
-Cloud Integration and a person adds to each property at the role the seat may
-act with. It maps onto Crewlet's integrations.google_analytics, which needs
-integrations.google_cloud: without the company's Google Cloud Integration the
-engine's dry run refuses it, Invalid on this Integration. Its one credential
-is the optional OAuth client's secret, which an Administrator signs in as so
-the engine adds each agent's identity itself. The engine creates nothing else
-at Google Analytics, and Google Analytics delivers nothing to the engine, so
-the Integration has no webhook. An empty block is a setting of its own: every
-property an agent's identity is added to.
-
-
-
-_Appears in:_
-- [IntegrationSpec](#integrationspec)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `properties` _string array_ | properties are the numeric Google Analytics property IDs agents may be<br />given, such as 123456789 from properties/123456789, each once. Unset<br />is every property an agent's identity is added to. Crewlet's<br />`properties`. |  | MaxItems: 200 <br />items:MaxLength: 20 <br />items:MinLength: 1 <br />items:Pattern: `^[0-9]+$` <br />Optional: \{\} <br /> |
-| `oauth` _[GoogleOAuthClient](#googleoauthclient)_ | oauth is the company's own Google OAuth client, a Web application in a<br />Google Cloud project it controls, which a Google Analytics<br />Administrator signs in as on the engine's dashboard, so the engine adds<br />each agent's identity to its properties itself. The sign-in signs no<br />agent's call. Unset, the sign-in is made as the Google Cloud<br />Integration's signInClient; with neither, a person adds each identity<br />by hand. The Google Play Integration may name the same client.<br />Crewlet's `oauth`. |  | Optional: \{\} <br /> |
-| `approverRefs` _[LocalObjectReference](#localobjectreference) array_ | approverRefs name the Human Seats, in this namespace, an agent's held<br />acts, the ones an administrator must approve, are routed to first. Only<br />an administrator answers one, at a fresh sign-in; unset asks every<br />administrator. Crewlet's `approvers`, which names a seat by its handle. |  | MaxItems: 64 <br />Optional: \{\} <br /> |
-
-
-#### GoogleAnalyticsLevel
-
-_Underlying type:_ _string_
-
-GoogleAnalyticsLevel is what a seat may do in each of its Google Analytics
-properties, least access first. It maps onto Crewlet's level (Read `read`,
-Operate `operate`, Administer `administer`). Read runs every report and
-reads every setting, changing nothing; Operate adds reversible changes made
-at once and recorded, such as key events, custom definitions, audiences and
-settings; Administer adds asking an administrator to approve each account,
-access, link, key or irreversible change. Raising a seat to Operate or
-Administer needs a fresh sign-in on the dashboard. The role a person gives
-the seat's identity in each property is Google's own ceiling beside it.
-
-_Validation:_
-- Enum: [Read Operate Administer]
-
-_Appears in:_
-- [GoogleAnalyticsSeatIntegration](#googleanalyticsseatintegration)
-
-| Field | Description |
-| --- | --- |
-| `Read` |  |
-| `Operate` |  |
-| `Administer` |  |
-
-
-#### GoogleAnalyticsRole
-
-_Underlying type:_ _string_
-
-GoogleAnalyticsRole is the Google Analytics role a seat at Operate runs as,
-narrower than Operate's own. It maps onto Crewlet's role (Marketer
-`marketer`). Marketer holds the seat's changes to Marketer's: audiences,
-key events, attribution settings and event create rules, each made at once
-and recorded; the engine refuses any other change before Google is asked.
-
-_Validation:_
-- Enum: [Marketer]
-
-_Appears in:_
-- [GoogleAnalyticsSeatIntegration](#googleanalyticsseatintegration)
-
-| Field | Description |
-| --- | --- |
-| `Marketer` |  |
-
-
-#### GoogleAnalyticsSeatIntegration
-
-
-
-GoogleAnalyticsSeatIntegration is a seat's access to the company's Google
-Analytics 4 properties. It maps onto Crewlet's role
-integrations.google_analytics and needs the company's Google Analytics
-Integration. The seat signs in as its own Google growth identity, which the
-engine makes through the company's Google Cloud Integration and a person
-adds to each property; the engine mints its tokens inside itself at use and
-holds every call to the seat's level and properties, so no Seat names a
-Google Analytics credential.
-
-
-
-_Appears in:_
-- [SeatIntegrations](#seatintegrations)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `enabled` _boolean_ | enabled is whether the seat may reach Google Analytics. False turns its<br />Google growth identity off once no other Google growth product is on<br />for it. Crewlet's `enabled`. |  | Required: \{\} <br /> |
-| `level` _[GoogleAnalyticsLevel](#googleanalyticslevel)_ | level is what the seat may do in each of its properties. Unset is Read.<br />Crewlet's `level`. |  | Enum: [Read Operate Administer] <br />Optional: \{\} <br /> |
-| `role` _[GoogleAnalyticsRole](#googleanalyticsrole)_ | role runs a seat at level Operate as Google Analytics' Marketer, with<br />Marketer's changes alone, and is set with level Operate only. Unset,<br />Operate makes every reversible change, as Editor. The identity needs<br />Marketer in each property, which a person adds: Google Analytics' API<br />can neither grant Marketer nor list it, so the engine reports the<br />seat's role as not checked. Crewlet's `role`. |  | Enum: [Marketer] <br />Optional: \{\} <br /> |
-| `properties` _string array_ | properties are the numeric Google Analytics property IDs the seat may<br />reach, such as 123456789, each within the Google Analytics<br />Integration's properties where it lists them: Crewlet refuses another,<br />which the engine's dry run reports as Invalid on the Seat. Required<br />while the seat is on. Crewlet's `properties`. |  | MaxItems: 200 <br />items:MaxLength: 20 <br />items:MinLength: 1 <br />items:Pattern: `^[0-9]+$` <br />Optional: \{\} <br /> |
-
-
 #### GoogleCloudIntegration
 
 
@@ -2638,7 +2178,7 @@ _Appears in:_
 | `provider` _string_ | provider is the full resource name of the Workload Identity Federation<br />provider holding the public half of the federation key,<br />projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>.<br />It is also the audience of every token the engine signs. Unset until<br />the provider exists: the engine then makes no agent's account and<br />reports the step that creates it. Crewlet's `provisioning.provider`. |  | MaxLength: 144 <br />MinLength: 69 <br />Pattern: `^projects/[0-9]\{1,20\}/locations/global/workloadIdentityPools/[a-z0-9-]\{4,32\}/providers/[a-z0-9-]\{4,32\}$` <br />Optional: \{\} <br /> |
 | `atlasRead` _boolean_ | atlasRead lets the atlas search what each project the provisioner<br />reads runs (instances, databases, Cloud Run services, functions,<br />buckets and topics), by name and type, as the service account<br />crewlet-atlas in the identity project, which holds one permission.<br />Unset is false. Turning it on changes the Cloud Shell block the<br />engine's card shows: run it again. No agent depends on it. Crewlet's<br />`provisioning.atlas_read`. |  | Optional: \{\} <br /> |
 | `federationKeySecretRef` _[SecretKeyReference](#secretkeyreference)_ | federationKeySecretRef is the Secret key holding the engine's<br />federation key: an ES256 private key, one PKCS#8 PEM block holding a<br />P-256 key, whose public half the provider holds. It signs nothing but<br />a ten-minute token for the provider, and through it the engine acts as<br />the provisioner, which can make service accounts in the identity<br />project and grant the agents' levels. Crewlet's<br />`provisioning.federation_key`, a credential position. |  | Required: \{\} <br /> |
-| `signInClient` _[GoogleOAuthClient](#googleoauthclient)_ | signInClient is the company's own Google OAuth client, a Web<br />application in a Google Cloud project it controls, that every Google<br />sign-in is made as: the AdMob and AdSense Integrations' sign-ins, and<br />the admin sign-ins of the Google Analytics and Google Play<br />Integrations. A product's own oauth overrides it for that product.<br />Unset, each product signs in as its own oauth alone. Crewlet's<br />`sign_in_client`. |  | Optional: \{\} <br /> |
+| `signInClient` _[GoogleOAuthClient](#googleoauthclient)_ | signInClient is the company's own Google OAuth client, a Web<br />application in a Google Cloud project it controls, that every Google<br />sign-in is made as: the admin sign-in of the Google Play Integration,<br />whose own oauth overrides it. Crewlet's `sign_in_client`. |  | Optional: \{\} <br /> |
 
 
 #### GoogleCloudLevel
@@ -2697,25 +2237,20 @@ _Appears in:_
 
 
 GoogleOAuthClient is a company's own Google OAuth client, from a Google
-Cloud project it controls, that a product signing in with a person's Google
-consent signs in as: AdMob's and AdSense's for every call, Google Play's and
-Google Analytics' for an admin adding agents' identities. It maps onto
-Crewlet's oauth, and the Google Cloud Integration's signInClient onto its
-sign_in_client.
+Cloud project it controls, that Google Play's admin sign-in, which adds the
+agents' identities there, is made as. It maps onto Crewlet's oauth, and the
+Google Cloud Integration's signInClient onto its sign_in_client.
 
 
 
 _Appears in:_
-- [AdMobIntegration](#admobintegration)
-- [AdSenseIntegration](#adsenseintegration)
-- [GoogleAnalyticsIntegration](#googleanalyticsintegration)
 - [GoogleCloudIntegration](#googlecloudintegration)
 - [GooglePlayIntegration](#googleplayintegration)
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `clientID` _string_ | clientID is the OAuth client's ID,<br /><project number>-<id>.apps.googleusercontent.com. Changing it ends the<br />company's sign-in: Google renews one only for the client it was made<br />as, so a person signs in again. Crewlet's `client_id`. |  | MaxLength: 255 <br />MinLength: 30 <br />Pattern: `^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$` <br />Required: \{\} <br /> |
-| `clientSecretRef` _[SecretKeyReference](#secretkeyreference)_ | clientSecretRef is the Secret key holding the OAuth client's secret, as<br />Google shows it beside the client. AdMob, AdSense, Google Play, Google<br />Analytics and the Google Cloud Integration's signInClient may sign in as<br />one client and name the same Secret key; no other field of the company<br />may reference it: the engine's dry run refuses one. Crewlet's<br />`client_secret`, a credential position. |  | Required: \{\} <br /> |
+| `clientSecretRef` _[SecretKeyReference](#secretkeyreference)_ | clientSecretRef is the Secret key holding the OAuth client's secret, as<br />Google shows it beside the client. No other field of the company may<br />reference the one that the Google Play Integration's oauth names: the<br />engine's dry run refuses it. Crewlet's `client_secret`, a credential<br />position. |  | Required: \{\} <br /> |
 
 
 #### GooglePlayIntegration
@@ -2747,7 +2282,7 @@ _Appears in:_
 | `apps` _string array_ | apps are the package names of the apps agents may be given<br />(com.example.app), each once. Unset is every app an agent's identity is<br />invited to. Crewlet's `apps`. |  | MaxItems: 200 <br />items:MaxLength: 150 <br />items:MinLength: 3 <br />items:Pattern: `^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$` <br />Optional: \{\} <br /> |
 | `developerAccounts` _string array_ | developerAccounts are the Google Play developer accounts, each by its<br />ID (the digits after /developers/ in a Play Console address) and once,<br />whose users and permissions an Administer agent may ask an<br />administrator to change, and whose account-wide reports an agent that<br />reaches every listed app may read. Crewlet's `developer_accounts`. |  | MaxItems: 20 <br />items:MaxLength: 25 <br />items:MinLength: 1 <br />items:Pattern: `^[0-9]\{1,25\}$` <br />Optional: \{\} <br /> |
 | `reportsBuckets` _string array_ | reportsBuckets are each developer account's monthly reports bucket, as<br />Play Console's Download reports page copies it without gs://<br />(pubsite_prod_rev_ and digits), each once. The engine reads installs,<br />ratings, reviews and financial reports from them as the company's<br />reader. Crewlet's `reports_buckets`. |  | MaxItems: 20 <br />items:MaxLength: 42 <br />items:MinLength: 14 <br />items:Pattern: `^pubsite_prod(_rev)?_[0-9]\{1,25\}$` <br />Optional: \{\} <br /> |
-| `oauth` _[GoogleOAuthClient](#googleoauthclient)_ | oauth is the company's own Google OAuth client, a Web application in a<br />Google Cloud project it controls, which a Play Console admin signs in<br />as on the engine's dashboard, so the engine adds each agent's identity<br />to its apps itself, in the developer account developerAccounts names<br />that holds each app. The sign-in signs no agent's call. Unset, the<br />sign-in is made as the Google Cloud Integration's signInClient; with<br />neither, a person invites each identity by hand. The Google Analytics<br />Integration may name the same client. Crewlet's `oauth`. |  | Optional: \{\} <br /> |
+| `oauth` _[GoogleOAuthClient](#googleoauthclient)_ | oauth is the company's own Google OAuth client, a Web application in a<br />Google Cloud project it controls, which a Play Console admin signs in<br />as on the engine's dashboard, so the engine adds each agent's identity<br />to its apps itself, in the developer account developerAccounts names<br />that holds each app. The sign-in signs no agent's call. Unset, the<br />sign-in is made as the Google Cloud Integration's signInClient; with<br />neither, a person invites each identity by hand. Crewlet's `oauth`. |  | Optional: \{\} <br /> |
 | `approverRefs` _[LocalObjectReference](#localobjectreference) array_ | approverRefs name the Human Seats, in this namespace, an agent's held<br />acts (a review reply, a listing change, a release, a price, a refund,<br />a user or key change) are routed to first. Only an administrator<br />answers one, at a fresh sign-in; unset asks every administrator.<br />Crewlet's `approvers`, which names a seat by its handle. |  | MaxItems: 64 <br />Optional: \{\} <br /> |
 
 
@@ -2798,7 +2333,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `enabled` _boolean_ | enabled is whether the seat may reach Google Play. False turns its<br />Google growth identity off once no other Google growth product is on<br />for it. Crewlet's `enabled`. |  | Required: \{\} <br /> |
+| `enabled` _boolean_ | enabled is whether the seat may reach Google Play. False turns its<br />Google growth identity off. Crewlet's `enabled`. |  | Required: \{\} <br /> |
 | `level` _[GooglePlayLevel](#googleplaylevel)_ | level is what the seat may do in each of its apps. Unset is Read.<br />Crewlet's `level`. |  | Enum: [Read Operate Administer] <br />Optional: \{\} <br /> |
 | `apps` _string array_ | apps are the package names of the apps the seat may reach<br />(com.example.app), each within the Google Play Integration's apps where<br />it lists them: Crewlet refuses another, which the engine's dry run<br />reports as Invalid on the Seat. Required while the seat is on.<br />Crewlet's `apps`. |  | MaxItems: 200 <br />items:MaxLength: 150 <br />items:MinLength: 3 <br />items:Pattern: `^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$` <br />Optional: \{\} <br /> |
 
@@ -2815,8 +2350,6 @@ _Validation:_
 - MinProperties: 1
 
 _Appears in:_
-- [AppleAdsIntegration](#appleadsintegration)
-- [GoogleAdsIntegration](#googleadsintegration)
 - [MetaAdsIntegration](#metaadsintegration)
 - [ModuleIntegration](#moduleintegration)
 
@@ -3098,10 +2631,10 @@ _Appears in:_
 
 
 
-Integration connects a company to a vendor (Slack, Jira, Confluence, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
+Integration connects a company to a vendor (Jira, Confluence, Google Cloud, Google Play, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
 vendor's webhooks, and, where the engine creates the seats' accounts,
-signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such
-as its own Slack app, are on the Seat.
+signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat
+are on the Seat.
 
 
 
@@ -3127,13 +2660,11 @@ most one Integration per vendor (a second is reported as a conflict).
 The vendor says who creates the seats' accounts there. At Google Cloud and in
 an Atlassian organization the engine does, with the credential the vendor
 member references; a seat names what is minted for it at Atlassian as
-provisioned values, and is issued its token at use at Google Cloud. At Slack,
+provisioned values, and is issued its token at use at Google Cloud. At
 Jira and Confluence someone else does, and each seat's credentials come
-from Secrets its Seat references. A seat of a Google growth product
-signs in as the identity the Google Cloud Integration makes it, every AdMob
-or AdSense call goes as the grant a person signs in with, and at Apple Ads
-and Meta Ads the engine makes every call itself. A module says it of its own
-app.
+from Secrets its Seat references. A seat on Google Play
+signs in as the identity the Google Cloud Integration makes it, and at Meta Ads the
+engine makes every call itself. A module says it of its own app.
 
 
 
@@ -3143,17 +2674,10 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `companyRef` _[CompanyReference](#companyreference)_ | companyRef names the Company this integration belongs to. Immutable. |  | Required: \{\} <br /> |
-| `slack` _[SlackIntegration](#slackintegration)_ | slack connects Slack. |  | Optional: \{\} <br /> |
 | `jira` _[JiraIntegration](#jiraintegration)_ | jira connects Jira. |  | Optional: \{\} <br /> |
 | `confluence` _[ConfluenceIntegration](#confluenceintegration)_ | confluence connects Confluence. |  | Optional: \{\} <br /> |
 | `googleCloud` _[GoogleCloudIntegration](#googlecloudintegration)_ | googleCloud connects a company's Google Cloud. |  | Optional: \{\} <br /> |
-| `googleAnalytics` _[GoogleAnalyticsIntegration](#googleanalyticsintegration)_ | googleAnalytics connects a company's Google Analytics 4 properties.<br />An empty block, \{\}, connects every property an agent's identity is<br />added to. |  | Optional: \{\} <br /> |
-| `admob` _[AdMobIntegration](#admobintegration)_ | admob connects a company's AdMob accounts. An empty block, \{\},<br />connects every account, signed in as the Google Cloud Integration's<br />signInClient. |  | Optional: \{\} <br /> |
-| `adsense` _[AdSenseIntegration](#adsenseintegration)_ | adsense connects a company's AdSense accounts. An empty block, \{\},<br />connects every account, signed in as the Google Cloud Integration's<br />signInClient. |  | Optional: \{\} <br /> |
-| `appleAds` _[AppleAdsIntegration](#appleadsintegration)_ | appleAds connects a company's Apple Ads organizations. |  | Optional: \{\} <br /> |
 | `metaAds` _[MetaAdsIntegration](#metaadsintegration)_ | metaAds connects a company's Meta ad accounts. |  | Optional: \{\} <br /> |
-| `googleAds` _[GoogleAdsIntegration](#googleadsintegration)_ | googleAds connects a company's Google Ads accounts. An empty block,<br />\{\}, connects every account an agent's identity is added to directly. |  | Optional: \{\} <br /> |
-| `searchConsole` _[SearchConsoleIntegration](#searchconsoleintegration)_ | searchConsole connects a company's Google Search Console properties.<br />An empty block, \{\}, connects every property an agent's identity is<br />added to. |  | Optional: \{\} <br /> |
 | `googlePlay` _[GooglePlayIntegration](#googleplayintegration)_ | googlePlay connects a company's Google Play apps. An empty block, \{\},<br />connects every app an agent's identity is invited to. |  | Optional: \{\} <br /> |
 | `atlassian` _[AtlassianIntegration](#atlassianintegration)_ | atlassian connects an Atlassian Cloud organization. |  | Optional: \{\} <br /> |
 | `module` _[ModuleIntegration](#moduleintegration)_ | module connects an integration the company installed, one its<br />Company's spec.modules lists. |  | Optional: \{\} <br /> |
@@ -3175,7 +2699,7 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Accepted (the Company exists and has no other<br />Integration for the vendor), ResolvedRefs (every Secret key exists),<br />Applied (the integration is in the revision the engine runs) and<br />Healthy (the engine's own check of the vendor passes). |  | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `observedGeneration` _integer_ | observedGeneration is the metadata.generation this status describes. |  | Minimum: 1 <br />Optional: \{\} <br /> |
-| `webhookURL` _string_ | webhookURL is the company-wide URL the vendor delivers webhooks to,<br />when the company is exposed and the vendor has one:<br /><publicBaseURL>/webhooks/<vendor> for Jira and Confluence (a Data Center instance's; Confluence Cloud delivers to<br /><webhookURL>/<event>, a hook the engine registers per event).<br />Slack, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,<br />AdMob, AdSense, Apple Ads, Meta Ads and Atlassian have none; Slack's<br />per-seat URLs are in each Seat's status.<br />For a module it is <publicBaseURL>/webhooks/<connection>, where the app<br />delivers if the module takes events at all; one that gives each agent an<br />address of its own takes them at <webhookURL>/<handle>. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `webhookURL` _string_ | webhookURL is the company-wide URL the vendor delivers webhooks to,<br />when the company is exposed and the vendor has one:<br /><publicBaseURL>/webhooks/<vendor> for Jira and Confluence (a Data Center instance's; Confluence Cloud delivers to<br /><webhookURL>/<event>, a hook the engine registers per event).<br />Google Cloud, Google Play, Meta Ads and Atlassian have none.<br />For a module it is <publicBaseURL>/webhooks/<connection>, where the app<br />delivers if the module takes events at all; one that gives each agent an<br />address of its own takes them at <webhookURL>/<handle>. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 
 
 #### IssueReportsSettings
@@ -3290,10 +2814,10 @@ _Underlying type:_ _string_
 
 KnowledgeBackend is which knowledge base a company runs. It maps onto
 Crewlet's knowledge.backend (Doclet is `doclet`, Confluence is
-`confluence`, None is `none`).
+`confluence`, None is `none`, and Module is the name of a connection).
 
 _Validation:_
-- Enum: [Doclet Confluence None]
+- Enum: [Doclet Confluence Module None]
 
 _Appears in:_
 - [KnowledgeSettings](#knowledgesettings)
@@ -3302,6 +2826,7 @@ _Appears in:_
 | --- | --- |
 | `Doclet` | KnowledgeDoclet is Doclet, the engine's own knowledge base.<br /> |
 | `Confluence` | KnowledgeConfluence is Confluence, connected by the company's<br />Confluence Integration.<br /> |
+| `Module` | KnowledgeModule is the app of an Integration with a module that keeps<br />pages, which connection names.<br /> |
 | `None` | KnowledgeNone is a company with no knowledge base.<br /> |
 
 
@@ -3320,7 +2845,8 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `backend` _[KnowledgeBackend](#knowledgebackend)_ | backend is which knowledge base the company runs. | Doclet | Enum: [Doclet Confluence None] <br />Optional: \{\} <br /> |
+| `backend` _[KnowledgeBackend](#knowledgebackend)_ | backend is which knowledge base the company runs. | Doclet | Enum: [Doclet Confluence Module None] <br />Optional: \{\} <br /> |
+| `connection` _string_ | connection is the module Integration whose app is the knowledge base, by<br />its connection's name (its module.connection, else product, else name).<br />The engine's dry run refuses one that the company doesn't have, or whose<br />module keeps no pages. An Integration it names can't go before this<br />does. Crewlet's `backend`. |  | MaxLength: 40 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$` <br />Optional: \{\} <br /> |
 | `scope` _string array_ | scope narrows every knowledge search to these containers. Empty<br />searches the whole company. Each is a container key, which Crewlet<br />requires to be an upper-case letter followed by 1 to 9 upper-case<br />letters or digits, such as PLAT. Crewlet's `scope`. |  | MaxItems: 64 <br />items:MaxLength: 10 <br />items:MinLength: 2 <br />items:Pattern: `^[A-Z][A-Z0-9]\{1,9\}$` <br />Optional: \{\} <br /> |
 | `skillsContainer` _string_ | skillsContainer is the container holding tool-skill pages, a container<br />key (see scope). Unset takes Crewlet's default container; an empty<br />string turns tool skills off. Crewlet's `skills_container`. |  | MaxLength: 10 <br />Optional: \{\} <br /> |
 | `rootSpace` _string_ | rootSpace is the container holding the company's own pages, a<br />container key (see scope). Unset takes Crewlet's default. Crewlet's<br />`root_space`. |  | MaxLength: 10 <br />MinLength: 2 <br />Pattern: `^[A-Z][A-Z0-9]\{1,9\}$` <br />Optional: \{\} <br /> |
@@ -3470,7 +2996,7 @@ _Appears in:_
 | `webTools` _[HarnessWebTools](#harnesswebtools)_ | webTools is whether the harness keeps its own web tools in the seats'<br />runs. Unset is Allowed, every seat's default. Ask Crewlet's runs of the<br />provider (spec.assistant.model) do not read it: a turn has the web tools<br />off and a search has the harness's web search alone.<br />Denied is refused for a harness Crewlet cannot run with the web off: it<br />takes ClaudeCode, Codex, OpenCode, Copilot, KimiCode, Pi or<br />AntigravityCLI. Crewlet's `overrides.web_tools`. |  | Enum: [Allowed Denied] <br />Optional: \{\} <br /> |
 | `effort` _string_ | effort is how hard the model reasons, in the harness's own levels; unset<br />runs the harness's default. Crewlet's `effort`. |  | MaxLength: 16 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 | `workflows` _boolean_ | workflows turns on the harness's own multi-agent workflows, a script<br />that starts many agents at once, in the seats' executor runs on the<br />provider; unset or false leaves them off, since one call can spend what<br />many runs do. Crewlet turns on ClaudeCode's and Copilot's and refuses the<br />setting on every other harness. It refuses it too while a Seat whose chain can launch on<br />the provider has no round cap (its spec.sandbox.maxTurns, else the<br />Company's spec.sandbox.defaultMaxTurns): the cap is all that holds a<br />workflow's agents. Crewlet's `workflows`. |  | Optional: \{\} <br /> |
-| `autoMode` _boolean_ | autoMode has the seats' executor runs on the provider work in the<br />harness's own auto mode: a model of its vendor's reads the conversation<br />before a step that reaches past the run's checkout, and refuses one that<br />nobody asked for or allowed. Unset or false takes every step unasked, the<br />run's box being what bounds it. Crewlet turns on ClaudeCode's and refuses<br />the setting on every other harness. Crewlet's `auto_mode`. |  | Optional: \{\} <br /> |
+| `autoMode` _boolean_ | autoMode is whether the seats' executor runs on the provider work in the<br />harness's own auto mode, ClaudeCode's: a model of its vendor's reads the<br />conversation before a step that reaches past the run's checkout, and<br />refuses one that nobody asked for or allowed. Unset leaves it on; false<br />takes every step unasked, the run's box being what bounds it. Crewlet<br />refuses true on every other harness. Crewlet's `auto_mode`. |  | Optional: \{\} <br /> |
 
 
 #### LLMProviderSpec
@@ -3532,7 +3058,7 @@ _Appears in:_
 | `webTools` _[HarnessWebTools](#harnesswebtools)_ | webTools is whether the harness keeps its own web tools in the seats'<br />runs. Unset is Allowed, every seat's default. Ask Crewlet's runs of the<br />provider (spec.assistant.model) do not read it: a turn has the web tools<br />off and a search has the harness's web search alone.<br />Denied is refused for a harness Crewlet cannot run with the web off: it<br />takes ClaudeCode, Codex, OpenCode, Copilot, KimiCode, Pi or<br />AntigravityCLI. Crewlet's `overrides.web_tools`. |  | Enum: [Allowed Denied] <br />Optional: \{\} <br /> |
 | `effort` _string_ | effort is how hard the model reasons, in the harness's own levels; unset<br />runs the harness's default. Crewlet's `effort`. |  | MaxLength: 16 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 | `workflows` _boolean_ | workflows turns on the harness's own multi-agent workflows, a script<br />that starts many agents at once, in the seats' executor runs on the<br />provider; unset or false leaves them off, since one call can spend what<br />many runs do. Crewlet turns on ClaudeCode's and Copilot's and refuses the<br />setting on every other harness. It refuses it too while a Seat whose chain can launch on<br />the provider has no round cap (its spec.sandbox.maxTurns, else the<br />Company's spec.sandbox.defaultMaxTurns): the cap is all that holds a<br />workflow's agents. Crewlet's `workflows`. |  | Optional: \{\} <br /> |
-| `autoMode` _boolean_ | autoMode has the seats' executor runs on the provider work in the<br />harness's own auto mode: a model of its vendor's reads the conversation<br />before a step that reaches past the run's checkout, and refuses one that<br />nobody asked for or allowed. Unset or false takes every step unasked, the<br />run's box being what bounds it. Crewlet turns on ClaudeCode's and refuses<br />the setting on every other harness. Crewlet's `auto_mode`. |  | Optional: \{\} <br /> |
+| `autoMode` _boolean_ | autoMode is whether the seats' executor runs on the provider work in the<br />harness's own auto mode, ClaudeCode's: a model of its vendor's reads the<br />conversation before a step that reaches past the run's checkout, and<br />refuses one that nobody asked for or allowed. Unset leaves it on; false<br />takes every step unasked, the run's box being what bounds it. Crewlet<br />refuses true on every other harness. Crewlet's `auto_mode`. |  | Optional: \{\} <br /> |
 | `auth` _[HarnessAuth](#harnessauth)_ | auth is how the harness signs in. Crewlet's `auth`. |  | MinProperties: 1 <br />Required: \{\} <br /> |
 | `env` _[SecretEnvVar](#secretenvvar) array_ | env is extra environment of the harness, in every phase a seat runs on the<br />provider, its executor run included. In the engine's pod the harness does<br />not get the engine's environment: it gets the part Crewlet's<br />allowlist names, such as PATH and the TLS and proxy variables, and the<br />variables the harness's Crewlet profile passes through, such as<br />AntigravityCLI's GOOGLE_CLOUD_PROJECT, with a HOME, a<br />TMPDIR and XDG directories of its seat's own rather than the engine's.<br />So a variable the harness needs beyond that is given here, such as the<br />address of a gateway a harness reads from its environment (ClaudeCode's<br />ANTHROPIC_BASE_URL). It is how Hermes, Pi and OpenCode sign in under<br />auth mode Subscription or Env with no login of their own: their model<br />provider's key, under a name Crewlet reads as a credential, such as<br />OPENROUTER_API_KEY. Under auth mode Env it is the whole sign-in of<br />ClaudeCode too: a gateway's ANTHROPIC_AUTH_TOKEN, or a cloud<br />provider's or a gateway's switch (CLAUDE_CODE_USE_BEDROCK, _VERTEX,<br />_FOUNDRY, _ANTHROPIC_AWS, _ANTHROPIC_GOOGLE_CLOUD, _MANTLE, _GATEWAY)<br />with that provider's credentials, and of Copilot: a GitHub token in<br />GH_TOKEN or GITHUB_TOKEN. Those are names it may set under no other<br />mode, which hands the harness a credential of its own beside them. It may not set the harness's own token or key<br />variable, which auth owns, nor a variable Crewlet sets to keep the harness<br />inside its seat's home and its call's working directory: HOME, the XDG<br />directories, TMPDIR, and the harness's own configuration directory or<br />switch (docs/guides/harnesses.md), nor TZ, as Crewlet hands every harness<br />the engine's own zone and reads its limit resets in it. Under auth mode<br />Subscription it may<br />not set a variable Crewlet sets there to sign the harness in with its<br />seat's login either: AntigravityCLI's AGY_ADC_AUTH.<br />A seat's executor run on the provider gets all of env, beneath the<br />Seat's own spec.sandbox.env, which wins a name: a gateway's address<br />and the bearer token it takes, a cloud switch such as<br />CLAUDE_CODE_USE_BEDROCK and its region, a proxy, so the run reaches<br />its model as the provider's other phases do. A Seat whose spec.sandbox.env signs ClaudeCode or Copilot in itself<br />keeps every sign-in of the provider's out of its runs, and the rest of<br />env in them.<br />A variable the harness reads as where its calls go (its profile's<br />identity_env, and its sign_in_env switches) names the provider's route:<br />an address, a host:port, a plain name, a file's path, or a profile's,<br />a project's or a provider's name, spelled as its owner chose; none of<br />it shaped like a key, or Crewlet refuses the provider, naming the<br />variable.<br />A seat's carried session continues only under the provider and route it<br />ran under, unless its harness resumes on its launch's route (Crewlet's<br />"A relaunch continues the turn's session"). Crewlet's `env`, a<br />credential position. |  | MaxItems: 32 <br />Optional: \{\} <br /> |
 | `loginName` _string_ | loginName names the login, and the per-seat homes, the provider<br />keeps on the data volume. Providers of the company with the same<br />loginName that drive the same harness share one login, which is how<br />several models run off one subscription; each harness keeps its own<br />beside the others' (Crewlet's <state_dir>/<harness>), so one of another<br />harness shares the directory and nothing in it. Unset is the provider's<br />own metadata.name. Crewlet's `state_dir`, as<br />/var/lib/crewlet/llm-harness/<loginName>. |  | MaxLength: 63 <br />MinLength: 1 <br />Pattern: `^[a-z0-9][a-z0-9-]*$` <br />Optional: \{\} <br /> |
@@ -3566,21 +3092,15 @@ documents, in the referring object's own namespace.
 
 
 _Appears in:_
-- [AdMobIntegration](#admobintegration)
-- [AdSenseIntegration](#adsenseintegration)
-- [AppleAdsIntegration](#appleadsintegration)
 - [CompanyEmail](#companyemail)
 - [EmailSystem](#emailsystem)
 - [EngineSettings](#enginesettings)
-- [GoogleAdsIntegration](#googleadsintegration)
-- [GoogleAnalyticsIntegration](#googleanalyticsintegration)
 - [GooglePlayIntegration](#googleplayintegration)
 - [MCPServerAccess](#mcpserveraccess)
 - [MetaAdsIntegration](#metaadsintegration)
 - [ModuleIntegration](#moduleintegration)
 - [ModuleSetting](#modulesetting)
 - [ScheduleTarget](#scheduletarget)
-- [SearchConsoleIntegration](#searchconsoleintegration)
 - [SeatSandbox](#seatsandbox)
 - [SeatSpec](#seatspec)
 - [UnitSpec](#unitspec)
@@ -3601,10 +3121,9 @@ environment variable or a request header depends on the server's
 transport, which is why its name follows the grammar of an HTTP header
 name, of which an environment variable's name is a subset.
 
-A literal value is for a setting such as a path: slack-mcp-server, for one,
-keeps the channels its bot can see in a file named after the workspace
-alone, so each seat names its own (SLACK_MCP_CHANNELS_CACHE), or seats on
-one engine pod are shown each other's private channels. Crewlet treats every
+A literal value is for a setting such as a path: a server that keeps what
+its account can see in a file needs one per seat, or seats on one engine
+pod are shown each other's. Crewlet treats every
 value of mcp_env as a credential and masks it on every read, and cannot
 tell a setting from a credential; the name can, so a name that says it
 holds a credential, as Crewlet reads one (see MCPEnvVar), takes valueFrom.
@@ -3669,7 +3188,7 @@ credential's name (harnessprofile.IsCredentialName), or when it is one of
 the HTTP headers that carry one, Authorization, Proxy-Authorization and
 Cookie; such a name takes valueFrom, never a literal. So GITHUB_TOKEN,
 TAVILY_API_KEY and X-Api-Key come from Secrets, and JIRA_URL or
-SLACK_MCP_ADD_MESSAGE_TOOL may be written out. The rule keeps a credential
+READ_ONLY_MODE may be written out. The rule keeps a credential
 from being typed where a setting goes; a credential under a name that says
 nothing (a URL with a password in it, say) is still yours to keep in a
 Secret.
@@ -3858,7 +3377,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `kind` _[SeatCredentialKind](#seatcredentialkind)_ | kind is the integration whose seat credential the server reads.<br />Crewlet's `kind`. |  | Enum: [Atlassian GoogleCloud Slack] <br />Required: \{\} <br /> |
+| `kind` _[SeatCredentialKind](#seatcredentialkind)_ | kind is the integration whose seat credential the server reads.<br />Crewlet's `kind`. |  | Enum: [Atlassian GoogleCloud] <br />Required: \{\} <br /> |
 | `field` _[SeatCredentialField](#seatcredentialfield)_ | field is which of the account's credentials: an Atlassian account's<br />Token or Email. Unset is the integration's credential itself, an<br />Atlassian account's Token. Crewlet's `field`. |  | Enum: [Token Email] <br />Optional: \{\} <br /> |
 | `key` _string_ | key is the variable (Stdio) or header (HTTP) the server reads it<br />under, which the server's transport decides. Crewlet's `key`. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9!#$%&'*+.^_\|~-]+$` <br />Required: \{\} <br /> |
 | `prefix` _string_ | prefix is text the value follows, such as "Bearer " for an<br />Authorization header. Crewlet's `prefix`. |  | MaxLength: 32 <br />MinLength: 1 <br />Optional: \{\} <br /> |
@@ -3951,7 +3470,7 @@ _Appears in:_
 | `headers` _[MCPHeader](#mcpheader) array_ | headers are sent with every request to an HTTP server, shared by every<br />instance; per-seat values belong in a Seat's or a Unit's spec.mcp.<br />Header names are case-insensitive, so names must differ in more than<br />case. Crewlet's `headers`, a credential position. |  | MaxItems: 32 <br />Optional: \{\} <br /> |
 | `oauth` _[MCPOAuth](#mcpoauth)_ | oauth signs the company in to an HTTP server with OAuth, for a server<br />that takes no static token: the engine sends the access token it is<br />granted in the Authorization header of every request, and has a new<br />one before it runs out, on every pod that runs the server. Its grant<br />says how the engine is granted access. With AuthorizationCode, the<br />default, the engine registers at the server's authorization server as<br />its client says and a person signs in once from the server's page in<br />the engine's dashboard: until somebody signs in, and again once the<br />vendor refuses to renew the grant, the engine starts no instance of<br />the server and reports it as needing a sign-in, so its tools go<br />unserved, and a grant is sent only to the address it was issued for,<br />so a changed url waits for a sign-in at the new address. With<br />ClientCredentials the engine signs in as the company's own client, a<br />service identity, whenever it needs an access token: nobody signs in,<br />the server starts at once, and a vendor that refuses the client's<br />credentials fails the server's instances, which report the refusal.<br />One grant for the whole company, so only for a server whose shared is<br />true, and never beside an Authorization header in headers, which the<br />sign-in sends itself, nor beside a header named oauth.client_secret,<br />the key the engine's dashboard stores the client's secret under. No<br />executor's box is given such a server: a Seat's<br />spec.sandbox.mcpServerRefs naming it holds the company's document,<br />since a box is handed a server's credentials once, at its launch,<br />and cannot renew the access token, so the box reaches the server's<br />tools through its tool bridge instead. Crewlet's `oauth`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `optionalKeys` _string array_ | optionalKeys names the keys whose value may go missing: variables of env<br />(Stdio) or headers (HTTP), and the values every Seat and Unit gives the<br />server in spec.mcp, which land in the same environment or the same headers.<br />Crewlet starts a server only once every value it is started with has one, so<br />a value read from a Secret that does not exist, holds no such key or holds<br />an empty value keeps the server from starting. Under a key listed here, such<br />a value is left out instead, whole: the server starts without the variable,<br />or its requests go without the header, as Kubernetes starts a container<br />without an optional secretKeyRef. A missing Secret or key under one is then<br />no failure of the references of the object that gives the value, and holds<br />nothing back. Under the Enforce policy the operator also takes the value it<br />pushed for it out of the engine's secret store, and has the engine read the<br />store again whether or not the document can be applied, so the server is not<br />started again with a deleted Secret's value, but by a revision the engine<br />runs that reads the key as required (one from before the key was listed) or<br />whose reading the operator does not know (another document somebody else<br />activated), which keeps the value until the next document runs, and that one<br />is activated once with it and at once again without it; a Secret key that is<br />also read where it is required holds the document while it is missing, and<br />keeps the value it had in a revision the engine runs that requires it too<br />until the document applies. A Seat's or a Unit's value for a key replaces<br />the server's whole, so one that goes missing leaves the key out rather than<br />handing the server's own value back; and a provisioned value an Integration<br />mints for a seat is waited for whatever this says. Every entry must name a<br />key at least one value read from a Secret, or provisioned, is written under,<br />here or in a Seat's or a Unit's spec.mcp for this server: one under which<br />every value is a literal, which is never missing, or no value at all, leaves<br />nothing out and holds the document (ResolvedRefs=False with<br />OptionalKeyUnused), as Crewlet refuses it. A Stdio server's keys are<br />compared as written, an HTTP server's without case, as headers are.<br />Crewlet's `optional_keys`. |  | MaxItems: 32 <br />items:MaxLength: 128 <br />items:MinLength: 1 <br />items:Pattern: `^[A-Za-z0-9!#$%&'*+.^_\|~-]+$` <br />Optional: \{\} <br /> |
-| `seatCredentials` _[MCPSeatCredential](#mcpseatcredential) array_ | seatCredentials declare which integration's per-seat credential the<br />server reads, and under which variable (Stdio) or header (HTTP), so<br />the engine gives each seat's instance that seat's own credential: the<br />one it minted for the seat's account, or the one the Seat hands in<br />for an integration it does not provision. Unset, a server the engine<br />recognises by its command or address (slack-mcp-server, mcp-atlassian)<br />reads what the engine knows it reads; a declaration replaces that. A shared server reads none. A server that reads one reaches the<br />agent seats that are on at its integration<br />(spec.integrations.<vendor>.enabled, where Jira and Confluence are<br />Atlassian's) and takes no access. Crewlet's `seat_credentials`. |  | MaxItems: 8 <br />Optional: \{\} <br /> |
+| `seatCredentials` _[MCPSeatCredential](#mcpseatcredential) array_ | seatCredentials declare which integration's per-seat credential the<br />server reads, and under which variable (Stdio) or header (HTTP), so<br />the engine gives each seat's instance that seat's own credential: the<br />one it minted for the seat's account, or the one the Seat hands in<br />for an integration it does not provision. Unset, a server the engine<br />recognises by its command or address (mcp-atlassian, for one)<br />reads what the engine knows it reads; a declaration replaces that. A shared server reads none. A server that reads one reaches the<br />agent seats that are on at its integration<br />(spec.integrations.<vendor>.enabled, where Jira and Confluence are<br />Atlassian's) and takes no access. Crewlet's `seat_credentials`. |  | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `toolPrefix` _string_ | toolPrefix is put in front of each of the server's tool names, to keep<br />them apart from another server's. Every harness puts a prefix of its<br />own in front of that before its model sees the tool, and a model takes<br />a tool name of at most 64 characters of letters, digits, _ and -, so<br />Crewlet offers a tool only where its prefixed name holds those alone<br />and is at most 50 characters long, what the longest such harness prefix<br />leaves; it never shortens one. A prefix of at most 49 leaves room for a<br />name. Crewlet's `tool_prefix`. |  | MaxLength: 49 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9_-]+$` <br />Optional: \{\} <br /> |
 | `toolAnnotations` _[MCPToolAnnotations](#mcptoolannotations) array_ | toolAnnotations correct the hints individual tools advertise.<br />Crewlet's `tool_annotations`. |  | MaxItems: 128 <br />Optional: \{\} <br /> |
 | `tools` _[MCPTools](#mcptools)_ | tools sets the level each of the server's tools runs at: default for<br />every tool, levels for one tool by the server's own name. A Blocked<br />tool is never offered to an agent, a call to a tool at Approve waits for<br />a person's answer, and a Seat's sandbox may list only a server whose<br />every tool runs at Allow. autoAcceptChanges accepts each change to the<br />server's tools without a review. Unset, a tool the server marks<br />read-only runs at Allow and every other tool at Approve, and each change<br />waits for a review. Crewlet's `tools`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
@@ -4273,6 +3792,25 @@ _Appears in:_
 | `identity` _[MetaAdsIdentity](#metaadsidentity)_ | identity is whose identity the seat's calls go as: Own, its own system<br />user, or Company, the company's system user. Unset is Company.<br />Crewlet's `identity`. |  | Enum: [Own Company] <br />Optional: \{\} <br /> |
 
 
+#### ModuleIdentity
+
+_Underlying type:_ _string_
+
+ModuleIdentity is whose account an agent works with at a module's app: its
+own, which Crewlet makes, or the company's. Crewlet's `own` and `company`.
+
+_Validation:_
+- Enum: [Own Company]
+
+_Appears in:_
+- [ModuleSeatIntegration](#moduleseatintegration)
+
+| Field | Description |
+| --- | --- |
+| `Own` |  |
+| `Company` |  |
+
+
 #### ModuleIntegration
 
 
@@ -4349,6 +3887,7 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `connection` _string_ | connection is the connection's name: the Integration's<br />module.connection, or where it gives none its module.product, else its<br />module.name. |  | MaxLength: 40 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$` <br />Required: \{\} <br /> |
 | `enabled` _boolean_ | enabled turns the agent on or off there. |  | Required: \{\} <br /> |
+| `identity` _[ModuleIdentity](#moduleidentity)_ | identity is whose account the agent works with there, where the module<br />leaves the company that choice. Own is an account Crewlet makes the<br />agent; until it is ready, each of the agent's calls is refused. Company<br />is the company's; an account the agent had of its own is turned off and<br />kept. Unset is what the module says, which another version of it may say<br />differently. |  | Enum: [Own Company] <br />Optional: \{\} <br /> |
 | `level` _string_ | level is what the agent may do there: one of the levels the module<br />has. Unset is the module's first, which is the least. |  | MaxLength: 200 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 | `permissions` _[ModulePermission](#modulepermission) array_ | permissions are what the agent holds one by one, where the module has<br />permissions in place of levels. One that is not listed is No access. |  | MaxItems: 40 <br />MinItems: 1 <br />Optional: \{\} <br /> |
 | `scope` _string array_ | scope is what the agent is narrowed to, where the module has a scope,<br />such as the projects it may work on. Unset is what the module says an<br />agent without one reaches. |  | MaxItems: 500 <br />items:MaxLength: 256 <br />items:MinLength: 1 <br />Optional: \{\} <br /> |
@@ -4686,7 +4225,7 @@ _Appears in:_
 | `webTools` _[HarnessWebTools](#harnesswebtools)_ | webTools is whether the harness keeps its own web tools in the seats'<br />runs. Unset is Allowed, every seat's default. Ask Crewlet's runs of the<br />provider (spec.assistant.model) do not read it: a turn has the web tools<br />off and a search has the harness's web search alone.<br />Denied is refused for a harness Crewlet cannot run with the web off: it<br />takes ClaudeCode, Codex, OpenCode, Copilot, KimiCode, Pi or<br />AntigravityCLI. Crewlet's `overrides.web_tools`. |  | Enum: [Allowed Denied] <br />Optional: \{\} <br /> |
 | `effort` _string_ | effort is how hard the model reasons, in the harness's own levels; unset<br />runs the harness's default. Crewlet's `effort`. |  | MaxLength: 16 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 | `workflows` _boolean_ | workflows turns on the harness's own multi-agent workflows, a script<br />that starts many agents at once, in the seats' executor runs on the<br />provider; unset or false leaves them off, since one call can spend what<br />many runs do. Crewlet turns on ClaudeCode's and Copilot's and refuses the<br />setting on every other harness. It refuses it too while a Seat whose chain can launch on<br />the provider has no round cap (its spec.sandbox.maxTurns, else the<br />Company's spec.sandbox.defaultMaxTurns): the cap is all that holds a<br />workflow's agents. Crewlet's `workflows`. |  | Optional: \{\} <br /> |
-| `autoMode` _boolean_ | autoMode has the seats' executor runs on the provider work in the<br />harness's own auto mode: a model of its vendor's reads the conversation<br />before a step that reaches past the run's checkout, and refuses one that<br />nobody asked for or allowed. Unset or false takes every step unasked, the<br />run's box being what bounds it. Crewlet turns on ClaudeCode's and refuses<br />the setting on every other harness. Crewlet's `auto_mode`. |  | Optional: \{\} <br /> |
+| `autoMode` _boolean_ | autoMode is whether the seats' executor runs on the provider work in the<br />harness's own auto mode, ClaudeCode's: a model of its vendor's reads the<br />conversation before a step that reaches past the run's checkout, and<br />refuses one that nobody asked for or allowed. Unset leaves it on; false<br />takes every step unasked, the run's box being what bounds it. Crewlet<br />refuses true on every other harness. Crewlet's `auto_mode`. |  | Optional: \{\} <br /> |
 | `auth` _[PlatformLLMProviderAuth](#platformllmproviderauth)_ | auth is how the harness signs in. Crewlet's `auth`. |  | MinProperties: 1 <br />Required: \{\} <br /> |
 | `env` _[NamespacedSecretEnvVar](#namespacedsecretenvvar) array_ | env is extra environment of the harness, as an LLMProvider's spec.env is,<br />each value read from a Secret in a namespace the platform controls:<br />the model provider's key Hermes, Pi or OpenCode signs in with, the<br />address of the platform's gateway a harness reads from its environment<br />(ClaudeCode's ANTHROPIC_BASE_URL), or, under auth mode Env, the token<br />that gateway issued the tenant (ANTHROPIC_AUTH_TOKEN), for every phase<br />the provider serves. ClaudeCode's sign-in names (ANTHROPIC_AUTH_TOKEN<br />and the CLAUDE_CODE_USE_* switches) and Copilot's (GH_TOKEN and<br />GITHUB_TOKEN) are refused under every other mode. A seat's executor<br />run on the provider gets all of it, beneath the Seat's own<br />spec.sandbox.env, on the tenant's engine pod, the gateway's address<br />included.<br />Crewlet's `env`, a credential position. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 
@@ -5166,87 +4705,6 @@ _Appears in:_
 | `fanOut` _[ScheduleFanOut](#schedulefanout)_ | fanOut is who in the unit runs it. Unset is Each. Crewlet's `target`.<br />The engine refuses a schedule that could never run while it is not<br />suspended: Each on a unit with no agent seat directly in it, and Lead<br />on a unit whose lead is a Human seat. |  | Enum: [Each Lead] <br />Optional: \{\} <br /> |
 
 
-#### SearchConsoleIntegration
-
-
-
-SearchConsoleIntegration lets agent seats read and manage the company's
-Google Search Console properties, their site verification and Indexing API
-notifications through the engine's tools, each as its own Google growth
-identity, which the engine makes through the company's Google Cloud
-Integration and a person adds to each property at the permission the seat may
-act with. It maps onto Crewlet's integrations.search_console, which needs
-integrations.google_cloud: without the company's Google Cloud Integration the
-engine's dry run refuses it, Invalid on this Integration. It holds no
-credential, the engine creates nothing at Search Console, and Search Console
-delivers nothing to the engine, so the Integration has no webhook. An empty
-block is a setting of its own: every property an agent's identity is added
-to.
-
-
-
-_Appears in:_
-- [IntegrationSpec](#integrationspec)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `sites` _string array_ | sites are the Search Console properties agents may be given, each<br />once, as Search Console writes it: a URL prefix with its scheme and<br />trailing slash (https://www.example.com/) or a domain<br />(sc-domain:example.com). Unset is every property an agent's identity<br />is added to. Crewlet's `sites`. |  | MaxItems: 1000 <br />items:MaxLength: 2048 <br />items:MinLength: 11 <br />items:Pattern: `^(sc-domain:([a-z0-9]([a-z0-9-]\{0,61\}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]\{0,61\}[a-z0-9])?\|https?://([a-z0-9]([a-z0-9-]\{0,61\}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]\{0,61\}[a-z0-9])?(:[0-9]\{1,5\})?/([A-Za-z0-9._~!&'()*+,;=:@%/-]*/)?)$` <br />Optional: \{\} <br /> |
-| `approverRefs` _[LocalObjectReference](#localobjectreference) array_ | approverRefs name the Human Seats, in this namespace, an agent's held<br />acts, the ones an administrator must approve, are routed to first. Only<br />an administrator answers one, at a fresh sign-in; unset asks every<br />administrator. Crewlet's `approvers`, which names a seat by its handle. |  | MaxItems: 64 <br />Optional: \{\} <br /> |
-
-
-#### SearchConsoleLevel
-
-_Underlying type:_ _string_
-
-SearchConsoleLevel is what a seat may do in each of its Search Console
-properties, least access first. It maps onto Crewlet's level (Read `read`,
-Operate `operate`, Administer `administer`). Read reads search performance,
-sitemaps, URL inspection and verification, changing nothing; Operate adds
-submitting and removing sitemaps and Indexing API notifications; Administer
-adds asking an administrator to approve adding or removing a property,
-verifying a site and changing its owners, one each. Raising a seat to
-Operate or Administer needs a fresh sign-in on the dashboard. The permission
-a person gives the seat's identity on each property is Google's own ceiling
-beside it.
-
-_Validation:_
-- Enum: [Read Operate Administer]
-
-_Appears in:_
-- [SearchConsoleSeatIntegration](#searchconsoleseatintegration)
-
-| Field | Description |
-| --- | --- |
-| `Read` |  |
-| `Operate` |  |
-| `Administer` |  |
-
-
-#### SearchConsoleSeatIntegration
-
-
-
-SearchConsoleSeatIntegration is a seat's access to the company's Search
-Console properties. It maps onto Crewlet's role
-integrations.search_console and needs the company's Search Console
-Integration. The seat signs in as its own Google growth identity, which the
-engine makes through the company's Google Cloud Integration and a person
-adds to each property; the engine mints its tokens inside itself at use and
-holds every call to the seat's level and sites, so no Seat names a Search
-Console credential.
-
-
-
-_Appears in:_
-- [SeatIntegrations](#seatintegrations)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `enabled` _boolean_ | enabled is whether the seat may reach Search Console. False turns its<br />Google growth identity off once no other Google growth product is on<br />for it. Crewlet's `enabled`. |  | Required: \{\} <br /> |
-| `level` _[SearchConsoleLevel](#searchconsolelevel)_ | level is what the seat may do in each of its properties. Unset is Read.<br />Crewlet's `level`. |  | Enum: [Read Operate Administer] <br />Optional: \{\} <br /> |
-| `sites` _string array_ | sites are the Search Console properties the seat may reach, as Search<br />Console writes each (https://www.example.com/ or<br />sc-domain:example.com), each within the Search Console Integration's<br />sites where it lists them: Crewlet refuses another, which the engine's<br />dry run reports as Invalid on the Seat. Required while the seat is on.<br />Crewlet's `sites`. |  | MaxItems: 1000 <br />items:MaxLength: 2048 <br />items:MinLength: 11 <br />items:Pattern: `^(sc-domain:([a-z0-9]([a-z0-9-]\{0,61\}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]\{0,61\}[a-z0-9])?\|https?://([a-z0-9]([a-z0-9-]\{0,61\}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]\{0,61\}[a-z0-9])?(:[0-9]\{1,5\})?/([A-Za-z0-9._~!&'()*+,;=:@%/-]*/)?)$` <br />Optional: \{\} <br /> |
-
-
 #### Seat
 
 
@@ -5284,7 +4742,7 @@ Crewlet's role `contact`.
 
 Crewlet refuses two seats that claim one account, so a Seat claiming an
 account another Seat of the company already claims is reported as a
-Conflict. slackUserID, atlassianAccount and accounts are compared exactly.
+Conflict. atlassianAccount and accounts are compared exactly.
 The engine refuses two accounts that differ in case alone where the module says its app ignores it.
 
 _Validation:_
@@ -5295,7 +4753,6 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `slackUserID` _string_ | slackUserID is the person's Slack member id, such as U0123ABCD.<br />Crewlet's `slack_user_id`. |  | MaxLength: 64 <br />MinLength: 1 <br />Pattern: `^[A-Z0-9]+$` <br />Optional: \{\} <br /> |
 | `atlassianAccount` _string_ | atlassianAccount is the person's identity on the company's Jira and<br />Confluence, one value for both: their account id on Atlassian Cloud,<br />such as 557058:f58131cb-b67d-43c7-b30d-6b58d40bd077 and never their<br />email address, and their username on a Data Center instance, such as<br />jane.doe. Webhooks name the person by it, so it attributes what they do<br />there to their seat, and agents assign and mention them by it.<br />Crewlet's `atlassian_account_id`, which holds the username on Data<br />Center despite its name. Any value up to 255 characters without<br />whitespace is taken, since a Data Center username may hold almost any<br />character. Where the company reaches Jira or Confluence on Atlassian<br />Cloud, a value outside the form of an account id (letters, digits,<br />'_', '\|', ':' and '-', at most 128 characters) is applied and reported<br />on the Seat as ResolvedRefs=False with the reason NotAnAccountID. |  | MaxLength: 255 <br />MinLength: 1 <br />Pattern: `^\S+$` <br />Optional: \{\} <br /> |
 | `accounts` _[SeatModuleAccount](#seatmoduleaccount) array_ | accounts are the person's accounts at the apps the company connected<br />through modules, one for each connection. Crewlet's `accounts`. The<br />module says what an account looks like at its app, so the engine<br />refuses one that doesn't fit, and any at an app that knows nobody by<br />an account. |  | MaxItems: 64 <br />MinItems: 1 <br />Optional: \{\} <br /> |
 
@@ -5326,10 +4783,10 @@ _Underlying type:_ _string_
 
 SeatCredentialKind is an integration whose per-seat credential a tool
 server can read. It maps onto Crewlet's seat_credentials[].kind (Atlassian
-is `atlassian`, GoogleCloud `google_cloud`, Slack `slack`).
+is `atlassian`, GoogleCloud `google_cloud`).
 
 _Validation:_
-- Enum: [Atlassian GoogleCloud Slack]
+- Enum: [Atlassian GoogleCloud]
 
 _Appears in:_
 - [MCPSeatCredential](#mcpseatcredential)
@@ -5338,7 +4795,6 @@ _Appears in:_
 | --- | --- |
 | `Atlassian` |  |
 | `GoogleCloud` |  |
-| `Slack` |  |
 
 
 #### SeatCredentialSource
@@ -5400,17 +4856,10 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `slack` _[SlackSeatIntegration](#slackseatintegration)_ | slack is the seat's own Slack app. |  | Optional: \{\} <br /> |
 | `jira` _[JiraSeatIntegration](#jiraseatintegration)_ | jira is the seat's access on Jira. |  | Optional: \{\} <br /> |
 | `confluence` _[ConfluenceSeatIntegration](#confluenceseatintegration)_ | confluence is the seat's access on Confluence. |  | Optional: \{\} <br /> |
 | `googleCloud` _[GoogleCloudSeatIntegration](#googlecloudseatintegration)_ | googleCloud is the seat's own service account on Google Cloud. |  | Optional: \{\} <br /> |
-| `googleAnalytics` _[GoogleAnalyticsSeatIntegration](#googleanalyticsseatintegration)_ | googleAnalytics is the seat's access to Google Analytics 4 properties. |  | Optional: \{\} <br /> |
-| `admob` _[AdMobSeatIntegration](#admobseatintegration)_ | admob is the seat's access to AdMob accounts. |  | Optional: \{\} <br /> |
-| `adsense` _[AdSenseSeatIntegration](#adsenseseatintegration)_ | adsense is the seat's access to AdSense accounts. |  | Optional: \{\} <br /> |
-| `appleAds` _[AppleAdsSeatIntegration](#appleadsseatintegration)_ | appleAds is the seat's access to Apple Ads, through the engine's<br />tools. |  | Optional: \{\} <br /> |
 | `metaAds` _[MetaAdsSeatIntegration](#metaadsseatintegration)_ | metaAds is the seat's access to Meta Ads, through the engine's tools. |  | Optional: \{\} <br /> |
-| `googleAds` _[GoogleAdsSeatIntegration](#googleadsseatintegration)_ | googleAds is the seat's access to Google Ads accounts. |  | Optional: \{\} <br /> |
-| `searchConsole` _[SearchConsoleSeatIntegration](#searchconsoleseatintegration)_ | searchConsole is the seat's access to Search Console properties. |  | Optional: \{\} <br /> |
 | `googlePlay` _[GooglePlaySeatIntegration](#googleplayseatintegration)_ | googlePlay is the seat's access to Google Play apps. |  | Optional: \{\} <br /> |
 | `modules` _[ModuleSeatIntegration](#moduleseatintegration) array_ | modules is the seat's part in the modules the company connected, by<br />the connection's name. |  | MaxItems: 100 <br />Optional: \{\} <br /> |
 
@@ -5419,8 +4868,8 @@ _Appears in:_
 
 
 
-SeatIntegrationsStatus is the addresses a seat's vendor apps must use, and
-what became of the credentials it gives the connected modules.
+SeatIntegrationsStatus is what became of the credentials a seat gives the
+connected modules.
 
 _Validation:_
 - MinProperties: 1
@@ -5430,7 +4879,6 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `slack` _[SlackSeatStatus](#slackseatstatus)_ | slack is the Slack side of the seat. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `modules` _[ModuleSeatStatus](#moduleseatstatus) array_ | modules is what became of the credentials the Seat gives each<br />connected module. |  | MaxItems: 100 <br />Optional: \{\} <br /> |
 
 
@@ -5754,7 +5202,7 @@ _Appears in:_
 | `tokenBudget` _[TokenBudget](#tokenbudget)_ | tokenBudget caps the tokens this seat may spend per window, on top of<br />the Company's caps. Crewlet refuses a window below<br />turn_engine.executor_min_budget_tokens (Crewlet's default unless the<br />Company's spec.engineConfig sets turn_engine) on an Agent seat: an<br />executor launch needs that much of the window left, so the seat would<br />never launch one. The refusal comes from the engine's dry run, Invalid<br />on the Seat. Crewlet's `token_budget`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `emailBudget` _[EmailBudget](#emailbudget)_ | emailBudget is how many emails this agent may receive and send, where the<br />Company's spec.email has its agents' email on: it stands in place of<br />spec.email.seatBudget, and the company's own budget holds as well.<br />Crewlet's `email_budget`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `llm` _[SeatLLM](#seatllm)_ | llm is the model providers the seat runs on. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
-| `mcp` _[MCPCredentials](#mcpcredentials) array_ | mcp are the seat's own tool-server credentials, which make it act as<br />itself on each server, and its own settings, such as the channel cache<br />of slack-mcp-server, which no other seat may share. They are merged<br />over its unit's, per variable. One entry per server, keyed by its<br />name. A credential of a vendor the engine provisions for the company<br />(Google Cloud, an Atlassian organization) is never given here: the engine hands the seat's own to<br />that vendor's server itself, and refuses one given here, which the engine's dry run reports as Invalid on the<br />Seat. A credential given here is the seat's alone: Crewlet refuses a<br />Secret key another seat or an Integration names too. An entry holds<br />values for a server that reaches the seat (the MCPServer's access) and<br />grants nothing: one for a server that does not reach it is refused the<br />same way, unless the server is named<br />atlassian, jira or confluence, which Crewlet reads itself. Crewlet's<br />`mcp_env`, a credential position. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
+| `mcp` _[MCPCredentials](#mcpcredentials) array_ | mcp are the seat's own tool-server credentials, which make it act as<br />itself on each server, and its own settings, such as the path of a cache<br />no other seat may share. They are merged<br />over its unit's, per variable. One entry per server, keyed by its<br />name. A credential of a vendor the engine provisions for the company<br />(Google Cloud, an Atlassian organization) is never given here: the engine hands the seat's own to<br />that vendor's server itself, and refuses one given here, which the engine's dry run reports as Invalid on the<br />Seat. A credential given here is the seat's alone: Crewlet refuses a<br />Secret key another seat or an Integration names too. An entry holds<br />values for a server that reaches the seat (the MCPServer's access) and<br />grants nothing: one for a server that does not reach it is refused the<br />same way, unless the server is named<br />atlassian, jira or confluence, which Crewlet reads itself. Crewlet's<br />`mcp_env`, a credential position. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 | `mcpLimits` _[MCPLimit](#mcplimit) array_ | mcpLimits narrow the tool servers granted to this seat: a server<br />turned off for it, a tool held at Approve or Blocked. One entry per<br />server, keyed by its name. They never widen a grant: the seat is held<br />to the strictest of its own limits, every enclosing unit's and the<br />MCPServer's own. Agent seats only. Crewlet's `mcp_limits`, which the<br />engine lets the seat's lead narrow and only an administrator lift. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 | `sandbox` _[SeatSandbox](#seatsandbox)_ | sandbox is the seat's own settings for its executor's box, which runs<br />whether or not it is set. Unset takes the Company's spec.sandbox alone.<br />Agent seats only. Crewlet's `sandbox`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `placement` _[SeatPlacement](#seatplacement)_ | placement is where the seat runs. Unset runs it in the Company's<br />spec.topology.defaultSeatPool. |  | Optional: \{\} <br /> |
@@ -5764,7 +5212,7 @@ _Appears in:_
 | `integrations` _[SeatIntegrations](#seatintegrations)_ | integrations is the seat's own identity on the company's<br />integrations. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `project` _string_ | project is the tracker project a seat outside every unit owns, by its<br />key; a seat in a unit takes its unit's. Crewlet requires a container<br />key to be an upper-case letter followed by 1 to 9 upper-case letters or<br />digits, such as LEAD. Crewlet's `project`. |  | MaxLength: 10 <br />MinLength: 2 <br />Pattern: `^[A-Z][A-Z0-9]\{1,9\}$` <br />Optional: \{\} <br /> |
 | `space` _string_ | space is the knowledge container a seat outside every unit owns, by<br />its key, which follows the same rule as project; a seat in a unit<br />takes its unit's. Crewlet's `space`. |  | MaxLength: 10 <br />MinLength: 2 <br />Pattern: `^[A-Z][A-Z0-9]\{1,9\}$` <br />Optional: \{\} <br /> |
-| `contact` _[SeatContact](#seatcontact)_ | contact is how agents reach the person in a Human seat on a vendor's<br />chat surface or tool, and how what the person does there reaches the<br />engine as theirs. It applies to Human seats only, and is optional: a<br />person who works only through the engine's dashboard has no account to<br />name, and signs in on the seat through the engine's own identity<br />directory. On a company that talks on a vendor's chat the engine warns<br />of a Human seat with no account there (slackUserID on Slack, one of<br />accounts on an installed module's), since nothing addressed to it there<br />reaches anybody; an account anywhere else does not count, and the<br />operator records the warning as an EngineWarnings event on the Company.<br />On Chatlet, which a company connected to no other chat talks on, the<br />person reads the rooms on the dashboard as their seat, and nothing is<br />warned. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `contact` _[SeatContact](#seatcontact)_ | contact is how agents reach the person in a Human seat on a vendor's<br />chat surface or tool, and how what the person does there reaches the<br />engine as theirs. It applies to Human seats only, and is optional: a<br />person who works only through the engine's dashboard has no account to<br />name, and signs in on the seat through the engine's own identity<br />directory. On a company that talks on a vendor's chat the engine warns<br />of a Human seat with no account there (one of accounts, by the<br />connection's name), since nothing addressed to it there<br />reaches anybody; an account anywhere else does not count, and the<br />operator records the warning as an EngineWarnings event on the Company.<br />On Chatlet, which a company connected to no other chat talks on, the<br />person reads the rooms on the dashboard as their seat, and nothing is<br />warned. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `availability` _string_ | availability tells colleagues of a Human seat when to expect an<br />answer, such as "CET business hours". Crewlet's `availability`. |  | MaxLength: 256 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 
 
@@ -5844,7 +5292,6 @@ appears in the company document, in a pod template or in any status.
 
 
 _Appears in:_
-- [AppleAdsConnection](#appleadsconnection)
 - [AtlassianIntegration](#atlassianintegration)
 - [ConfluenceIntegration](#confluenceintegration)
 - [EmailRelay](#emailrelay)
@@ -5869,7 +5316,7 @@ _Appears in:_
 
 SecretReference names a whole Secret in the referring object's namespace.
 It is used where one credential is several values that are always issued
-together (a Slack app's bot token and signing secret, for example); the
+together (an access key's id and its secret, for example); the
 field that holds the reference documents the keys the Secret must carry.
 
 
@@ -5879,7 +5326,6 @@ _Appears in:_
 - [CompanyObjects](#companyobjects)
 - [CompanyStatus](#companystatus)
 - [FounderSeed](#founderseed)
-- [SlackSeatIntegration](#slackseatintegration)
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
@@ -5937,61 +5383,6 @@ _Appears in:_
 | `maxIssuerGraceSeconds` _integer_ | maxIssuerGraceSeconds is the longest a company of the class may let a<br />session opened through its OpenID Connect issuer go on while the issuer<br />does not confirm it, from none (0) to a day (86400). Unset is a day. At<br />less than 4 hours (14400), a company that sets no issuerGraceSeconds of<br />its own is held to it. Crewlet's api.auth.limits.max_issuer_grace. |  | Maximum: 86400 <br />Minimum: 0 <br />Optional: \{\} <br /> |
 | `oidcIssuer` _string_ | oidcIssuer is the OpenID Connect issuer a company of the class may sign<br />people in through, exactly as its ID tokens name it: an https URL with<br />no query, fragment or user information, in printable ASCII (an<br />internationalized host in its ASCII form). A company signs in through it<br />once its own spec.signIn.oidcClientID names its client there, and is<br />trusted for which person is at the keyboard and nothing else: the<br />company's people, seats and permissions stay its own. With it, a session<br />lives at most 7 days (maxSessionLifetimeSeconds 604800 at most, and the<br />engine's default). Crewlet's api.auth.oidc.issuer. |  | MaxLength: 2048 <br />MinLength: 9 <br />Pattern: `^[!-~]+$` <br />Optional: \{\} <br /> |
 | `oidcOfflineAccess` _boolean_ | oidcOfflineAccess asks the issuer for the offline_access scope at every<br />sign-in, for an issuer that gives a refresh token only then: Crewlet asks<br />the issuer about each session every hour, and needs one to ask with. With<br />it, a session still ends once the person's account at the issuer is<br />closed, but not at a sign-out there that Crewlet never heard of. Unset is<br />false. Crewlet's api.auth.oidc.offline_access. |  | Optional: \{\} <br /> |
-
-
-#### SlackIntegration
-
-
-
-SlackIntegration turns Slack on for a company. It maps onto Crewlet's
-integrations.slack. Slack has no company-wide credential: every agent seat
-that speaks on Slack has its own app, in its Seat's spec.integrations.slack.
-It has no setting of its own: when a seat shows that it is working, and in
-what words, is the Company's spec.chat.
-
-
-
-_Appears in:_
-- [IntegrationSpec](#integrationspec)
-
-
-
-#### SlackSeatIntegration
-
-
-
-SlackSeatIntegration is a seat's own Slack app, so the seat posts as itself.
-It maps onto Crewlet's role integrations.slack and needs the company's Slack
-Integration. Slack gives a bot no role: what the app may do is the bot token
-scopes of its manifest, and where it may do it is the channels it is
-invited to, so the block holds no access of its own.
-
-
-
-_Appears in:_
-- [SeatIntegrations](#seatintegrations)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `enabled` _boolean_ | enabled is whether the seat is on Slack. False keeps the block, and<br />the engine revokes the app's bot token rather than deleting the app;<br />turning it back on needs a person to approve the install again.<br />Crewlet's `enabled`. |  | Required: \{\} <br /> |
-| `credentialsSecretRef` _[SecretReference](#secretreference)_ | credentialsSecretRef is a Secret holding the app's credentials under<br />the keys botToken (the bot token) and signingSecret (which verifies<br />the app's webhooks). Crewlet's `bot_token` and `signing_secret`, both<br />credential positions. Rewriting the Secret rotates them without a<br />restart. The Secret is the seat's alone: Crewlet refuses one another<br />seat or an Integration names too. |  | Required: \{\} <br /> |
-
-
-#### SlackSeatStatus
-
-
-
-SlackSeatStatus is the Slack side of a seat, as the operator computed it.
-
-_Validation:_
-- MinProperties: 1
-
-_Appears in:_
-- [SeatIntegrationsStatus](#seatintegrationsstatus)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `requestURL` _string_ | requestURL is the URL the seat's Slack app must deliver events to: its<br />Event Subscriptions request URL, <publicBaseURL>/webhooks/slack/<handle>,<br />where publicBaseURL is the Company's status.endpoints.publicBaseURL.<br />It is set whenever the Company has a Slack Integration and a public<br />base URL, whether or not this Seat sets spec.integrations.slack: a<br />platform that creates the seat's Slack app needs the URL for the app's<br />manifest before the app, and so its credentials, exist. Derived from<br />the handle, which never changes, it never changes for a seat either. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 
 
 #### StatusPhrases
@@ -6139,10 +5530,11 @@ _Appears in:_
 _Underlying type:_ _string_
 
 TrackerBackend is which work tracker a company runs. It maps onto Crewlet's
-tracker.backend (Worklet is `worklet`, Jira is `jira`, None is `none`).
+tracker.backend (Worklet is `worklet`, Jira is `jira`, None is `none`, and
+Module is the name of a connection).
 
 _Validation:_
-- Enum: [Worklet Jira None]
+- Enum: [Worklet Jira Module None]
 
 _Appears in:_
 - [TrackerSettings](#trackersettings)
@@ -6151,6 +5543,7 @@ _Appears in:_
 | --- | --- |
 | `Worklet` | TrackerWorklet is Worklet, the engine's own tracker.<br /> |
 | `Jira` | TrackerJira is Jira, connected by the company's Jira Integration.<br /> |
+| `Module` | TrackerModule is the app of an Integration with a module that keeps<br />work, which connection names.<br /> |
 | `None` | TrackerNone is a company with no tracker.<br /> |
 
 
@@ -6169,7 +5562,8 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `backend` _[TrackerBackend](#trackerbackend)_ | backend is which tracker the company runs. | Worklet | Enum: [Worklet Jira None] <br />Optional: \{\} <br /> |
+| `backend` _[TrackerBackend](#trackerbackend)_ | backend is which tracker the company runs. | Worklet | Enum: [Worklet Jira Module None] <br />Optional: \{\} <br /> |
+| `connection` _string_ | connection is the module Integration whose app is the tracker, by its<br />connection's name (its module.connection, else product, else name). The<br />engine's dry run refuses one that the company doesn't have, or whose<br />module keeps no work. An Integration it names can't go before this<br />does. Crewlet's `backend`. |  | MaxLength: 40 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$` <br />Optional: \{\} <br /> |
 
 
 #### UnconfirmedRevision
@@ -6246,7 +5640,7 @@ _Appears in:_
 | `knowledge` _string array_ | knowledge are free-text references to knowledge the unit relies on.<br />They are not a read scope. Crewlet's `knowledge`. |  | MaxItems: 32 <br />items:MaxLength: 1024 <br />items:MinLength: 1 <br />Optional: \{\} <br /> |
 | `project` _string_ | project is the tracker project the unit files work in, by its key.<br />Crewlet requires a container key to be an upper-case letter followed<br />by 1 to 9 upper-case letters or digits, such as PLAT. Crewlet's<br />`project`. |  | MaxLength: 10 <br />MinLength: 2 <br />Pattern: `^[A-Z][A-Z0-9]\{1,9\}$` <br />Optional: \{\} <br /> |
 | `space` _string_ | space is the knowledge container the unit writes pages in, by its<br />key, which follows the same rule as project. Crewlet's `space`. |  | MaxLength: 10 <br />MinLength: 2 <br />Pattern: `^[A-Z][A-Z0-9]\{1,9\}$` <br />Optional: \{\} <br /> |
-| `mcp` _[MCPCredentials](#mcpcredentials) array_ | mcp are tool-server credentials and settings every agent seat<br />directly in this unit inherits; a seat's own values win per variable.<br />One entry per server, keyed by its name. Crewlet's `mcp_env`, a<br />credential position. A value one seat must not share, such as<br />slack-mcp-server's channel cache or a seat's own credential, belongs<br />on the Seat. An entry holds values for the seats a server reaches (the<br />MCPServer's access) and grants nothing: one for a server that reaches<br />none of the unit's own agent seats is refused by the engine's dry run,<br />reported as Invalid on the Unit, unless the server is named atlassian,<br />jira or confluence, which Crewlet reads itself. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
+| `mcp` _[MCPCredentials](#mcpcredentials) array_ | mcp are tool-server credentials and settings every agent seat<br />directly in this unit inherits; a seat's own values win per variable.<br />One entry per server, keyed by its name. Crewlet's `mcp_env`, a<br />credential position. A value one seat must not share, such as<br />a server's cache file or a seat's own credential, belongs<br />on the Seat. An entry holds values for the seats a server reaches (the<br />MCPServer's access) and grants nothing: one for a server that reaches<br />none of the unit's own agent seats is refused by the engine's dry run,<br />reported as Invalid on the Unit, unless the server is named atlassian,<br />jira or confluence, which Crewlet reads itself. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 | `mcpLimits` _[MCPLimit](#mcplimit) array_ | mcpLimits narrow the tool servers granted to every agent seat beneath<br />this unit, at any depth: a server turned off for them, a tool held at<br />Approve or Blocked. One entry per server, keyed by its name. They never<br />widen a grant: each seat is held to the strictest of its own limits,<br />every enclosing unit's and the MCPServer's own. Crewlet's<br />`mcp_limits`, which the engine lets a unit's lead narrow and only an<br />administrator lift. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 
 
@@ -6483,6 +5877,6 @@ _Appears in:_
 | Field | Description |
 | --- | --- |
 | `Always` | WorkingStatusAlways shows it on every turn a chat message started.<br /> |
-| `Addressed` | WorkingStatusAddressed shows it only when a person is plausibly<br />waiting on the seat: a direct message, a mention of it by name, and<br />on Slack a thread it is in because it was named there,<br />on Chatlet a reply in a thread it started or a person's message in a<br />unit's room that reached nobody else and so falls to it as the unit's<br />lead. Never a message it reached through a room-wide address, or only<br />by having spoken in the thread before.<br /> |
+| `Addressed` | WorkingStatusAddressed shows it only when a person is plausibly<br />waiting on the seat: a direct message, a mention of it by name, and<br />on a vendor's chat a thread it is in because it was named there,<br />on Chatlet a reply in a thread it started or a person's message in a<br />unit's room that reached nobody else and so falls to it as the unit's<br />lead. Never a message it reached through a room-wide address, or only<br />by having spoken in the thread before.<br /> |
 
 

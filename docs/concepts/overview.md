@@ -36,7 +36,7 @@ the [API reference](../reference/api.md).
 | `Seat` | Namespace | One seat: an AI agent, or a person agents work with, tied to their own accounts ([A person's accounts](../guides/integrations.md#a-persons-accounts)) | One entry of `roles`, inside its unit |
 | `LLMProvider` | Namespace | A model a company's seats can run on: a harness the engine drives ([Running seats on a harness](../guides/harnesses.md)) | One entry of `providers.llm` |
 | `MCPServer` | Namespace | A tool server agents call: a program the engine starts, which the engine image must carry ([Running tool servers](../guides/tool-servers.md)), or a remote one | One entry of `mcp_servers` |
-| `Integration` | Namespace | A vendor the company is connected to (Slack, Jira, Confluence, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, Apple Ads, Meta Ads, an Atlassian organization), and who creates the seats' accounts there | One block of `integrations` |
+| `Integration` | Namespace | A vendor the company is connected to (Jira, Confluence, Google Cloud, Google Play, Meta Ads, an Atlassian organization), and who creates the seats' accounts there | One block of `integrations` |
 | `Schedule` | Namespace | Recurring work of a seat or a unit, fired on a cron schedule: the company's CronJob | One entry of its seat's or unit's `schedules` |
 
 All eight are in the `crewlet` category, so one command lists a company:
@@ -65,10 +65,10 @@ flowchart LR
   S3["<b>Seat</b> jane<br/><i>Human</i>"]
   P["<b>LLMProvider</b> anthropic"]
   M["<b>MCPServer</b> github"]
-  I1["<b>Integration</b> slack"]
+  I1["<b>Integration</b> google-cloud"]
   SCH1["<b>Schedule</b> platform-standup"]
   SCH2["<b>Schedule</b> ci-health"]
-  SEC[("<b>Secret</b> ana-slack")]
+  SEC[("<b>Secret</b> ana-github")]
 
   C -- engineClassName --> EC
   U1 -- companyRef --> C
@@ -82,7 +82,7 @@ flowchart LR
   I1 -- companyRef --> C
   S1 -. llm .-> P
   S1 -. mcp .-> M
-  S1 -.->|integrations.slack| SEC
+  S1 -.->|spec.mcp| SEC
   SCH1 -- target.unitRef --> U2
   SCH2 -- target.seatRef --> S1
 ```
@@ -95,7 +95,7 @@ cannot read.
 
 [`config/samples`](../../config/samples) is one complete example, Nimbus: a
 class, a company, two units, three seats (one a person), a model provider, two
-tool servers, the Slack integration and two schedules.
+tool servers, the Google Cloud integration and two schedules.
 
 ### Identities that never change
 
@@ -168,7 +168,7 @@ server's token — is a reference to a Kubernetes `Secret`:
   such as an API key.
 - `SecretReference` (`{name}`) names a whole Secret where one credential is
   several values issued together. The field documents the keys the Secret must
-  hold: a seat's Slack app is `botToken` and `signingSecret`.
+  hold: a founder's invitation is `email`, `invitationID` and `secret`.
 - Lists of variables or headers (`env`, `headers`) take
   `valueFrom.secretKeyRef` for a credential. A tool server's, and the values
   a Seat or a Unit gives one in `spec.mcp`, also take a setting that is no
@@ -244,13 +244,8 @@ A Company also reports the revision the engine runs, its endpoints and the
 Secret holding a token for its API (`status.apiAccessSecretRef`, key `token`).
 The endpoints are base URLs to append a path to: `api` inside the cluster,
 `exposedAPI` through the class's API route when it has one, and `publicBaseURL`
-for vendors' webhooks. A Seat reports its handle, its identity in the engine,
-the pod that runs it and the address its Slack app must deliver to
-(`<publicBaseURL>/webhooks/slack/<handle>`). It is set as soon as the company
-has a Slack Integration and a public address, before the seat has any
-credentials, so a platform that creates a seat's Slack app reads the request URL
-for the app's manifest from `status.integrations.slack.requestURL` instead of
-building it, and it never changes for a seat.
+for vendors' webhooks. A Seat reports its handle, its identity in the engine and
+the pod that runs it.
 
 ---
 
@@ -259,8 +254,8 @@ building it, and it never changes for a seat.
 A control plane imports the types from the Go module
 `github.com/crewlet/crewlet-operator/api`, which depends on `k8s.io/api` and
 `k8s.io/apimachinery` only. The Secret keys and labels the API documents are
-constants there (`SlackBotTokenKey`, `APIAccessTokenKey`,
-`CompanyLabel`, ...), so a program never repeats the strings.
+constants there (`APIAccessTokenKey`, `CompanyLabel`, ...), so a program never
+repeats the strings.
 
 The module has no generated apply configurations, because they would bring in
 `k8s.io/client-go`. Server-side apply works with the typed objects
