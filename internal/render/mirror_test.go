@@ -1308,6 +1308,9 @@ const (
 	// noPublishersRead is where Lanes loses AdMob and AdSense, installed modules
 	// since.
 	noPublishersRead = "v0.1.1-0.20261228170924-2949d3cb3c19"
+	// noSlackRead is where Lanes, SeatCredentialKinds and SeatFields lose Slack,
+	// an installed module there.
+	noSlackRead = "v0.1.1-0.20261228192138-2d2d5e4377df"
 	// fleetSettingsRead is crewlet/crewlet#3988's engine, where an administrator of
 	// a company sets the streams' copies and the event age for all its nodes. A boot
 	// reads both before it makes its streams, under the ceiling that those are made
@@ -5261,15 +5264,15 @@ var mirrored = []mirror{
 			"google_cloud, ssh, meta_ads " +
 			"and google_play; no Seat " +
 			"renders an ssh block, as v1alpha1 does not offer the SSH integration",
-		digest: "a09e2a6251fcf6bf8d99f3c3c82e3c922bffff15eff73e28596e9d16553a9874",
-		read:   noPublishersRead,
+		digest: "df61f486567bda8f03530901700e83c0b6405d1b5575b7d286fa81ecacec9d77",
+		read:   noSlackRead,
 	},
 	{
 		file: toolBindingGo, name: "SeatCredentialKinds",
 		against: []string{mcpServerTypesGo, renderEnumsGo, toolServersMd},
 		decides: "a tool server reads the seat credential of atlassian or google_cloud",
-		digest:  "0bf6f42584051208dabf33ceb5d5d9a87552d52c54ba2a23b77b1b2914cd804c",
-		read:    noGitHubRead,
+		digest:  "1ec3d566568b3409b3d19a466178dec5a9e02ffe3dc5ca59146b6d8e7cd2c1f9",
+		read:    noSlackRead,
 	},
 	{
 		// An integration gaining a second value its tool reads moves this
@@ -5279,8 +5282,8 @@ var mirrored = []mirror{
 		decides: "each integration's seat credential is one field, but an Atlassian account's two, TOKEN and EMAIL, " +
 			"the credential first and each one a tool server may read, so seat_credentials names a field for that " +
 			"one alone and a seat's box reads both as provisioned values",
-		digest: "da3d3ce1b4aa9bc4be517a581ae7803d0ade3cbcff106bc86ab39ca1dac07d32",
-		read:   noGitHubRead,
+		digest: "63e676ce68faccef4e2bddb9590c59fec9b81de283e92c8fec740d15bf2388cb",
+		read:   noSlackRead,
 	},
 	{
 		file: envrefGo, name: "NameGrammar",
