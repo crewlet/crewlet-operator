@@ -771,6 +771,18 @@ spec:
                         enabled:
                           description: enabled turns the agent on or off there.
                           type: boolean
+                        identity:
+                          description: |-
+                            identity is whose account the agent works with there, where the module
+                            leaves the company that choice. Own is an account Crewlet makes the
+                            agent; until it is ready, each of the agent's calls is refused. Company
+                            is the company's; an account the agent had of its own is turned off and
+                            kept. Unset is what the module says, which another version of it may say
+                            differently.
+                          enum:
+                          - Own
+                          - Company
+                          type: string
                         level:
                           description: |-
                             level is what the agent may do there: one of the levels the module
