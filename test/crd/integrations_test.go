@@ -27,13 +27,14 @@ const (
 	approverListedTwice = "an approver listed twice is refused"
 )
 
-// modulePager is the module the cases connect, and settingRegion a question of
-// its form.
+// modulePager is the module the cases connect, settingRegion a question of its
+// form, and moduleBudget an account at its app that the company caps.
 const (
 	modulePager   = "pager"
 	modulePagerUS = "pager_us"
 	productRota   = "pager_rota"
 	settingRegion = "region"
+	moduleBudget  = "teams/platform.nights"
 )
 
 // msgOneAnswer refuses a module's setting with no answer or two.
@@ -1703,6 +1704,28 @@ func TestIntegrationVendors(t *testing.T) {
 					name:   "a base for no product is refused",
 					mutate: func(i *v1.Integration) { i.Spec.Module.Base = modulePagerUS },
 					want:   "set product too, or leave base out",
+				},
+				{
+					name: "caps on accounts as its app writes them, one with neither cap",
+					mutate: func(i *v1.Integration) {
+						i.Spec.Module.Spend.Accounts = []v1.GrowthSpendCap{
+							adsCap(moduleBudget), {Account: "urn:li:sponsoredAccount:518645095"},
+						}
+					},
+				},
+				{
+					name: "caps on one of its accounts twice are refused",
+					mutate: func(i *v1.Integration) {
+						i.Spec.Module.Spend.Accounts = []v1.GrowthSpendCap{adsCap(moduleBudget), adsCap(moduleBudget)}
+					},
+					want: "spec.module.spend.accounts[1]: Duplicate value",
+				},
+				{
+					name: "caps on an account that a variable names are refused",
+					mutate: func(i *v1.Integration) {
+						i.Spec.Module.Spend.Accounts = []v1.GrowthSpendCap{adsCap("${BUDGET}")}
+					},
+					want: "spec.module.spend.accounts[0].account: Invalid value",
 				},
 				{
 					name:   "a second answer to one question is refused",

@@ -1567,6 +1567,12 @@ const (
 	// What an integration of the engine's own puts there is what it was, and no
 	// key, layer or right the operator renders moves.
 	moduleBoxRead = "v0.1.1-0.20261227052101-7acf88529e94"
+	// moduleSpendRead is crewlet/crewlet#3960's engine, read at its merge
+	// (5532f3add3), where a connection to an installed module caps what its
+	// agents may ask to spend, account by account, and modulePlanGo is where the
+	// engine holds the account that a call of theirs names to a form.
+	moduleSpendRead = "v0.1.1-0.20261228003245-5532f3add33d"
+	modulePlanGo    = "internal/module/ask/plan.go"
 	// boxStdinRead is crewlet/crewlet#3650's engine, read at its merge
 	// (f5e0bc02af), whose box pods have no Secret beside them. A box's environment
 	// rides each command's stdin, as in its other cells:
@@ -5574,6 +5580,14 @@ var mirrored = []mirror{
 			"Google Cloud Integration's signInClient state",
 		digest: "bdaf086a081e362c86c87dcafbcac9f705b8cf8fa051e3b3a9bc4e7d40d16a56",
 		read:   googleSignInRead,
+	},
+	{
+		file: modulePlanGo, name: "isRef",
+		against: []string{integrationTypesGo},
+		decides: "a module's plan names an account by letters, digits and, after the first, _.:/- in at most 128 " +
+			"characters, which a spend cap's account copies",
+		digest: "765eba90cf618bdec0ba4eacfb24e28a34eb2c6225869ef3fb405d4e5c9e7891",
+		read:   moduleSpendRead,
 	},
 	{
 		file: googleAdsGo, name: "googleAdsCustomerID",
