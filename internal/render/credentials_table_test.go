@@ -252,6 +252,9 @@ var credentialPositions = []credentialPosition{
 	{Tier: tierCompany, Path: "integrations.atlassian.api_key", Sources: []credentialSource{
 		{Field: "Integration.spec.atlassian.apiKeySecretRef", Reference: oneKey},
 	}},
+	{Tier: tierCompany, Path: "email.relay.password", Sources: []credentialSource{
+		{Field: "Company.spec.email.relay.passwordSecretRef", Reference: oneKey},
+	}},
 	{Tier: tierCompany, Path: "integrations.ssh.provisioning.certificate_authority", Unsupported: notOfferedSSH},
 	{Tier: tierCompany, Path: "integrations.ssh.provisioning.next_certificate_authority", Unsupported: notOfferedSSH},
 	{Tier: tierCompany, Path: "code.checks.env.*", Unsupported: notOfferedGitlet},

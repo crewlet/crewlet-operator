@@ -224,6 +224,7 @@ func TestCompanyEveryCredentialPosition(t *testing.T) {
 		{"integrations.meta_ads.admin_system_user_token", "tenant-nimbus/meta-ads[adminSystemUserToken]"},
 		{"integrations.atlassian.api_key", "tenant-nimbus/atlassian[apiKey]"},
 		{"integrations.pager.settings.api_key", "tenant-nimbus/pager[apiKey]"},
+		{"email.relay.password", "tenant-nimbus/relay[password]"},
 	}
 	// The seats' provisioned credentials, named as the engine seals them.
 	provisioned := []struct{ path, vendor, field, handle string }{
