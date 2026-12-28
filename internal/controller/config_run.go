@@ -113,6 +113,11 @@ type configRun struct {
 	// answer was read. Nil leaves each as it was.
 	usageAnswer   *engine.UsageTotals
 	usageReported *metav1.Condition
+	// emailOn is EmailOn as readEmail decided it, and emailUnset removes it,
+	// for a Company that has no email to report (hasEmail). Nil and unset leave
+	// it as it was.
+	emailOn    *metav1.Condition
+	emailUnset bool
 	// holdApplied is HoldApplied as keepLimits decided it, holdRemoved
 	// removes it, and holdStatus is status.hold where holdRecorded. Nil and
 	// unset leave each as it was.
@@ -246,6 +251,7 @@ func (run *configRun) reconcile(ctx context.Context) (ctrl.Result, error) {
 	// engine's limits record.
 	run.keepLimits(ctx)
 	if !run.engineRuns() {
+		run.emailSuspended()
 		return result, nil
 	}
 	result = run.limitsLookResync(run.usageResync(result))
@@ -261,7 +267,7 @@ func (run *configRun) reconcile(ctx context.Context) (ctrl.Result, error) {
 			return result, nil
 		}
 	}
-	return run.syncPauses(ctx, eng, run.syncSignIns(ctx, eng, result)), nil
+	return run.readEmail(ctx, eng, run.syncPauses(ctx, eng, run.syncSignIns(ctx, eng, result))), nil
 }
 
 // engineRuns reports whether the Company has an engine to talk to: it is
@@ -292,6 +298,7 @@ func (run *configRun) reconcileDocument(ctx context.Context) (ctrl.Result, error
 	// Before any early return, so a class that drops the grant drops the
 	// condition whatever else the reconcile meets.
 	run.operateUngranted = !render.OperateGranted(class)
+	run.emailUnset = !hasEmail(c, class)
 
 	doc, err := render.Company(run.input())
 	// render reports every reference that does not resolve at once, so
@@ -419,6 +426,7 @@ func (run *configRun) input() *render.Input {
 	in := &render.Input{
 		Company:         run.company,
 		Class:           run.class,
+		Engine:          documentEngine(run.company, run.class),
 		StoreName:       secretsync.StoreName,
 		ProvisionedName: secretsync.ProvisionedName,
 		// The runtime reconciler reads the homes' StorageClass, which the

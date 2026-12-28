@@ -156,6 +156,9 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 	if err := r.applyServices(ctx, c, class); err != nil {
 		return 0, err
 	}
+	if err := r.reconcileMail(ctx, c, class); err != nil {
+		return 0, err
+	}
 	exposed, addresses, err := r.reconcileExposure(ctx, c, class)
 	if err != nil {
 		return 0, err

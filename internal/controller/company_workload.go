@@ -660,8 +660,12 @@ func podTemplate(
 	if render.LeafOpen(c, class) {
 		annotations[LeafListenerAnnotation] = leafListenerOpen
 		// The seat pods' leaf links end here, and a mesh's sidecar must
-		// not terminate them (leaveLeafUncaptured).
-		leaveLeafUncaptured(annotations, w.meshPorts, leafInbound)
+		// not terminate them (leaveUncaptured).
+		leaveUncaptured(annotations, w.meshPorts, meshInbound, render.LeafPort)
+	}
+	if render.RunsMail(class, w.image) {
+		leaveUncaptured(annotations, w.meshPorts, meshInbound, render.MailPort)
+		leaveUncaptured(annotations, w.meshPorts, meshOutbound, render.SMTPPort)
 	}
 	return corev1ac.PodTemplateSpec().
 		WithLabels(labels).
@@ -848,9 +852,10 @@ func engineContainerOf(
 			WithPreStop(corev1ac.LifecycleHandler().
 				WithSleep(corev1ac.SleepAction().WithSeconds(preStopSleepSeconds))))
 	// The public listener, which every data pod's bootstrap document opens,
-	// the artifact listener while the Company has an artifact origin, and the
+	// the artifact listener while the Company has an artifact origin, the
 	// leaf listener the seat pods join through, which it opens when
-	// render.LeafOpen says so.
+	// render.LeafOpen says so, and the mail server's port on a pod that is one
+	// (render.RunsMail), named while the company's email is off too.
 	container.WithPorts(corev1ac.ContainerPort().
 		WithName(publicPortName).
 		WithContainerPort(render.PublicPort).
@@ -865,6 +870,12 @@ func engineContainerOf(
 		container.WithPorts(corev1ac.ContainerPort().
 			WithName(leafPortName).
 			WithContainerPort(render.LeafPort).
+			WithProtocol(corev1.ProtocolTCP))
+	}
+	if render.RunsMail(class, w.image) {
+		container.WithPorts(corev1ac.ContainerPort().
+			WithName(mailPortName).
+			WithContainerPort(render.MailPort).
 			WithProtocol(corev1.ProtocolTCP))
 	}
 	if r := class.Spec.Data.Resources; r != nil {

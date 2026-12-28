@@ -859,7 +859,8 @@ func questionPolicy(c *crewletaiv1alpha1.Company) *networkingv1ac.NetworkPolicyA
 // server's pods/exec, never by connecting to it. It leaves out those that Ask
 // Crewlet answers in, since a pod may do what any policy that selects it
 // allows ([questionPolicy]). The class's networkPolicy Isolated, which box pods
-// require, keeps every engine policy from selecting a box.
+// require, keeps every engine policy from selecting a box. Where the class
+// offers email, no rule to the outside admits port 25 ([portsButSMTP]).
 func boxesPolicy(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) *networkingv1ac.NetworkPolicyApplyConfiguration {
 	settings := &class.Spec.BoxPods
 	dns := settings.DNS
@@ -871,6 +872,13 @@ func boxesPolicy(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineCl
 		resolvers = append(resolvers, peerOf(&dns[i]))
 	}
 	outside := boxEgress(&class.Spec.NetworkPolicy.Egress, &settings.Egress, settings.APIServer.CIDRs)
+	if render.OffersEmail(class) {
+		// Every rule to the outside, the class's own egress.to too: one that
+		// admitted port 25 would open it whatever the others say.
+		for _, rule := range outside {
+			rule.WithPorts(portsButSMTP()...)
+		}
+	}
 	egress := make([]*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration, 0, 2+len(outside))
 	egress = append(egress,
 		dnsEgress().WithTo(resolvers...),

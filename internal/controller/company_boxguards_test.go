@@ -342,6 +342,168 @@ var _ = Describe("A Company's box pods", func() {
 		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the homes' quota outlives the class's homes")
 	})
 
+	Context("in a class that offers email", func() {
+		// offering is a class with box pods and email, whose engine has it.
+		offering := func(class *crewletaiv1alpha1.EngineClass) {
+			class.Spec.Engine.Image = emailEngine
+			class.Spec.Email = &crewletaiv1alpha1.EmailSettings{
+				Service: crewletaiv1alpha1.EmailService{
+					Annotations: map[string]string{"example.com/scheme": "internet-facing"}, LoadBalancerClass: "example.com/balancer",
+				},
+			}
+		}
+		mailService := func(c *crewletaiv1alpha1.Company) (*corev1.Service, error) {
+			service := &corev1.Service{}
+			err := k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: mailServiceName(c)}, service)
+			return service, err
+		}
+		exposedOf := func(c *crewletaiv1alpha1.Company) *metav1.Condition {
+			return meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionEmailExposed)
+		}
+		// standing is every object that email rests on, by kind and name,
+		// with the generation its last change of spec gave it, and the
+		// bootstrap Secret's version, which has no generation.
+		standing := func(c *crewletaiv1alpha1.Company) map[string]string {
+			GinkgoHelper()
+			out := map[string]string{}
+			for name, obj := range map[string]client.Object{
+				dataStatefulSetName(c): &appsv1.StatefulSet{}, mailServiceName(c): &corev1.Service{},
+				networkPolicyName(c): &networkingv1.NetworkPolicy{}, boxesPolicyName: &networkingv1.NetworkPolicy{},
+				bootstrapSecretName(c): &corev1.Secret{},
+			} {
+				Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: name}, obj)).To(Succeed())
+				out[fmt.Sprintf("%T %s", obj, name)] = fmt.Sprintf("%s/%d/%s", obj.GetUID(), obj.GetGeneration(), obj.GetResourceVersion())
+			}
+			return out
+		}
+
+		// Mutation: let the Service, a rule or the pods read the Company's
+		// switch, lead the Service to a port by its number, or forget its
+		// policy Local, and this fails.
+		It("stands up what email needs before it is on, and changes none of it when it is turned on and off", func() {
+			class := boxedClass(offering)
+			got := reconciled(company(class.Name))
+
+			service, err := mailService(got)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(metav1.IsControlledBy(service, got)).To(BeTrue())
+			Expect(service.Labels).To(Equal(labelsFor(got, componentMail)))
+			Expect(service.Annotations).To(HaveKeyWithValue("example.com/scheme", "internet-facing"))
+			Expect(service.Spec.Type).To(Equal(corev1.ServiceTypeLoadBalancer))
+			Expect(service.Spec.LoadBalancerClass).To(HaveValue(Equal("example.com/balancer")))
+			Expect(service.Spec.ExternalTrafficPolicy).To(Equal(corev1.ServiceExternalTrafficPolicyLocal),
+				"the engine would read a node's address for each writer's")
+			Expect(service.Spec.Selector).To(Equal(selectorFor(got, componentData)))
+			Expect(service.Spec.Ports).To(HaveLen(1))
+			Expect(service.Spec.Ports[0].Port).To(BeEquivalentTo(render.SMTPPort))
+			Expect(service.Spec.Ports[0].TargetPort.StrVal).To(Equal(mailPortName))
+
+			set := &appsv1.StatefulSet{}
+			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: dataStatefulSetName(got)}, set)).To(Succeed())
+			Expect(mailPortOf(&set.Spec.Template)).To(HaveValue(HaveField("ContainerPort", BeEquivalentTo(render.MailPort))))
+			engine := &networkingv1.NetworkPolicy{}
+			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: networkPolicyName(got)}, engine)).To(Succeed())
+			Expect(ingressRules(engine)).To(ContainElement(fmt.Sprintf("TCP/%d from anywhere", render.MailPort)))
+
+			Expect(exposedOf(got)).To(HaveValue(And(HaveField("Status", metav1.ConditionFalse),
+				HaveField("Reason", crewletaiv1alpha1.ReasonEmailAddressPending))))
+			service.Status.LoadBalancer.Ingress = []corev1.LoadBalancerIngress{{IP: "203.0.113.25"}}
+			Expect(k8sClient.Status().Update(ctx, service)).To(Succeed())
+			got = reconciled(got)
+			Expect(got.Status.Email.Addresses).To(Equal([]string{"203.0.113.25"}))
+			Expect(exposedOf(got)).To(HaveValue(HaveField("Reason", crewletaiv1alpha1.ReasonEmailAddressAssigned)))
+
+			before := standing(got)
+			for _, on := range []bool{true, false} {
+				got.Spec.Email = emailOfNimbus(on)
+				Expect(k8sClient.Update(ctx, got)).To(Succeed())
+				got = reconciled(got)
+				Expect(got.Status.ObservedGeneration).To(Equal(got.Generation))
+				Expect(standing(got)).To(Equal(before), "email turned on: %t", on)
+				Expect(got.Status.Email.Addresses).To(Equal([]string{"203.0.113.25"}))
+			}
+		})
+
+		// Mutation: return the API server's refusal as an error, or delete the
+		// Service to make it again, and this fails.
+		It("keeps the address and runs the engine while the API server refuses a change of the Service, and says so", func() {
+			class := boxedClass(offering)
+			got := reconciled(company(class.Name))
+			service, err := mailService(got)
+			Expect(err).NotTo(HaveOccurred())
+			service.Status.LoadBalancer.Ingress = []corev1.LoadBalancerIngress{{IP: "203.0.113.25"}}
+			Expect(k8sClient.Status().Update(ctx, service)).To(Succeed())
+			got = reconciled(got)
+
+			class.Spec.Email.Service.LoadBalancerClass = "example.com/another"
+			Expect(k8sClient.Update(ctx, class)).To(Succeed())
+			got = reconciled(got)
+			Expect(exposedOf(got)).To(HaveValue(And(HaveField("Status", metav1.ConditionFalse),
+				HaveField("Reason", crewletaiv1alpha1.ReasonEmailServiceRefused),
+				HaveField("Message", ContainSubstring("may not change once set")))))
+			Expect(got.Status.Email.Addresses).To(Equal([]string{"203.0.113.25"}))
+			kept, err := mailService(got)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(kept.UID).To(Equal(service.UID))
+			Expect(meta.FindStatusCondition(got.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady).Reason).
+				To(Equal(crewletaiv1alpha1.ReasonPodsNotReady), "the engine waits for its pods alone")
+		})
+
+		// Mutation: take the Service over, or stop the reconcile at it, and
+		// this fails.
+		It("leaves a Service of the name that somebody else made alone, and runs the engine", func() {
+			class := boxedClass(offering)
+			theirs := &corev1.Service{
+				Namespace: namespace, Name: boxedCompany + "-mail",
+				Spec: corev1.ServiceSpec{Ports: []corev1.ServicePort{{Port: 25}}},
+			}
+			Expect(k8sClient.Create(ctx, theirs)).To(Succeed())
+			got := reconciled(company(class.Name))
+			Expect(exposedOf(got)).To(HaveValue(HaveField("Reason", crewletaiv1alpha1.ReasonNameConflict)))
+			Expect(got.Status.Email).To(BeZero())
+			kept, err := mailService(got)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(kept.ResourceVersion).To(Equal(theirs.ResourceVersion))
+			Expect(dataStatefulSetsOf(got)).To(HaveLen(1))
+		})
+
+		// Mutation: keep the Service, the condition, the address or a rule once
+		// the class offers no email, and this fails.
+		It("takes all of it away once the class offers no email", func() {
+			class := boxedClass(offering)
+			got := reconciled(company(class.Name))
+			class.Spec.Email = nil
+			Expect(k8sClient.Update(ctx, class)).To(Succeed())
+			got = reconciled(got)
+
+			_, err := mailService(got)
+			Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the Service is left: %v", err)
+			Expect(exposedOf(got)).To(BeNil())
+			Expect(got.Status.Email).To(BeZero())
+			engine, boxes := &networkingv1.NetworkPolicy{}, &networkingv1.NetworkPolicy{}
+			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: networkPolicyName(got)}, engine)).To(Succeed())
+			Expect(ingressRules(engine)).NotTo(ContainElement(ContainSubstring(fmt.Sprintf("TCP/%d", render.MailPort))))
+			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: boxesPolicyName}, boxes)).To(Succeed())
+			Expect(boxes.Spec.Egress[len(boxes.Spec.Egress)-1].Ports).To(BeEmpty())
+			set := &appsv1.StatefulSet{}
+			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: dataStatefulSetName(got)}, set)).To(Succeed())
+			Expect(mailPortOf(&set.Spec.Template)).To(BeNil())
+		})
+
+		// Mutation: give an engine without email the port, and this fails.
+		It("makes no mail server of a pod whose engine has no email", func() {
+			class := boxedClass(offering, func(class *crewletaiv1alpha1.EngineClass) {
+				class.Spec.Engine.Image = engineImageV020
+			})
+			got := reconciled(company(class.Name))
+			set := &appsv1.StatefulSet{}
+			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: dataStatefulSetName(got)}, set)).To(Succeed())
+			Expect(mailPortOf(&set.Spec.Template)).To(BeNil())
+			_, err := mailService(got)
+			Expect(err).NotTo(HaveOccurred())
+		})
+	})
+
 	It("binds the engine only once the box shape has settled, and never waits again once it is bound", func() {
 		class := boxedClass()
 		c := company(class.Name)
