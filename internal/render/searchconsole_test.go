@@ -22,10 +22,9 @@ const scSampleSite = "sc-domain:nimbus.example"
 // no person's seat; it says gaApproverSays there, as for every growth product.
 const scApproverAt = "search_console.approvers[0]"
 
-// withSearchConsole connects the sample company to Google Cloud and to Search
+// withSearchConsole connects the sample company, which is on Google Cloud, to Search
 // Console, routing its agents' held acts to the Seats named.
 func withSearchConsole(in *Input, approvers ...string) {
-	withGoogleCloud(in)
 	in.Integrations = append(in.Integrations, v1alpha1.Integration{
 		Namespace: testNamespace,
 		Name:      caseSearchConsole,
@@ -68,7 +67,6 @@ func searchConsoleApprovedBy(handle string) func(*testing.T, map[string]any) {
 // search_console block, each as Crewlet writes it.
 func TestSearchConsoleRendersItsTwoBlocksAlone(t *testing.T) {
 	in := companyCaseNamed(t, sampleCompany).input(t)
-	withGoogleCloud(in)
 	before := renderTree(t, in)
 
 	in = companyCaseNamed(t, sampleCompany).input(t)

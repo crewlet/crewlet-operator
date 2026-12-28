@@ -1,6 +1,6 @@
 # Nimbus's seats: the founder (a person), the CTO and a platform engineer
-# (agents). The Secrets each agent references hold its own credentials, so it
-# acts as itself on Slack and on the GitHub and Linear tool servers.
+# (agents). The Secrets an agent references hold its own credentials, so it acts
+# as itself on the GitHub and Linear tool servers.
 apiVersion: crewlet.ai/v1alpha1
 kind: Seat
 metadata:
@@ -14,8 +14,6 @@ spec:
   manages:
     - kind: Seat
       name: cto
-  contact:
-    slackUserID: U0FOUNDER
   availability: CET business hours
 ---
 apiVersion: crewlet.ai/v1alpha1
@@ -37,12 +35,6 @@ spec:
   llm:
     default:
       - name: anthropic
-  integrations:
-    slack:
-      enabled: true
-      # Keys: botToken, signingSecret.
-      credentialsSecretRef:
-        name: cto-slack
 ---
 apiVersion: crewlet.ai/v1alpha1
 kind: Seat
@@ -92,8 +84,9 @@ spec:
     mcpServerRefs:
       - name: github
   integrations:
-    slack:
+    googleCloud:
       enabled: true
-      # Keys: botToken, signingSecret.
-      credentialsSecretRef:
-        name: ana-slack
+      level: Operator
+      # Each prepared for Crewlet once, as Crewlet's Google Cloud page shows.
+      projects:
+        - nimbus-staging

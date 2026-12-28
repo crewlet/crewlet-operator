@@ -5308,7 +5308,7 @@ var mirrored = []mirror{
 	{
 		file: "internal/seataccess/seataccess.go", name: "Lanes",
 		against: []string{renderCompanyGo, seatTypesGo},
-		decides: "a seat holds per-seat access on the lanes slack, jira, confluence, " +
+		decides: "a seat holds per-seat access on the lanes jira, confluence, " +
 			"google_cloud, ssh, meta_ads, " +
 			"apple_ads, google_analytics, admob, adsense, google_ads and google_play, with search_console, " +
 			"Search Console's sibling lane; no Seat " +
@@ -5319,7 +5319,7 @@ var mirrored = []mirror{
 	{
 		file: toolBindingGo, name: "SeatCredentialKinds",
 		against: []string{mcpServerTypesGo, renderEnumsGo, toolServersMd},
-		decides: "a tool server reads the seat credential of atlassian, google_cloud or slack",
+		decides: "a tool server reads the seat credential of atlassian or google_cloud",
 		digest:  "0bf6f42584051208dabf33ceb5d5d9a87552d52c54ba2a23b77b1b2914cd804c",
 		read:    noGitHubRead,
 	},

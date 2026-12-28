@@ -23,11 +23,11 @@ const (
 )
 
 // literalSettings are names of settings that are no credential, which the
-// tool-server API takes as a literal value: slack-mcp-server's own, an
+// tool-server API takes as a literal value: a server's own, an
 // address, a proxy, names that hold a credential's word only inside a longer
 // part, and the headers GitHub's remote server reads its toolsets from.
 var literalSettings = []string{
-	envSlackChannels, "SLACK_MCP_ADD_MESSAGE_TOOL", envJiraURL, envProxy, "HERMES_MAX_TOKENS", "MY_KEY2",
+	envWikiCache, "WIKI_MCP_ADD_PAGE_TOOL", envJiraURL, envProxy, "HERMES_MAX_TOKENS", "MY_KEY2",
 	"MONKEY", "KEYRING_PATH", "AUTHOR", headerToolsets, "X-MCP-Readonly",
 }
 

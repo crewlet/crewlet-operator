@@ -3,10 +3,10 @@
 Every credential a company uses is a key of a Kubernetes Secret that a field
 refers to. This guide supplies each one, rotates it, and finds a missing one.
 
-No field accepts the value itself: a model provider's API key, an agent's
-Slack app and a tool server's token all come from Secrets.
-[Credential Positions](../concepts/credentials.md) is the complete reference:
-every credential position Crewlet has and the field that fills it.
+No field accepts the value itself: a model provider's API key, an agent's token
+at a module's app and a tool server's token all come from Secrets. [Credential
+Positions](../concepts/credentials.md) is the complete reference: every
+credential position Crewlet has and the field that fills it.
 
 ## How a value reaches the engine
 
@@ -214,30 +214,7 @@ the engine names the variables (`sandbox_entry_login_left_out`); if the model
 needs that login, take the address out of the seat, or put the model's key in
 the provider's `env`.
 
-### An agent's Slack app
-
-Each agent seat is its own Slack app, so it posts and is mentioned as itself.
-One Secret per seat, with the two keys Slack issues:
-
-```bash
-kubectl create secret generic lead-slack -n acme \
-  --from-literal=botToken=xoxb-... --from-literal=signingSecret=...
-```
-
-```yaml
-spec:                       # Seat lead
-  integrations:
-    slack:
-      enabled: true
-      credentialsSecretRef: {name: lead-slack}   # keys botToken, signingSecret
-```
-
-The app's request URL is in the Seat's status,
-`status.integrations.slack.requestURL`, as soon as the Company has a Slack
-`Integration` and a public address; it does not depend on the credentials,
-so it can go into the app's manifest before the app exists.
-
-### The other integrations
+### The integrations
 
 Jira's and Confluence's administrator tokens and webhook secrets, Google Cloud's
 federation key and sign-in client secret, AdMob's and AdSense's OAuth client

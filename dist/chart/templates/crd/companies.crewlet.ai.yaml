@@ -327,9 +327,8 @@ spec:
                   backend:
                     description: |-
                       backend is which chat surface the company runs. Unset derives it, as
-                      Crewlet does: Vendor for a company with a Slack Integration, a seat
-                      with a Slack app or an Integration with a module that is a chat,
-                      Chatlet for every other. So there is no default here: a Chatlet
+                      Crewlet does: Vendor for a company with an Integration with a module that
+                      is a chat, Chatlet for every other. So there is no default here: a Chatlet
                       written beside such an Integration, a Vendor without one, or two of
                       them, is refused by the engine's dry run, reported on the Company,
                       since a company's conversations cannot live in two places.

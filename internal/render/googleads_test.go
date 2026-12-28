@@ -22,11 +22,10 @@ const adsSampleCustomer = "1234567890"
 // person's seat; it says gaApproverSays there, as for every growth product.
 const adsApproverAt = "google_ads.approvers[0]"
 
-// withGoogleAds connects the sample company to Google Cloud and to Google
+// withGoogleAds connects the sample company, which is on Google Cloud, to Google
 // Ads, capping its one account and routing its agents' held acts to the
 // Seats named.
 func withGoogleAds(in *Input, approvers ...string) {
-	withGoogleCloud(in)
 	in.Integrations = append(in.Integrations, v1alpha1.Integration{
 		Namespace: testNamespace,
 		Name:      caseGoogleAds,
@@ -73,7 +72,6 @@ func googleAdsApprovedBy(handle string) func(*testing.T, map[string]any) {
 // Crewlet writes it, its caps included.
 func TestGoogleAdsRendersItsTwoBlocksAlone(t *testing.T) {
 	in := companyCaseNamed(t, sampleCompany).input(t)
-	withGoogleCloud(in)
 	before := renderTree(t, in)
 
 	in = companyCaseNamed(t, sampleCompany).input(t)

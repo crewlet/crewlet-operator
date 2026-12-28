@@ -1,10 +1,10 @@
 # Connecting Integrations
 
-An Integration connects a company to one vendor: Slack, Jira, Confluence, Google
-Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob,
-AdSense, Apple Ads, Meta Ads, or an Atlassian Cloud organization. It also
-connects a [module](#modules): an integration somebody published, which the
-company installs.
+An Integration connects a company to one vendor: Jira, Confluence, Google Cloud,
+Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, Apple
+Ads, Meta Ads, or an Atlassian Cloud organization. It also connects a
+[module](#modules): an integration somebody published, which the company
+installs.
 
 Each renders one block of Crewlet's `integrations`, and a company has at
 most one per vendor, and any number of modules. Crewlet's SSH integration, through which agents reach the
@@ -22,27 +22,28 @@ Every credential is a Secret reference ([Supplying credentials](credentials.md))
 [Credential Positions](../concepts/credentials.md) lists every position and
 the field that fills it.
 
-A company connected to no chat talks on Chatlet, Crewlet's own, which needs
-no Integration: the engine opens a room for each unit's `channel`, whose
-members follow the org chart, and its seats and people talk there, a person on
-the dashboard as their seat
+A company connected to no chat talks on Chatlet, Crewlet's own, which needs no
+Integration: the engine opens a room for each unit's `channel`, whose members
+follow the org chart, and its seats and people talk there, a person on the
+dashboard as their seat
 ([Chatlet](https://github.com/crewlet/crewlet/blob/main/docs/concepts/chatlet.md)).
-Connecting Slack, or a [module](#modules) that is a chat, moves the company
-onto that one. The Company's `spec.chat` names the backend instead of leaving
-the engine to derive it (`None` turns chat off), and says for whichever chat it
-is when a seat shows that it is working (`typingStatus`, `Always` by default)
-and in what words (`statusPhrases`). It sets the policy of Chatlet under
-`chatlet`, beside `Chatlet` or no backend at all: how long a message is kept
-(`messageRetentionDays`, 365 by default, `0` for ever) and whether a room is
-private unless its creator says otherwise (`defaultChannelPrivate`). The
-engine's dry run refuses, on the Company, `Chatlet` beside such an
-Integration, two of them, `Vendor` without one, and a `chatlet` block on a
-company whose chat is a vendor's, which nothing would read.
+Connecting a [module](#modules) that is a chat, such as Slack's, moves the
+company onto that one. The Company's `spec.chat` names the backend instead of
+leaving the engine to derive it (`None` turns chat off), and says for whichever
+chat it is when a seat shows that it is working (`typingStatus`, `Always` by
+default) and in what words (`statusPhrases`). It sets the policy of Chatlet
+under `chatlet`, beside `Chatlet` or no backend at all: how long a message is
+kept (`messageRetentionDays`, 365 by default, `0` for ever) and whether a room
+is private unless its creator says otherwise (`defaultChannelPrivate`). The
+engine's dry run refuses, on the Company, `Chatlet` beside such an Integration,
+two of them, `Vendor` without one, and a `chatlet` block on a company whose chat
+is a vendor's, which nothing would read.
 
-An Integration connects the engine to the vendor. An agent acts there, its
-chat replies included, through a tool server: an `MCPServer` its Seat gives
-its own credentials. Most of those servers are programs the engine starts in
-its own container, and Crewlet's image carries none of them:
+An Integration connects the engine to the vendor. An agent acts at a module's
+app, its chat replies included, through the module's own tools, which are in its
+package. At Jira and Confluence it can also act through a tool server: an
+`MCPServer` its Seat gives its own credentials. Such a server is a program the
+engine starts in its own container, and Crewlet's image carries none of them:
 [Running Tool Servers](tool-servers.md) builds an engine image with each
 vendor's server and shows its `MCPServer`.
 
@@ -55,7 +56,7 @@ seat's credential comes from:
 |---|---|---|
 | Atlassian Cloud organization | a service account each, made by the engine | minted by the engine into its own store, under a name it gives it for the seat |
 | Google Cloud | a service account each, made by the engine | none is kept: the engine issues an access token at use, for an hour |
-| Slack, and Jira or Confluence without an Atlassian organization | made by someone else: a person, or a platform's own flow | a Secret its Seat references, the seat's alone |
+| Jira or Confluence without an Atlassian organization | made by someone else: a person, or a platform's own flow | a Secret its Seat references, the seat's alone |
 | Google Analytics, Google Ads, Search Console, Google Play | the identity the Google Cloud Integration makes it | none to name: it signs in as that identity |
 | AdMob, AdSense | none | none: every call goes as the grant a person signs in with |
 | Apple Ads, Meta Ads | none, but a Meta Ads seat's own where its `identity` is `Own` | none in a Secret: the engine makes every call itself ([Apple Ads](#apple-ads), [Meta Ads](#meta-ads)) |
@@ -168,18 +169,18 @@ spec:                       # Seat sre
   seat off and keeps its account at the vendor: disabled where the vendor can
   disable one, and on Jira and Confluence taken out of its project roles or
   space access with its token narrowed, its product access kept. Its history
-  keeps its author and turning it back on needs nobody (but on Slack, where a
-  person approves the app's install again). At Google Cloud `false` disables the
-  seat's service account and removes its roles from every project; the account
-  and its audit history stay. At Google Analytics, Google Ads, Search Console
-  and Google Play `false` takes the seat's access away at once, and turns its
-  Google growth identity off once no other Google growth product is on for it.
-  At AdMob and AdSense `false` takes the seat's access away at once; the
-  company's sign-in, which every seat shares, stays. At Apple Ads and Meta Ads
-  no Secret holds a key or token of the seat's, so `false` stops the engine
-  making its calls, and gives up a Meta Ads seat's own identity where its
-  `identity` is `Own`. Removing the account is a separate, confirmed action in
-  the engine's dashboard, offered only while the seat is off.
+  keeps its author and turning it back on needs nobody (but at a module whose
+  app only a person lets an agent into, such as Slack's). At Google Cloud
+  `false` disables the seat's service account and removes its roles from every
+  project; the account and its audit history stay. At Google Analytics, Google
+  Ads, Search Console and Google Play `false` takes the seat's access away at
+  once, and turns its Google growth identity off once no other Google growth
+  product is on for it. At AdMob and AdSense `false` takes the seat's access
+  away at once; the company's sign-in, which every seat shares, stays. At Apple
+  Ads and Meta Ads no Secret holds a key or token of the seat's, so `false`
+  stops the engine making its calls, and gives up a Meta Ads seat's own identity
+  where its `identity` is `Own`. Removing the account is a separate, confirmed
+  action in the engine's dashboard, offered only while the seat is off.
 - **Access is in the vendor's own terms.** Each field takes the identifier
   the vendor's API takes, shown in the engine's dashboard under the vendor's
   exact name:
@@ -188,7 +189,6 @@ spec:                       # Seat sre
   |---|---|---|
   | Jira | `projectRole`: a project role id of the site; what it may do is each project's permission scheme | `projects`, by key, among those a Unit's or a Seat's `spec.project` names |
   | Confluence | `spaceRole`: a space role id, where the site has role-based access; `operations` (`read:space`, `create:page`) where it does not | `spaces`, by key, among those a Unit's or a Seat's `spec.space` names |
-  | Slack | none: the bot token scopes of the app's manifest | none: the channels the bot is invited to |
   | Google Cloud | `level`: `Viewer` (read the project, Compute, GKE, Cloud Run, Cloud SQL, DNS, buckets, metrics and logs, and call Google's MCP tools), `Operator` (Viewer, plus restarting and scaling VMs, pods and Cloud SQL, running Cloud Run jobs, editing alerting and reading and writing Cloud Storage objects) or `Administer` (Operator, plus managing VMs, networks, firewalls, clusters, Cloud SQL, DNS and buckets); unset is `Viewer` | `projects`, by project ID, each one prepared for Crewlet; at least one while the seat is on |
   | Google Analytics | `level`: `Read` (every report and setting, nothing changed), `Operate` (Read, plus reversible changes made at once and recorded, such as key events, custom definitions and audiences) or `Administer` (Operate, plus asking an administrator to approve each account, access, link, key or irreversible change); unset is `Read`. At `Operate` only, `role: Marketer` holds the changes to Marketer's: audiences, key events, attribution settings and event create rules | `properties`, by numeric property ID, within the Integration's `properties` where it lists them; at least one while the seat is on |
   | AdMob | `level`: `Read` (accounts, apps, ad units, mediation and the reports, nothing changed), `Operate` (Read, plus creating apps, ad units and mappings and changing mediation groups and A/B experiments, at once and recorded) or `Administer` (Operate, plus asking an administrator to approve each change that cannot be undone, such as linking an app to its store listing or removing a mediation line); unset is `Read` | `accounts`, by publisher ID, within the Integration's `accounts` where it lists them; at least one while the seat is on |
@@ -238,16 +238,15 @@ spec:                       # Seat sre
   Console and Google Play there is no credential to name: the seat signs in as
   its Google growth identity, whose tokens the engine mints inside itself at
   use. At AdMob and AdSense there is none either: every seat's call goes as the
-  company's sign-in, which the engine seals itself. For every other vendor
-  (Slack, and Jira and Confluence without an Atlassian organization) the seat's
-  credential is a Secret its Seat references, in `spec.integrations` or
-  `spec.mcp`, and the Secret key is the seat's alone: Crewlet refuses one
-  another seat or an Integration names too. There `enabled` turns the seat's own
-  tools on and off, and the engine reports its access as managed outside
-  Crewlet. At Apple Ads and Meta Ads no Seat references a credential at all: the
-  engine makes each call with the company's keys or tokens, or, for a Meta Ads
-  seat whose `identity` is `Own`, with the seat's own, which the engine keeps
-  itself.
+  company's sign-in, which the engine seals itself. For Jira and Confluence
+  without an Atlassian organization the seat's credential is a Secret its Seat
+  references, in `spec.integrations` or `spec.mcp`, and the Secret key is the
+  seat's alone: Crewlet refuses one another seat or an Integration names too.
+  There `enabled` turns the seat's own tools on and off, and the engine reports
+  its access as managed outside Crewlet. At Apple Ads and Meta Ads no Seat
+  references a credential at all: the engine makes each call with the company's
+  keys or tokens, or, for a Meta Ads seat whose `identity` is `Own`, with the
+  seat's own, which the engine keeps itself.
 
 ## Where webhooks arrive
 
@@ -258,7 +257,6 @@ exact address its vendor delivers to, `<publicBaseURL>/webhooks/<vendor>`:
 
 | Vendor | Webhooks | Registered by |
 |---|---|---|
-| Slack | per seat: `Seat.status.integrations.slack.requestURL` | you, in the seat's app |
 | Jira | `status.webhookURL` | the engine, with the administrator token |
 | Confluence | `status.webhookURL` (Data Center), `status.webhookURL/<event>` (Cloud) | the engine, with the administrator token |
 | Atlassian | none: the organization is where accounts are made | — |
@@ -1244,22 +1242,6 @@ The agents reach Google Play through the engine's own tools, so it needs no
 [Google Play page](https://github.com/crewlet/crewlet/blob/main/docs/integrations/google-play.md)
 lists every tool, what each level may do, and the permission each needs.
 
-## Slack
-
-Slack has no company-wide credential: each agent seat is its own app, in its
-Seat's `spec.integrations.slack` ([Supplying
-credentials](credentials.md#an-agents-slack-app)).
-
-A Slack agent posts through the `slack` tool server, `slack-mcp-server`, on its
-app's bot token, which its Seat names a second time for the server; the server
-offers its posting tool only when told to ([Slack's
-server](tool-servers.md#slack)). Each Slack Seat also gives the server a channel
-cache of its own, `SLACK_MCP_CHANNELS_CACHE`, as a literal path in its
-`spec.mcp`: the server otherwise keeps the channels its bot can see in one file
-per workspace, which every seat on an engine pod shares for a day, and shows
-each seat the private channels and direct messages of whichever bot wrote it
-last.
-
 ## Modules
 
 A module is an integration published as a package, by Crewlet or by anybody
@@ -1325,7 +1307,7 @@ of the company's agents) or `secretKeyRef`.
 A connection is called after its module. For a second account at the same app,
 create a second Integration and give it a `module.connection` of its own; Seats
 name that. The name cannot change later. It may not be the name of one of the
-engine's own integrations, such as `slack`.
+engine's own integrations, such as `jira`.
 
 Some modules have several products, which share the account that the module
 itself is connected to
@@ -1379,29 +1361,60 @@ new value into the Secret, it is handed over again.
 The operator hands over agents' credentials only under the `Enforce`
 management policy.
 
+### Slack
+
+Slack is such a module ([its
+page](https://github.com/crewlet/integrations/tree/main/modules/slack#readme)),
+and a chat, so a company that connects it talks there. It makes each agent a
+Slack app of its own with the one credential of its Integration, a refresh token
+of an app configuration token, so no Seat names a Slack credential:
+
+```yaml
+apiVersion: crewlet.ai/v1alpha1
+kind: Integration
+metadata: {name: acme-slack}
+spec:
+  companyRef: {name: acme}
+  module:
+    name: slack
+    settings:
+      - {name: refresh_token, secretKeyRef: {name: acme-slack, key: refreshToken}}
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Seat
+metadata: {name: ana}
+spec:
+  companyRef: {name: acme}
+  integrations:
+    modules:
+      - {connection: slack, enabled: true}
+```
+
+Slack lets only a person add an app to a workspace, so the engine's dashboard
+asks somebody to approve each agent's app once. Slack delivers to the company's
+public address, so the module needs one. A person's account there is their
+member ID, such as `U0123ABCD`.
+
 ## A person's accounts
 
-The engine creates no account for a person. A Human seat is tied to the
-person's own account on each surface by its `spec.contact`, which renders to
-the role's `contact` in Crewlet: agents mention the person there and message
-them directly, and what the person does there, a post, a comment or a
-review, reaches the engine as theirs. A Human seat takes one field for each
-chat surface or tool it is reached on, and needs none: a person who works
-only through the engine's dashboard has no account to name, and signs in on
-their seat through the engine's identity directory
-([Bringing people in](people.md)). A company with a Slack Integration, or
-with a [module](#modules) that is a chat, talks there, and the engine warns of
-a Human seat with no account there (`slackUserID`, or one of `accounts`), since
-a message addressed to it there reaches nobody; the operator records the
-warning as an `EngineWarnings` event on the Company. A company with neither
-talks on Chatlet, the engine's own chat in its dashboard, where
-every Human seat is reached without a contact. The fields:
+The engine creates no account for a person. A Human seat is tied to the person's
+own account on each surface by its `spec.contact`, which renders to the role's
+`contact` in Crewlet: agents mention the person there and message them directly,
+and what the person does there, a post, a comment or a review, reaches the
+engine as theirs. A Human seat takes one field for each chat surface or tool it
+is reached on, and needs none: a person who works only through the engine's
+dashboard has no account to name, and signs in on their seat through the
+engine's identity directory ([Bringing people in](people.md)). A company with a
+[module](#modules) that is a chat talks there, and the engine warns of a Human
+seat with no account there (one of `accounts`), since a message addressed to it
+there reaches nobody; the operator records the warning as an `EngineWarnings`
+event on the Company. A company with none talks on Chatlet, the engine's own
+chat in its dashboard, where every Human seat is reached without a contact. The
+fields:
 
 | Field | Surface | The value | Where to find it |
 |---|---|---|---|
-| `slackUserID` | Slack | the member id, such as `U0123ABCD` | the person's Slack profile: *More*, then *Copy member ID* |
 | `atlassianAccount` | Jira and Confluence | on Atlassian Cloud, the account id, such as `557058:f58131cb-b67d-43c7-b30d-6b58d40bd077` or `5b10ac8d82e05b22cc7d4ef5`, never the email address; on Data Center, the username, such as `jane.doe` | on Cloud, the `accountId` of Jira's `GET /rest/api/3/myself` called as the person, or of `GET /rest/api/3/user/search?query=<email address>`; on Data Center, the `name` of Jira's `GET /rest/api/2/myself`, or the `username` of Confluence's `GET /rest/api/user/current` |
-| `githubLogin` | GitHub | the login, such as `jane-founder` | the person's profile address, `https://github.com/<login>` |
 | `accounts` | each app connected through a [module](#modules) | a `connection`, by its name, and the person's `account` there | the module's page says what its app calls one |
 
 ```yaml
@@ -1419,10 +1432,9 @@ spec:
       - {connection: pager, account: P-1042}
 ```
 
-A Slack member id is checked in Slack's own form when the Seat is written: one
-in lowercase is refused. What an account at a module's app looks like is the
-module's to say, so the engine's dry run checks that one, and refuses any at an
-app whose module knows nobody by an account: `Invalid` on the Seat.
+What an account at a module's app looks like is the module's to say, so the
+engine's dry run checks it, and refuses any at an app whose module knows nobody
+by an account: `Invalid` on the Seat.
 
 An Atlassian account takes any value of up to 255 characters without
 whitespace or `${`, since a Data Center username may hold almost any

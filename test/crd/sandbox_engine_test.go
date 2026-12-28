@@ -237,7 +237,6 @@ func probeCompany() *render.Input {
 	// has nothing to say about the chart.
 	founder := seat("probe", "founder")
 	founder.Spec.Kind = v1.SeatKindHuman
-	founder.Spec.Contact = v1.SeatContact{SlackUserID: "U0FOUNDER"}
 	in.Seats = []v1.Seat{*coder, *founder}
 	return in
 }

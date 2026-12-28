@@ -446,13 +446,6 @@ func (r *renderer) seatEnv(s *v1alpha1.Seat, sb *v1alpha1.SeatSandbox) map[strin
 func (r *renderer) roleIntegrations(s *v1alpha1.Seat) roleIntegrationsDoc {
 	in := &s.Spec.Integrations
 	var doc roleIntegrationsDoc
-	if sl := &in.Slack; sl.Enabled != nil {
-		doc.Slack = &roleSlackDoc{
-			Enabled:       *sl.Enabled,
-			BotToken:      r.secret(sl.CredentialsSecretRef.Name, v1alpha1.SlackBotTokenKey),
-			SigningSecret: r.secret(sl.CredentialsSecretRef.Name, v1alpha1.SlackSigningSecretKey),
-		}
-	}
 	if j := &in.Jira; j.Enabled != nil {
 		doc.Jira = &roleJiraDoc{Enabled: *j.Enabled, ProjectRole: j.ProjectRole, Projects: j.Projects}
 	}

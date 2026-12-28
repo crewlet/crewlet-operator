@@ -33,10 +33,9 @@ const (
 // person's seat; it says gaApproverSays there, as for every growth product.
 const playApproverAt = "google_play.approvers[0]"
 
-// withGooglePlay connects the sample company to Google Cloud and to Google
+// withGooglePlay connects the sample company, which is on Google Cloud, to Google
 // Play, routing its agents' held acts to the Seats named.
 func withGooglePlay(in *Input, approvers ...string) {
-	withGoogleCloud(in)
 	in.Integrations = append(in.Integrations, v1alpha1.Integration{
 		Namespace: testNamespace,
 		Name:      caseGooglePlay,
@@ -80,7 +79,6 @@ func googlePlayApprovedBy(handle string) func(*testing.T, map[string]any) {
 // Crewlet writes it.
 func TestGooglePlayRendersItsTwoBlocksAlone(t *testing.T) {
 	in := companyCaseNamed(t, sampleCompany).input(t)
-	withGoogleCloud(in)
 	before := renderTree(t, in)
 
 	in = companyCaseNamed(t, sampleCompany).input(t)

@@ -878,7 +878,6 @@ func (r *renderer) integrations() integrationsDoc {
 // The vendors an Integration connects, by the key of Crewlet's integrations
 // block each is.
 const (
-	VendorSlack      = "slack"
 	VendorJira       = "jira"
 	VendorConfluence = "confluence"
 	// VendorGoogleCloud is spelled with an underscore, as Crewlet's
@@ -916,8 +915,6 @@ func Vendor(in *v1alpha1.Integration) string {
 	switch {
 	case spec.Module.Name != "":
 		return ConnectionName(&spec.Module)
-	case spec.Slack != nil:
-		return VendorSlack
 	case spec.Jira.TokenSecretRef.Name != "":
 		return VendorJira
 	case spec.Confluence.TokenSecretRef.Name != "":
@@ -963,8 +960,6 @@ func (r *renderer) integration(doc *integrationsDoc, in *v1alpha1.Integration) {
 	}
 	ref := r.secretRef
 	switch Vendor(in) {
-	case VendorSlack:
-		doc.Slack = &slackDoc{}
 	case VendorJira:
 		j := &spec.Jira
 		doc.Jira = &jiraDoc{

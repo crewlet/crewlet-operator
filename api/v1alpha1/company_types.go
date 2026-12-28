@@ -287,9 +287,8 @@ const (
 	// ChatChatlet is Chatlet, Crewlet's own chat: rooms the engine keeps, a
 	// room for each unit's channel, read on the dashboard.
 	ChatChatlet ChatBackend = "Chatlet"
-	// ChatVendor is a vendor's chat: the Slack that the company's Slack
-	// Integration (or a seat's Slack app) connects it to, or the app of an
-	// Integration with a module that is a chat.
+	// ChatVendor is a vendor's chat: the app of an Integration with a module
+	// that is a chat.
 	ChatVendor ChatBackend = "Vendor"
 	// ChatNone is a company with no chat.
 	ChatNone ChatBackend = "None"
@@ -307,7 +306,7 @@ const (
 	WorkingStatusAlways WorkingStatus = "Always"
 	// WorkingStatusAddressed shows it only when a person is plausibly
 	// waiting on the seat: a direct message, a mention of it by name, and
-	// on Slack a thread it is in because it was named there,
+	// on a vendor's chat a thread it is in because it was named there,
 	// on Chatlet a reply in a thread it started or a person's message in a
 	// unit's room that reached nobody else and so falls to it as the unit's
 	// lead. Never a message it reached through a room-wide address, or only
@@ -375,9 +374,8 @@ type ChatletSettings struct {
 // +kubebuilder:validation:MinProperties=1
 type ChatSettings struct {
 	// backend is which chat surface the company runs. Unset derives it, as
-	// Crewlet does: Vendor for a company with a Slack Integration, a seat
-	// with a Slack app or an Integration with a module that is a chat,
-	// Chatlet for every other. So there is no default here: a Chatlet
+	// Crewlet does: Vendor for a company with an Integration with a module that
+	// is a chat, Chatlet for every other. So there is no default here: a Chatlet
 	// written beside such an Integration, a Vendor without one, or two of
 	// them, is refused by the engine's dry run, reported on the Company,
 	// since a company's conversations cannot live in two places.

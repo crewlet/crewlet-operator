@@ -32,26 +32,9 @@ const (
 	gaApproverSays = "is not a person's seat"
 )
 
-// withGoogleCloud connects the sample company to Google Cloud, whose identity
-// Google Analytics signs in through.
-func withGoogleCloud(in *Input) {
-	in.Integrations = append(in.Integrations, v1alpha1.Integration{
-		Namespace: testNamespace,
-		Name:      "nimbus-cloud",
-		Spec: v1alpha1.IntegrationSpec{
-			CompanyRef: v1alpha1.CompanyReference{Name: sampleCompany},
-			GoogleCloud: v1alpha1.GoogleCloudIntegration{
-				IdentityProject:        "nimbus-crewlet-id",
-				FederationKeySecretRef: v1alpha1.SecretKeyReference{Name: "nimbus-cloud", Key: "federationKey"},
-			},
-		},
-	})
-}
-
-// withGoogleAnalytics connects the sample company to Google Cloud and to
+// withGoogleAnalytics connects the sample company, which is on Google Cloud, to
 // Google Analytics, routing its agents' held acts to the Seats named.
 func withGoogleAnalytics(in *Input, approvers ...string) {
-	withGoogleCloud(in)
 	in.Integrations = append(in.Integrations, v1alpha1.Integration{
 		Namespace: testNamespace,
 		Name:      caseGoogleAnalytics,
@@ -108,7 +91,6 @@ func renderTree(t *testing.T, in *Input) map[string]any {
 // google_analytics block, each as Crewlet writes it.
 func TestGoogleAnalyticsRendersItsTwoBlocksAlone(t *testing.T) {
 	in := companyCaseNamed(t, sampleCompany).input(t)
-	withGoogleCloud(in)
 	before := renderTree(t, in)
 
 	in = companyCaseNamed(t, sampleCompany).input(t)
