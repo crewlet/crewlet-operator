@@ -102,20 +102,6 @@ func TestEveryAdSenseLevelMapsOntoTheEngines(t *testing.T) {
 	}
 }
 
-// EVERY APP STORE CONNECT LEVEL A SEAT MAY NAME MAPS ONTO THE ENGINE'S, and
-// unset onto nothing, which the engine reads as read.
-func TestEveryAppStoreConnectLevelMapsOntoTheEngines(t *testing.T) {
-	t.Parallel()
-	for level, want := range map[v1alpha1.AppStoreConnectLevel]string{
-		v1alpha1.AppStoreConnectLevelRead: levelRead, v1alpha1.AppStoreConnectLevelOperate: levelOperate,
-		v1alpha1.AppStoreConnectLevelAdminister: levelAdminister, "": "",
-	} {
-		if got := appStoreConnectLevel(level); got != want {
-			t.Errorf("level %q renders %q, want %q", level, got, want)
-		}
-	}
-}
-
 // EVERY APPLE ADS LEVEL A SEAT MAY NAME MAPS ONTO THE ENGINE'S, and unset onto
 // nothing, which the engine reads as read.
 func TestEveryAppleAdsLevelMapsOntoTheEngines(t *testing.T) {

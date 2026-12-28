@@ -43,7 +43,7 @@ spec:
       openAPIV3Schema:
         description: |-
           Integration connects a company to a vendor (Slack, GitHub,
-          Jira, Confluence, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
+          Jira, Confluence, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
           vendor's webhooks, and, where the engine creates the seats' accounts,
           signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such
           as its own Slack app, are on the Seat.
@@ -252,77 +252,6 @@ spec:
                     - clientID
                     - clientSecretRef
                     type: object
-                type: object
-              appStoreConnect:
-                description: appStoreConnect connects a company's App Store Connect
-                  teams.
-                properties:
-                  approverRefs:
-                    description: |-
-                      approverRefs name the Human Seats asked first about a reply, a
-                      submission, a price or an account change an agent asks for. Only an
-                      administrator answers, at a fresh sign-in; unset asks every
-                      administrator. Crewlet's `approvers`, which names a Seat by its handle;
-                      the engine's dry run refuses an Agent seat.
-                    items:
-                      description: |-
-                        LocalObjectReference names another object of the kind the referring field
-                        documents, in the referring object's own namespace.
-                      properties:
-                        name:
-                          description: name is the metadata.name of the referenced
-                            object.
-                          maxLength: 253
-                          minLength: 1
-                          type: string
-                      required:
-                      - name
-                      type: object
-                    maxItems: 32
-                    type: array
-                    x-kubernetes-list-map-keys:
-                    - name
-                    x-kubernetes-list-type: map
-                  connections:
-                    description: |-
-                      connections are the teams the agents work in, each under its name.
-                      Crewlet's `connections`, a mapping keyed by the name.
-                    items:
-                      description: |-
-                        AppStoreConnectConnection is one App Store Connect team: the issuer its
-                        agents' keys sign in with. It maps onto one entry of Crewlet's connections.
-                      properties:
-                        issuerID:
-                          description: |-
-                            issuerID is the team's issuer ID, a UUID shown above the keys on Users
-                            and Access, Integrations, App Store Connect API. Crewlet's
-                            `issuer_id`.
-                          maxLength: 36
-                          minLength: 36
-                          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
-                          type: string
-                        name:
-                          description: |-
-                            name is the connection's id, by which a call that names no app names
-                            its team where the company connects several: lowercase letters, digits
-                            and hyphens, starting with a letter. Crewlet's key of the entry in
-                            `connections`.
-                          maxLength: 32
-                          minLength: 1
-                          pattern: ^[a-z][a-z0-9-]{0,31}$
-                          type: string
-                      required:
-                      - issuerID
-                      - name
-                      type: object
-                    maxItems: 16
-                    minItems: 1
-                    type: array
-                    x-kubernetes-list-map-keys:
-                    - name
-                    x-kubernetes-list-type: map
-                required:
-                - connections
                 type: object
               appleAds:
                 description: appleAds connects a company's Apple Ads organizations.
@@ -2051,12 +1980,12 @@ spec:
             x-kubernetes-validations:
             - message: exactly one member (slack, github, jira, confluence, aws, googleCloud,
                 googleAnalytics, googleAds, searchConsole, googlePlay, admob, adsense,
-                appStoreConnect, appleAds, metaAds, atlassian or module) must be set
+                appleAds, metaAds, atlassian or module) must be set
               rule: '[has(self.slack), has(self.github), has(self.jira), has(self.confluence),
                 has(self.aws), has(self.googleCloud), has(self.googleAnalytics), has(self.googleAds),
                 has(self.searchConsole), has(self.googlePlay), has(self.admob), has(self.adsense),
-                has(self.appStoreConnect), has(self.appleAds), has(self.metaAds),
-                has(self.atlassian), has(self.module)].filter(x, x).size() == 1'
+                has(self.appleAds), has(self.metaAds), has(self.atlassian), has(self.module)].filter(x,
+                x).size() == 1'
             - message: an Integration's vendor cannot change; create another Integration
               rule: has(self.slack) == has(oldSelf.slack) && has(self.github) == has(oldSelf.github)
                 && has(self.jira) == has(oldSelf.jira) && has(self.confluence) ==
@@ -2065,15 +1994,14 @@ spec:
                 && has(self.googleAds) == has(oldSelf.googleAds) && has(self.searchConsole)
                 == has(oldSelf.searchConsole) && has(self.googlePlay) == has(oldSelf.googlePlay)
                 && has(self.admob) == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense)
-                && has(self.appStoreConnect) == has(oldSelf.appStoreConnect) && has(self.appleAds)
-                == has(oldSelf.appleAds) && has(self.metaAds) == has(oldSelf.metaAds)
-                && has(self.atlassian) == has(oldSelf.atlassian) && has(self.module)
-                == has(oldSelf.module)
+                && has(self.appleAds) == has(oldSelf.appleAds) && has(self.metaAds)
+                == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian)
+                && has(self.module) == has(oldSelf.module)
             - message: 'provisioning Engine applies to aws, googleCloud and atlassian:
                 the engine creates no account and mints no credential at Slack, GitHub,
                 Jira, Confluence, Google Analytics, Google Ads, Search Console, Google
-                Play, AdMob or AdSense, and gives no seat one at App Store Connect,
-                Apple Ads or Meta Ads, where it makes every call itself'
+                Play, AdMob or AdSense, and gives no seat one at Apple Ads or Meta
+                Ads, where it makes every call itself'
               rule: '!has(self.provisioning) || self.provisioning != ''Engine'' ||
                 has(self.aws) || has(self.googleCloud) || has(self.atlassian)'
             - message: 'aws, googleCloud and atlassian need provisioning Engine: the
@@ -2167,8 +2095,7 @@ spec:
                   Confluence (a Data Center instance's; Confluence Cloud delivers to
                   <webhookURL>/<event>, a hook the engine registers per event).
                   Slack, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,
-                  AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads and Atlassian have
-                  none; Slack's and
+                  AdMob, AdSense, Apple Ads, Meta Ads and Atlassian have none; Slack's and
                   GitHub's per-seat URLs are in each Seat's status.
                   For a module it is <publicBaseURL>/webhooks/<connection>, where the app
                   delivers if the module takes events at all; one that gives each agent an

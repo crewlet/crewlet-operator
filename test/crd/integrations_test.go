@@ -22,7 +22,7 @@ const (
 	msgSiteURL      = "siteURL must be an absolute URL starting with http:// or https://"
 	// msgEngineCalls ends the provisioning Engine rule's message, for the
 	// vendors where the engine makes every call itself.
-	msgEngineCalls = "gives no seat one at App Store Connect, Apple Ads or Meta Ads, where it makes every call itself"
+	msgEngineCalls = "gives no seat one at Apple Ads or Meta Ads, where it makes every call itself"
 	// msgEngineNowhere is the end of msgEngineVendors' rule: every vendor at
 	// which the engine creates no account.
 	msgEngineNowhere = "the engine creates no account and mints no credential at Slack, GitHub, Jira, Confluence, " +
@@ -307,21 +307,6 @@ func adMobAccounts(n int) []string {
 		out[i] = "pub-" + strconv.Itoa(1000000000000000+i)
 	}
 	return out
-}
-
-// The App Store Connect team and app the cases repeat.
-const (
-	ascTeam    = "main"
-	ascIssuer  = "57246542-96fe-1a63-e053-0824d011072a"
-	ascApp     = "1234567890"
-	ascRefused = "spec.appStoreConnect.connections[0]."
-	msgASCApps = "apps is required while the seat is on: an App Store Connect agent given no app can reach nothing"
-)
-
-func appStoreConnectMember(s *v1.IntegrationSpec) {
-	s.AppStoreConnect = v1.AppStoreConnectIntegration{Connections: []v1.AppStoreConnectConnection{{
-		Name: ascTeam, IssuerID: ascIssuer,
-	}}}
 }
 
 // The Apple Ads API user, ad account and key the cases repeat.
@@ -1420,87 +1405,6 @@ func TestIntegrationVendors(t *testing.T) {
 			},
 		},
 		{
-			name: "AppStoreConnect", member: appStoreConnectMember,
-			cases: []createCase[*v1.Integration]{
-				{
-					name: "with approvers and two teams is accepted",
-					mutate: func(i *v1.Integration) {
-						a := &i.Spec.AppStoreConnect
-						a.ApproverRefs = []v1.LocalObjectReference{{Name: seatHandle}}
-						a.Connections = append(a.Connections, v1.AppStoreConnectConnection{
-							Name: "agency-2", IssuerID: "6A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D",
-						})
-					},
-				},
-				{
-					name:   nameExternalAccepted,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
-				},
-				{
-					name:   engineRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningEngine },
-					want:   msgEngineCalls,
-				},
-				{
-					name: "no team is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.AppStoreConnect.Connections = nil
-						i.Spec.AppStoreConnect.ApproverRefs = []v1.LocalObjectReference{{Name: seatHandle}}
-					},
-					want: "spec.appStoreConnect.connections: Required value",
-				},
-				{
-					name: "two teams of one name are refused",
-					mutate: func(i *v1.Integration) {
-						a := &i.Spec.AppStoreConnect
-						a.Connections = append(a.Connections, a.Connections[0])
-					},
-					want: "spec.appStoreConnect.connections[1]: Duplicate value",
-				},
-				{
-					name:   "a team name with a capital letter is refused",
-					mutate: func(i *v1.Integration) { i.Spec.AppStoreConnect.Connections[0].Name = "Main" },
-					want:   ascRefused + "name: Invalid value",
-				},
-				{
-					name:   "a team name starting with a digit is refused",
-					mutate: func(i *v1.Integration) { i.Spec.AppStoreConnect.Connections[0].Name = "2nd" },
-					want:   ascRefused + "name: Invalid value",
-				},
-				{
-					name: "a team name longer than 32 characters is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.AppStoreConnect.Connections[0].Name = "a" + strings.Repeat("b", 32)
-					},
-					want: ascRefused + "name: Too long",
-				},
-				{
-					name:   "an issuer ID that is no UUID is refused",
-					mutate: func(i *v1.Integration) { i.Spec.AppStoreConnect.Connections[0].IssuerID = "57246542-96fe" },
-					want:   ascRefused + "issuerID: Invalid value",
-				},
-				{
-					name: "an issuer ID naming a variable of the engine is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.AppStoreConnect.Connections[0].IssuerID = "${ISSUER_ID_OF_THE_TEAM_00000000000}"
-					},
-					want: ascRefused + "issuerID: Invalid value",
-				},
-				{
-					name: approverListedTwice,
-					mutate: func(i *v1.Integration) {
-						i.Spec.AppStoreConnect.ApproverRefs = []v1.LocalObjectReference{{Name: seatHandle}, {Name: seatHandle}}
-					},
-					want: "spec.appStoreConnect.approverRefs[1]: Duplicate value",
-				},
-				{
-					name:   secondVendorRefused,
-					mutate: func(i *v1.Integration) { jiraMember(&i.Spec) },
-					want:   msgOneVendor,
-				},
-			},
-		},
-		{
 			name: "AppleAds", member: appleAdsMember,
 			cases: []createCase[*v1.Integration]{
 				{
@@ -1952,14 +1856,6 @@ func TestIntegrationVendorsAreImmutable(t *testing.T) {
 			mutate: func(i *v1.Integration) { i.Spec.Jira.WebhookName = companyName },
 		},
 		{
-			name: "Jira cannot become App Store Connect",
-			mutate: func(i *v1.Integration) {
-				i.Spec.Jira = v1.JiraIntegration{}
-				appStoreConnectMember(&i.Spec)
-			},
-			want: msgVendorFrozen,
-		},
-		{
 			name: "Jira cannot become Apple Ads",
 			mutate: func(i *v1.Integration) {
 				i.Spec.Jira = v1.JiraIntegration{}
@@ -2229,10 +2125,6 @@ func TestSeatIntegrationAccess(t *testing.T) {
 					AdSense: v1.AdSenseSeatIntegration{
 						Enabled: on, Level: v1.AdSenseLevelAdminister, Accounts: []string{adMobAccount, adMobSecondAccount},
 					},
-					AppStoreConnect: v1.AppStoreConnectSeatIntegration{
-						Enabled: on, Level: v1.AppStoreConnectLevelAdminister, Apps: []string{ascApp, "987654321"},
-						TeamResources: on,
-					},
 					AppleAds: v1.AppleAdsSeatIntegration{
 						Enabled: on, Level: v1.AppleAdsLevelAdminister, AdAccounts: []string{aaAccount, aaAccount2},
 					},
@@ -2345,14 +2237,6 @@ func TestSeatIntegrationAccess(t *testing.T) {
 			mutate: func(s *v1.Seat) {
 				s.Spec.Integrations.GoogleAnalytics = v1.GoogleAnalyticsSeatIntegration{
 					Enabled: on, Properties: []string{gaProperty},
-				}
-			},
-		},
-		{
-			name: "a seat on App Store Connect at its least access is accepted",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.AppStoreConnect = v1.AppStoreConnectSeatIntegration{
-					Enabled: on, Apps: []string{ascApp},
 				}
 			},
 		},
@@ -2593,55 +2477,6 @@ func TestSeatIntegrationAccess(t *testing.T) {
 				s.Spec.Integrations.AdSense = v1.AdSenseSeatIntegration{Accounts: []string{adMobAccount}}
 			},
 			want: "spec.integrations.adsense.enabled: Required value",
-		},
-		{
-			name: "a seat turned off at App Store Connect with no app is accepted",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.AppStoreConnect = v1.AppStoreConnectSeatIntegration{Enabled: new(false)}
-			},
-		},
-		{
-			name: "a seat on App Store Connect given no app is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.AppStoreConnect = v1.AppStoreConnectSeatIntegration{
-					Enabled: on, Level: v1.AppStoreConnectLevelOperate,
-				}
-			},
-			want: msgASCApps,
-		},
-		{
-			name: "an App Store Connect block without enabled is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.AppStoreConnect = v1.AppStoreConnectSeatIntegration{Apps: []string{ascApp}}
-			},
-			want: "spec.integrations.appStoreConnect.enabled: Required value",
-		},
-		{
-			name: "an App Store Connect level in the engine's spelling is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.AppStoreConnect = v1.AppStoreConnectSeatIntegration{
-					Enabled: on, Level: engineOperate, Apps: []string{ascApp},
-				}
-			},
-			want: `spec.integrations.appStoreConnect.level: Unsupported value: "operate"`,
-		},
-		{
-			name: "an App Store Connect app that is no Apple ID is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.AppStoreConnect = v1.AppStoreConnectSeatIntegration{
-					Enabled: on, Apps: []string{playApp},
-				}
-			},
-			want: "spec.integrations.appStoreConnect.apps[0]: Invalid value",
-		},
-		{
-			name: "an App Store Connect app listed twice is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.AppStoreConnect = v1.AppStoreConnectSeatIntegration{
-					Enabled: on, Apps: []string{ascApp, ascApp},
-				}
-			},
-			want: "spec.integrations.appStoreConnect.apps[1]: Duplicate value",
 		},
 		{
 			name: "a seat on Apple Ads at its least access is accepted",

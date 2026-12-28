@@ -292,11 +292,11 @@ spec:
 
 Jira's and Confluence's administrator tokens and webhook secrets, Google Cloud's
 federation key and sign-in client secret, AdMob's and AdSense's OAuth client
-secret (one Secret key may serve every Google sign-in), each App Store Connect
-team key's private key, each Apple Ads API user's private key, Meta Ads' app
-secret and system user tokens, and the administrator credentials the engine
-creates the seats' accounts with are each a `SecretKeyReference` of the vendor's
-`Integration`; [Connecting integrations](integrations.md) shows every one.
+secret (one Secret key may serve every Google sign-in), each Apple Ads API
+user's private key, Meta Ads' app secret and system user tokens, and the
+administrator credentials the engine creates the seats' accounts with are each a
+`SecretKeyReference` of the vendor's `Integration`; [Connecting
+integrations](integrations.md) shows every one.
 
 A [module's](integrations.md#modules) credentials are `secretKeyRef` settings,
 the company's on its `Integration` and an agent's own on its Seat, under

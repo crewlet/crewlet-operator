@@ -495,12 +495,6 @@ func (r *renderer) roleIntegrations(s *v1alpha1.Seat) roleIntegrationsDoc {
 	if a := &in.AdSense; a.Enabled != nil {
 		doc.AdSense = &roleAdSenseDoc{Enabled: *a.Enabled, Level: adSenseLevel(a.Level), Accounts: a.Accounts}
 	}
-	if a := &in.AppStoreConnect; a.Enabled != nil {
-		doc.AppStoreConnect = &roleAppStoreConnectDoc{
-			Enabled: *a.Enabled, Level: appStoreConnectLevel(a.Level), Apps: a.Apps,
-			TeamResources: a.TeamResources != nil && *a.TeamResources,
-		}
-	}
 	if a := &in.AppleAds; a.Enabled != nil {
 		doc.AppleAds = &roleAppleAdsDoc{Enabled: *a.Enabled, Level: appleAdsLevel(a.Level), AdAccounts: a.AdAccounts}
 	}

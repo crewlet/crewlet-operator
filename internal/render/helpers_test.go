@@ -85,10 +85,6 @@ const (
 	lenaAtlassianCloudID = "557058:0d3b7c6e-2a41-4c8f-9e1d-5b6a7c8d9e0f"
 )
 
-// caseAppStoreConnect is the App Store Connect case, and the name of the
-// Integration the engine case gives the sample company.
-const caseAppStoreConnect = "app-store-connect"
-
 // caseAppleAds is the Apple Ads case, and the name of the Integration the
 // engine case gives the sample company.
 const caseAppleAds = "apple-ads"

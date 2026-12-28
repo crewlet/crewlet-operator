@@ -1331,11 +1331,11 @@ func TestBootstrapRefusesAVolumeUnderTheStreamFloor(t *testing.T) {
 		{bootstrap: caseNATS, size: "12Gi", stream: 12 << 30 / 4 * 3, floor: freshNodeBucketFloor, least: leastBucketVolume},
 		{bootstrap: caseNATS, size: "13Gi", stream: 13 << 30 / 4 * 3, floor: freshNodeBucketFloor, least: leastBucketVolume},
 		// A byte under the least volume whose share holds the reservation.
-		{bootstrap: caseNATS, size: "14913080887", stream: 14913080887 / 4 * 3, floor: freshNodeBucketFloor,
+		{bootstrap: caseNATS, size: "15032385535", stream: 15032385535 / 4 * 3, floor: freshNodeBucketFloor,
 			least: leastBucketVolume},
 		{bootstrap: caseNATS, size: "0", stream: 0, floor: freshNodeBucketFloor, least: leastBucketVolume},
 		{bootstrap: "s3", size: "10Gi", stream: 10 << 30 / 4 * 3, floor: freshNodeLogsFloor, least: leastLogsVolume},
-		{bootstrap: "s3", size: "11184810667", stream: 11184810667 / 4 * 3, floor: freshNodeLogsFloor, least: leastLogsVolume},
+		{bootstrap: "s3", size: "11274289151", stream: 11274289151 / 4 * 3, floor: freshNodeLogsFloor, least: leastLogsVolume},
 	} {
 		t.Run(c.bootstrap+"/"+c.size, func(t *testing.T) {
 			in := bootstrapCaseNamed(t, c.bootstrap).input(t)
@@ -1354,8 +1354,8 @@ func TestBootstrapRefusesAVolumeUnderTheStreamFloor(t *testing.T) {
 		})
 	}
 	for _, c := range []struct{ bootstrap, size string }{
-		{bootstrap: caseNATS, size: "14913080888"}, {bootstrap: caseNATS, size: leastBucketVolume},
-		{bootstrap: "s3", size: "11184810668"}, {bootstrap: "s3", size: leastLogsVolume},
+		{bootstrap: caseNATS, size: "15032385536"}, {bootstrap: caseNATS, size: leastBucketVolume},
+		{bootstrap: "s3", size: "11274289152"}, {bootstrap: "s3", size: leastLogsVolume},
 	} {
 		in := bootstrapCaseNamed(t, c.bootstrap).input(t)
 		in.VolumeSize = resource.MustParse(c.size)

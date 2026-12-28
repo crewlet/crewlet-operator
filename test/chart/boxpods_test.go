@@ -44,8 +44,10 @@ var boxLabels = map[string]string{labelManagedBy: boxManagedBy, labelComponent: 
 const (
 	labelManagedBy  = "app.kubernetes.io/managed-by"
 	labelComponent  = "app.kubernetes.io/component"
+	labelBoxFor     = "crewlet.ai/box-for"
 	boxManagedBy    = "crewlet"
 	boxComponent    = "box"
+	boxForQuestion  = "question"
 	verbCreate      = "create"
 	verbList        = "list"
 	verbPatch       = "patch"
@@ -372,8 +374,9 @@ func TestManagerKeepsTheBoxGuardsAlone(t *testing.T) {
 
 // TestManagerIsolatesTheBoxPodsAlone lets the manager's NetworkPolicies
 // select the box pods by the engine's labels, exactly, beside a company's
-// engine and backup pods: a selector of more pods, by an expression or a
-// label of its own, is refused.
+// engine and backup pods, and of them those Ask Crewlet answers in or all the
+// others: a selector of any other pods, by an expression or a label of its own,
+// is refused.
 func TestManagerIsolatesTheBoxPodsAlone(t *testing.T) {
 	const msg = "the operator's NetworkPolicies select only a company's engine or backup pods"
 	m := as(t, managerUser)
@@ -390,9 +393,18 @@ func TestManagerIsolatesTheBoxPodsAlone(t *testing.T) {
 	awaitPolicy(t,
 		func() error { return m.Create(ctx, policy("probe", metav1.LabelSelector{})) },
 		func() { _ = admin.Delete(ctx, policy("probe", metav1.LabelSelector{})) })
-	expect(t, m.Create(ctx, policy("crewlet-boxes", metav1.LabelSelector{MatchLabels: boxLabels})), "")
+	but := func(operator metav1.LabelSelectorOperator, values ...string) metav1.LabelSelector {
+		return metav1.LabelSelector{MatchLabels: boxLabels, MatchExpressions: []metav1.LabelSelectorRequirement{
+			{Key: labelBoxFor, Operator: operator, Values: values}}}
+	}
+	question := maps.Clone(boxLabels)
+	question[labelBoxFor] = boxForQuestion
+	expect(t, m.Create(ctx, policy("crewlet-boxes", but(metav1.LabelSelectorOpNotIn, boxForQuestion))), "")
+	expect(t, m.Create(ctx, policy("crewlet-question-boxes", metav1.LabelSelector{MatchLabels: question})), "")
 	withEngine := maps.Clone(boxLabels)
 	withEngine[companyLabel] = tenantName
+	run := maps.Clone(boxLabels)
+	run[labelBoxFor] = boxForRun
 	for name, selector := range map[string]metav1.LabelSelector{
 		"the box component of every manager": {MatchLabels: map[string]string{labelComponent: boxComponent}},
 		"the engine's pods by a box label": {MatchLabels: map[string]string{labelManagedBy: boxManagedBy,
@@ -405,6 +417,10 @@ func TestManagerIsolatesTheBoxPodsAlone(t *testing.T) {
 			},
 		},
 		"the box pods with another label": {MatchLabels: withEngine},
+		"a run's box pods alone":          {MatchLabels: run},
+		"the box pods but a run's":        but(metav1.LabelSelectorOpNotIn, boxForRun),
+		"the box pods but some":           but(metav1.LabelSelectorOpNotIn, boxForQuestion, boxForRun),
+		"a question's by an expression":   but(metav1.LabelSelectorOpIn, boxForQuestion),
 	} {
 		t.Run("refuses "+name, func(t *testing.T) {
 			expect(t, m.Create(ctx, policy("isolate", selector)), msg)

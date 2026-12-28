@@ -348,54 +348,6 @@ spec:
                         agent with no account can reach nothing'
                       rule: '!self.enabled || (has(self.accounts) && size(self.accounts)
                         > 0)'
-                  appStoreConnect:
-                    description: |-
-                      appStoreConnect is the seat's access to App Store Connect, through the
-                      engine's tools, signed with the seat's own team key.
-                    properties:
-                      apps:
-                        description: |-
-                          apps are the Apple IDs, each the app's digits, of the apps the seat
-                          may touch, in the team its own key is in. Required while the seat is
-                          on. Crewlet's `apps`.
-                        items:
-                          maxLength: 20
-                          minLength: 1
-                          pattern: ^[0-9]+$
-                          type: string
-                        maxItems: 128
-                        type: array
-                        x-kubernetes-list-type: set
-                      enabled:
-                        description: |-
-                          enabled is whether the seat may use App Store Connect through the
-                          engine's tools. Crewlet's `enabled`.
-                        type: boolean
-                      level:
-                        description: |-
-                          level is what the seat may do on its apps. Unset is Read. Crewlet's
-                          `level`.
-                        enum:
-                        - Read
-                        - Operate
-                        - Administer
-                        type: string
-                      teamResources:
-                        description: |-
-                          teamResources lets the seat reach, within its level, the team's
-                          resources no app owns: users, devices, certificates, profiles, sandbox
-                          testers and reports across apps. Unset is false. Crewlet's
-                          `team_resources`.
-                        type: boolean
-                    required:
-                    - enabled
-                    type: object
-                    x-kubernetes-validations:
-                    - fieldPath: .apps
-                      message: 'apps is required while the seat is on: an App Store
-                        Connect agent given no app can reach nothing'
-                      rule: '!self.enabled || (has(self.apps) && size(self.apps) >
-                        0)'
                   appleAds:
                     description: |-
                       appleAds is the seat's access to Apple Ads, through the engine's
