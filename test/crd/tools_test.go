@@ -192,7 +192,7 @@ func TestMCPServerValidation(t *testing.T) {
 			mutate: asHTTP(func(s *v1.MCPServer) {
 				s.Spec.Shared = new(false)
 				s.Spec.SeatCredentials = []v1.MCPSeatCredential{
-					{Kind: v1.SeatCredentialGitHub, Key: headerAuthorization, Prefix: "Bearer "},
+					{Kind: v1.SeatCredentialGoogleCloud, Key: headerAuthorization, Prefix: "Bearer "},
 				}
 			}),
 		},
@@ -222,7 +222,7 @@ func TestMCPServerValidation(t *testing.T) {
 			name: "a grant on a server reading a vendor's seat credential is refused",
 			mutate: func(s *v1.MCPServer) {
 				s.Spec.Shared = new(false)
-				s.Spec.SeatCredentials = []v1.MCPSeatCredential{{Kind: v1.SeatCredentialGitHub, Key: envGitHubToken}}
+				s.Spec.SeatCredentials = []v1.MCPSeatCredential{{Kind: v1.SeatCredentialSlack, Key: envSlackBot}}
 				s.Spec.Access = &v1.MCPServerAccess{SeatRefs: []v1.LocalObjectReference{{Name: "pm"}}}
 			},
 			want: msgAccessSeatCredentials,
@@ -278,7 +278,7 @@ func TestMCPServerValidation(t *testing.T) {
 		{
 			name: "seat credentials on a shared server are refused",
 			mutate: func(s *v1.MCPServer) {
-				s.Spec.SeatCredentials = []v1.MCPSeatCredential{{Kind: v1.SeatCredentialGitHub, Key: envGitHubToken}}
+				s.Spec.SeatCredentials = []v1.MCPSeatCredential{{Kind: v1.SeatCredentialSlack, Key: envSlackBot}}
 			},
 			want: "seatCredentials applies to a server with shared false",
 		},
@@ -287,7 +287,7 @@ func TestMCPServerValidation(t *testing.T) {
 			mutate: func(s *v1.MCPServer) {
 				s.Spec.Shared = new(false)
 				s.Spec.SeatCredentials = []v1.MCPSeatCredential{
-					{Kind: v1.SeatCredentialGitHub, Field: v1.SeatCredentialToken, Key: envGitHubToken},
+					{Kind: v1.SeatCredentialSlack, Field: v1.SeatCredentialToken, Key: envSlackBot},
 				}
 			},
 			want: "field applies to Atlassian",
@@ -306,7 +306,7 @@ func TestMCPServerValidation(t *testing.T) {
 				s.Spec.Shared = new(false)
 				s.Spec.SeatCredentials = []v1.MCPSeatCredential{
 					{Kind: v1.SeatCredentialSlack, Key: headerAuthorization},
-					{Kind: v1.SeatCredentialGitHub, Key: headerLower},
+					{Kind: v1.SeatCredentialGoogleCloud, Key: headerLower},
 				}
 			}),
 			want: "seatCredentials names each header once",
@@ -928,30 +928,8 @@ const (
 )
 
 func TestIntegrationValidation(t *testing.T) {
-	// asGitHub replaces Slack with GitHub, then applies change.
-	asGitHub := func(change func(*v1.GitHubIntegration)) func(*v1.Integration) {
-		return func(i *v1.Integration) {
-			gh := githubMember()
-			change(&gh)
-			i.Spec.Slack = nil
-			i.Spec.GitHub = gh
-		}
-	}
-
 	runCreateCases(t, slackIntegration, []createCase[*v1.Integration]{
 		{name: "Slack with defaults is accepted"},
-		{
-			name: "GitHub is accepted",
-			mutate: asGitHub(func(gh *v1.GitHubIntegration) {
-				gh.URL = "https://github.example.com"
-				gh.TokenSecretRef = secretKey(githubKeys, "orgToken")
-				gh.Provisioning = v1.GitHubProvisioning{
-					Org:        "nimbus-hq",
-					Repos:      []string{"nimbus-hq/nimbuscore"},
-					OrgWebhook: v1.ContainerWebhookAuto,
-				}
-			}),
-		},
 		{
 			name:   "no vendor is refused",
 			mutate: func(i *v1.Integration) { i.Spec.Slack = nil },
@@ -959,53 +937,8 @@ func TestIntegrationValidation(t *testing.T) {
 		},
 		{
 			name:   "two vendors are refused",
-			mutate: func(i *v1.Integration) { i.Spec.GitHub = githubMember() },
+			mutate: func(i *v1.Integration) { jiraMember(&i.Spec) },
 			want:   msgOneVendor,
-		},
-		{
-			name: "GitHub provisioning without an organization token is refused",
-			mutate: asGitHub(func(gh *v1.GitHubIntegration) {
-				gh.Provisioning = v1.GitHubProvisioning{Org: "nimbus-hq"}
-			}),
-			want: "provisioning needs tokenSecretRef",
-		},
-		{
-			name:   "an http GitHub url is refused",
-			mutate: asGitHub(func(gh *v1.GitHubIntegration) { gh.URL = "http://github.example.com" }),
-			want:   "url must be an absolute URL starting with https://",
-		},
-		{
-			// Crewlet reads the scheme as written and refuses HTTPS://.
-			name:   "a GitHub url with an upper-case scheme is refused",
-			mutate: asGitHub(func(gh *v1.GitHubIntegration) { gh.URL = "HTTPS://github.example.com" }),
-			want:   "url must be an absolute URL starting with https://",
-		},
-		{
-			name:   "an org webhook mode outside Auto, Require and Never is refused",
-			mutate: asGitHub(func(gh *v1.GitHubIntegration) { gh.Provisioning.OrgWebhook = "true" }),
-			want:   `Unsupported value: "true"`,
-		},
-	})
-}
-
-func TestIntegrationVendorIsImmutable(t *testing.T) {
-	onGitHub := func(namespace, name string) *v1.Integration {
-		i := slackIntegration(namespace, name)
-		i.Spec.Slack, i.Spec.GitHub = nil, githubMember()
-		return i
-	}
-	runUpdateCases(t, onGitHub, []updateCase[*v1.Integration]{
-		{
-			name:   "the vendor's settings can change",
-			mutate: func(i *v1.Integration) { i.Spec.GitHub.TokenSecretRef = secretKey(githubKeys, "orgToken") },
-		},
-		{
-			name: "the vendor cannot change",
-			mutate: func(i *v1.Integration) {
-				i.Spec.GitHub = v1.GitHubIntegration{}
-				i.Spec.Slack = &v1.SlackIntegration{}
-			},
-			want: msgVendorFrozen,
 		},
 	})
 }

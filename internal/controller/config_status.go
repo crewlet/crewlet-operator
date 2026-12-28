@@ -117,9 +117,6 @@ func (run *configRun) decide(p *part, vendors map[string]bool, units map[string]
 		if base != "" && vendors[render.VendorSlack] {
 			o.Status.Integrations.Slack.RequestURL = base + "/webhooks/slack/" + handle
 		}
-		if base != "" && vendors[render.VendorGitHub] {
-			o.Status.Integrations.GitHub.WebhookURL = base + "/webhooks/github/" + handle
-		}
 	case *crewletaiv1alpha1.Unit:
 		facts := units[o.Name]
 		o.Status.Depth = facts.depth
@@ -201,7 +198,7 @@ func (run *configRun) decideApplied(p *part) {
 // where accounts are made, not a source of events.
 func companyWebhook(vendor string) bool {
 	switch vendor {
-	case render.VendorGitHub, render.VendorJira, render.VendorConfluence:
+	case render.VendorJira, render.VendorConfluence:
 		return true
 	}
 	return false

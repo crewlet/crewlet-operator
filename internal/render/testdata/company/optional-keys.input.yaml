@@ -158,4 +158,4 @@ spec:
     name: optional
   kind: Human
   contact:
-    githubLogin: optional-founder
+    slackUserID: U0FOUNDER

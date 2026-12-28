@@ -597,9 +597,6 @@ const (
 	// stores each seat's access at each vendor in the vendor's own terms
 	// and refuses a level outside the vendor's fixed set.
 	seatAccessRead = "v0.1.1-0.20261030031001-d520e92d60f7"
-	// seatAccessMergedRead is the engine with every part of per-seat access
-	// merged, which adds Deployments to a seat's GitHub App permissions.
-	seatAccessMergedRead = "v0.1.1-0.20261030052257-47501efd9917"
 	// entryRulesRead is crewlet#534's engine, read on crewlet's main where it
 	// merged (1ecc48d5ca), which holds an MCP server's name, tool prefix, url
 	// and value keys to what every client can use. sandboxMCP gives no box a
@@ -1355,14 +1352,13 @@ const (
 	// noScalewayRead is where scopeRequiredLanes loses Scaleway, an installed
 	// module since.
 	noScalewayRead = "v0.1.1-0.20261227195042-fd688749d7d1"
-	// noGitLabRead is where Lanes, SeatCredentialKinds and seatFields lose
-	// Cloudflare, DigitalOcean, Scaleway and GitLab, each an installed module
-	// since, and Lanes App Store Connect, whose credential no tool server read.
-	noGitLabRead = "v0.1.1-0.20261228023436-ca3e23985688"
 	// noAWSRead is where Lanes loses AWS too, an installed module since, and
 	// seatSpecs and boxHolds the server whose requests the engine signed with
 	// a seat's session.
 	noAWSRead = "v0.1.1-0.20261228092245-a1fb5e4b70f2"
+	// noGitHubRead is where Lanes and SeatCredentialKinds lose GitHub, an
+	// installed module since, and seatFields the values of a seat's app.
+	noGitHubRead = "v0.1.1-0.20261228100811-da81003f9646"
 	// fleetStampsRead is crewlet/crewlet#2519's head, where the tool bridge's
 	// Build and BuildOtelReceiver each take the fleet's clock their tokens are
 	// minted and judged by (crewlet's internal/fleettime): it changes no
@@ -2813,8 +2809,8 @@ var mirrored = []mirror{
 		against: []string{renderOptionalGo, mcpServerTypesGo, unitTypesGo},
 		decides: "an HTTP server's values are named as headers and a Stdio server's as variables, its own, a " +
 			"seat's and a unit's alike",
-		digest: "157aa379a0b42d2fe72a766b9703fd0bbb37f79b8803ac65048170363072cf17",
-		read:   entryRulesRead,
+		digest: "f6161deb6e4d11bb66e1d3da0e7c1f5ef4aa39ec4ebd8302478ac0f628caf7ac",
+		read:   noGitHubRead,
 	},
 	{
 		file: mcpNamesGo, name: "headerName",
@@ -5315,21 +5311,20 @@ var mirrored = []mirror{
 	{
 		file: "internal/seataccess/seataccess.go", name: "Lanes",
 		against: []string{renderCompanyGo, seatTypesGo},
-		decides: "a seat holds per-seat access on the lanes slack, jira, confluence, github, " +
+		decides: "a seat holds per-seat access on the lanes slack, jira, confluence, " +
 			"google_cloud, ssh, meta_ads, " +
 			"apple_ads, google_analytics, admob, adsense, google_ads and google_play, with search_console, " +
 			"Search Console's sibling lane; no Seat " +
 			"renders an ssh block, as v1alpha1 does not offer the SSH integration",
-		digest: "4279ad2476cf8667caeea9141dbf3c722a747088008fafc34ab24a21d1f6fe5a",
-		read:   noAWSRead,
+		digest: "ef058fd8bb02690cf907b8db82b57c80e7a036caa6efc7a9a50ef86f89770875",
+		read:   noGitHubRead,
 	},
 	{
 		file: toolBindingGo, name: "SeatCredentialKinds",
 		against: []string{mcpServerTypesGo, renderEnumsGo, toolServersMd},
-		decides: "a tool server reads the seat credential of atlassian, " +
-			"github, google_cloud or slack",
-		digest: "1ac31977c5f58256835a642a9c91386a7c045b44409c33523dfc955e471b9bdd",
-		read:   noGitLabRead,
+		decides: "a tool server reads the seat credential of atlassian, google_cloud or slack",
+		digest:  "0bf6f42584051208dabf33ceb5d5d9a87552d52c54ba2a23b77b1b2914cd804c",
+		read:    noGitHubRead,
 	},
 	{
 		file: toolBindingGo, name: "SeatToolFields",
@@ -5347,8 +5342,8 @@ var mirrored = []mirror{
 		against: []string{mcpServerTypesGo, commonTypesGo, renderEnumsGo, toolServersMd},
 		decides: "each integration's seat credential is one field, but an Atlassian account's two, TOKEN and EMAIL, " +
 			"so seat_credentials names a field for that one alone and a seat's box reads both as provisioned values",
-		digest: "5e8b9e6a044319eaec232af5667d3307951ac738480c47fa7bc0e77537306b8f",
-		read:   noGitLabRead,
+		digest: "da3d3ce1b4aa9bc4be517a581ae7803d0ade3cbcff106bc86ab39ca1dac07d32",
+		read:   noGitHubRead,
 	},
 	{
 		file: envrefGo, name: "NameGrammar",
@@ -5405,14 +5400,6 @@ var mirrored = []mirror{
 			"turned into an underscore, and under no other name, which secretsync.ProvisionedName copies",
 		digest: "9e2cc88e4ff0ae4dcd23a9f29b9e6c77350897bc292dc4350e616912b680a659",
 		read:   seatAccessRead,
-	},
-	{
-		file: roleAccessGo, name: "GitHubPermissionKeys",
-		against: seatAccess,
-		decides: "a seat's GitHub App holds contents, issues, pull_requests, checks, actions, deployments and " +
-			"workflows, by GitHub's keys, each read or write, and Metadata is not offered",
-		digest: "d1c35603ab547e5e0743594de58f49192e4b8928038c14d24eb810178e236fe9",
-		read:   seatAccessMergedRead,
 	},
 	{
 		file: roleAccessGo, name: "scopeRequiredLanes",

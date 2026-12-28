@@ -176,21 +176,6 @@ func fullAgent(s *v1.Seat) {
 	s.Spec.StopRunning = new(true)
 	s.Spec.Integrations = v1.SeatIntegrations{
 		Slack: v1.SlackSeatIntegration{Enabled: new(true), CredentialsSecretRef: v1.SecretReference{Name: "ana-slack"}},
-		GitHub: v1.GitHubSeatIntegration{
-			Enabled: new(true),
-			Permissions: v1.GitHubPermissions{
-				Contents:     v1.GitHubPermissionRead,
-				Issues:       v1.GitHubPermissionWrite,
-				PullRequests: v1.GitHubPermissionWrite,
-			},
-			Repos: []string{"nimbus-hq/nimbuscore"},
-			App: v1.GitHubApp{
-				ID:                   1234567,
-				Slug:                 "nimbus-ana",
-				InstallationID:       89012345,
-				CredentialsSecretRef: v1.SecretReference{Name: "ana-github-app"},
-			},
-		},
 	}
 }
 
@@ -207,7 +192,7 @@ func TestSeatValidation(t *testing.T) {
 	asHuman := func(change func(*v1.Seat)) func(*v1.Seat) {
 		return func(s *v1.Seat) {
 			s.Spec.Kind = v1.SeatKindHuman
-			s.Spec.Contact = v1.SeatContact{GitHubLogin: "jane"}
+			s.Spec.Contact = v1.SeatContact{SlackUserID: "U0JANE"}
 			change(s)
 		}
 	}
@@ -293,7 +278,6 @@ func TestSeatValidation(t *testing.T) {
 				s.Spec.Contact = v1.SeatContact{
 					SlackUserID:      "U0FOUNDER",
 					AtlassianAccount: "557058:f58131cb-b67d-43c7-b30d-6b58d40bd077",
-					GitHubLogin:      "Jane-Founder",
 				}
 			}),
 		},
@@ -321,16 +305,6 @@ func TestSeatValidation(t *testing.T) {
 			name:   "a Slack member id in lowercase is refused",
 			mutate: asHuman(contactOnly(&v1.SeatContact{SlackUserID: "u0founder"})),
 			want:   msgSlackUserID,
-		},
-		{
-			name:   "a GitHub login with an underscore is refused",
-			mutate: asHuman(contactOnly(&v1.SeatContact{GitHubLogin: "jane_founder"})),
-			want:   msgGitHubLogin,
-		},
-		{
-			name:   "a GitHub login of 40 characters is refused",
-			mutate: asHuman(contactOnly(&v1.SeatContact{GitHubLogin: strings.Repeat("j", 40)})),
-			want:   "spec.contact.githubLogin: Too long",
 		},
 		{
 			name:   "an Atlassian Cloud account id of 24 hexadecimal digits is accepted",
@@ -679,49 +653,6 @@ func TestSeatValidation(t *testing.T) {
 			},
 			want: msgEnvExactlyOne,
 		},
-		{
-			name:   "a repository that is not owner/name is refused",
-			mutate: func(s *v1.Seat) { s.Spec.Integrations.GitHub.Repos = []string{"nimbuscore"} },
-			want:   "spec.integrations.github.repos[0]",
-		},
-		{
-			name: "workflows beside contents Write is accepted",
-			mutate: func(s *v1.Seat) {
-				p := onGitHub(s)
-				p.Contents, p.Workflows = v1.GitHubPermissionWrite, v1.GitHubPermissionWrite
-			},
-		},
-		{
-			name:   "workflows without contents is accepted, as GitHub allows",
-			mutate: func(s *v1.Seat) { onGitHub(s).Workflows = v1.GitHubPermissionWrite },
-		},
-		{
-			name: "workflows Read is refused",
-			mutate: func(s *v1.Seat) {
-				p := onGitHub(s)
-				p.Contents, p.Workflows = v1.GitHubPermissionWrite, v1.GitHubPermissionRead
-			},
-			want: "workflows is offered by GitHub as Write alone",
-		},
-		{
-			name:   "a permission level GitHub does not define is refused",
-			mutate: func(s *v1.Seat) { onGitHub(s).Checks = "Admin" },
-			want:   `spec.integrations.github.permissions.checks: Unsupported value: "Admin"`,
-		},
-		{
-			name: "a GitHub block without enabled is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.GitHub.Permissions.Contents = v1.GitHubPermissionRead
-			},
-			want: "spec.integrations.github.enabled: Required value",
-		},
-		{
-			name: "a GitHub block turned off keeps its access",
-			mutate: func(s *v1.Seat) {
-				onGitHub(s).Contents = v1.GitHubPermissionWrite
-				s.Spec.Integrations.GitHub.Enabled = new(false)
-			},
-		},
 	})
 }
 
@@ -771,12 +702,6 @@ func TestSeatEmptySandboxIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect(t, k8sClient.Create(ctx, obj), "")
-}
-
-// onGitHub turns the seat on at GitHub and returns its permissions to set.
-func onGitHub(s *v1.Seat) *v1.GitHubPermissions {
-	s.Spec.Integrations.GitHub.Enabled = new(true)
-	return &s.Spec.Integrations.GitHub.Permissions
 }
 
 func TestSeatHandleIsImmutable(t *testing.T) {

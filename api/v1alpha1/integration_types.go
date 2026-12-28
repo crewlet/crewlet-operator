@@ -12,87 +12,6 @@ import (
 // what words, is the Company's spec.chat.
 type SlackIntegration struct{}
 
-// ContainerWebhookMode is how webhooks are registered at GitHub: once on the
-// organization, or once per repository. It maps onto Crewlet's org_webhook
-// (Auto is `auto`, Require is `true`, Never is `false`).
-// +kubebuilder:validation:Enum=Auto;Require;Never
-type ContainerWebhookMode string
-
-// The container webhook modes.
-const (
-	// ContainerWebhookAuto uses one organization hook where the token may
-	// create one, and per-repository hooks otherwise.
-	ContainerWebhookAuto ContainerWebhookMode = "Auto"
-	// ContainerWebhookRequire demands an organization hook.
-	ContainerWebhookRequire ContainerWebhookMode = "Require"
-	// ContainerWebhookNever always registers per-repository hooks.
-	ContainerWebhookNever ContainerWebhookMode = "Never"
-)
-
-// GitHubProvisioning is where the engine registers the company's webhooks at
-// GitHub. It maps onto Crewlet's integrations.github.provisioning. The engine
-// registers them with the organization token (tokenSecretRef); without one it
-// registers nothing and each seat's own app delivers its own webhooks.
-// +kubebuilder:validation:MinProperties=1
-type GitHubProvisioning struct {
-	// org is the GitHub organization holding the repositories. Crewlet's
-	// `org`.
-	// +optional
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=39
-	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9-]+$`
-	Org string `json:"org,omitempty"`
-
-	// repos are repositories, as owner/name, to register a webhook on one by
-	// one. Crewlet's `repos`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=128
-	// +kubebuilder:validation:items:MaxLength=201
-	// +kubebuilder:validation:items:Pattern=`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`
-	Repos []string `json:"repos,omitempty"`
-
-	// orgWebhook is whether one organization hook replaces the
-	// per-repository ones. Unset is Auto. Crewlet's `org_webhook`.
-	// +optional
-	OrgWebhook ContainerWebhookMode `json:"orgWebhook,omitempty"`
-}
-
-// GitHubIntegration turns GitHub on for a company: webhooks from github.com or
-// a GitHub Enterprise Server wake the seats they concern. It maps onto
-// Crewlet's integrations.github. Each agent seat's own GitHub App is in its
-// Seat's spec.integrations.github; the GitHub tools are an MCPServer.
-// +kubebuilder:validation:XValidation:rule="!has(self.provisioning) || has(self.tokenSecretRef)",message="provisioning needs tokenSecretRef: without an organization token the engine registers no webhooks"
-type GitHubIntegration struct {
-	// url is the base URL of a GitHub Enterprise Server, such as
-	// https://github.example.com. Unset is github.com. Crewlet's `url`.
-	// +optional
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=2048
-	// +kubebuilder:validation:XValidation:rule="isURL(self) && self.startsWith('https://')",message="url must be an absolute URL starting with https://"
-	// +kubebuilder:validation:XValidation:rule="!self.matches('^[^:/?#]+://[^/?#]*@')",message="url may not hold a user name or password: a credential is named through a Secret, never written into an address"
-	// +kubebuilder:validation:XValidation:rule="!self.matches('[$][{][A-Za-z_][A-Za-z0-9_]*[}]')",message="url may not hold a ${NAME} reference: the operator refuses every one it did not write, since in many fields the engine resolves one from its own secret store and environment, which hold credentials that are not this object's to name"
-	URL string `json:"url,omitempty"`
-
-	// webhookSecretRef is the Secret key holding the secret that verifies
-	// webhooks delivered to the company-wide route. Crewlet's
-	// `webhook_secret`, a credential position.
-	// +required
-	WebhookSecretRef SecretKeyReference `json:"webhookSecretRef,omitzero"`
-
-	// tokenSecretRef is the Secret key holding an organization token with
-	// the admin:org_hook scope, which the engine registers the company's
-	// webhooks with. Unset registers none. Crewlet's `token`, a credential
-	// position.
-	// +optional
-	TokenSecretRef SecretKeyReference `json:"tokenSecretRef,omitzero"`
-
-	// provisioning is where the webhooks are registered. It requires
-	// tokenSecretRef, without which the engine registers nothing.
-	// +optional
-	Provisioning GitHubProvisioning `json:"provisioning,omitzero"`
-}
-
 // JiraIntegration turns Jira on for a company: webhooks from a Jira site wake
 // the seats they concern, and the company may run Jira as its tracker (the
 // Company's spec.tracker.backend Jira). It maps onto Crewlet's
@@ -937,14 +856,14 @@ type AtlassianIntegration struct {
 // an Atlassian organization the engine does, with the credential the vendor
 // member references; a seat names what is minted for it at Atlassian as
 // provisioned values, and is issued its token at use at Google Cloud. At Slack,
-// GitHub, Jira and Confluence someone else does, and each seat's credentials
-// come from Secrets its Seat references. A seat of a Google growth product
+// Jira and Confluence someone else does, and each seat's credentials come
+// from Secrets its Seat references. A seat of a Google growth product
 // signs in as the identity the Google Cloud Integration makes it, every AdMob
 // or AdSense call goes as the grant a person signs in with, and at Apple Ads
 // and Meta Ads the engine makes every call itself. A module says it of its own
 // app.
-// +kubebuilder:validation:XValidation:rule="[has(self.slack), has(self.github), has(self.jira), has(self.confluence), has(self.googleCloud), has(self.googleAnalytics), has(self.googleAds), has(self.searchConsole), has(self.googlePlay), has(self.admob), has(self.adsense), has(self.appleAds), has(self.metaAds), has(self.atlassian), has(self.module)].filter(x, x).size() == 1",message="exactly one member (slack, github, jira, confluence, googleCloud, googleAnalytics, googleAds, searchConsole, googlePlay, admob, adsense, appleAds, metaAds, atlassian or module) must be set"
-// +kubebuilder:validation:XValidation:rule="has(self.slack) == has(oldSelf.slack) && has(self.github) == has(oldSelf.github) && has(self.jira) == has(oldSelf.jira) && has(self.confluence) == has(oldSelf.confluence) && has(self.googleCloud) == has(oldSelf.googleCloud) && has(self.googleAnalytics) == has(oldSelf.googleAnalytics) && has(self.googleAds) == has(oldSelf.googleAds) && has(self.searchConsole) == has(oldSelf.searchConsole) && has(self.googlePlay) == has(oldSelf.googlePlay) && has(self.admob) == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense) && has(self.appleAds) == has(oldSelf.appleAds) && has(self.metaAds) == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian) && has(self.module) == has(oldSelf.module)",message="an Integration's vendor cannot change; create another Integration"
+// +kubebuilder:validation:XValidation:rule="[has(self.slack), has(self.jira), has(self.confluence), has(self.googleCloud), has(self.googleAnalytics), has(self.googleAds), has(self.searchConsole), has(self.googlePlay), has(self.admob), has(self.adsense), has(self.appleAds), has(self.metaAds), has(self.atlassian), has(self.module)].filter(x, x).size() == 1",message="exactly one member (slack, jira, confluence, googleCloud, googleAnalytics, googleAds, searchConsole, googlePlay, admob, adsense, appleAds, metaAds, atlassian or module) must be set"
+// +kubebuilder:validation:XValidation:rule="has(self.slack) == has(oldSelf.slack) && has(self.jira) == has(oldSelf.jira) && has(self.confluence) == has(oldSelf.confluence) && has(self.googleCloud) == has(oldSelf.googleCloud) && has(self.googleAnalytics) == has(oldSelf.googleAnalytics) && has(self.googleAds) == has(oldSelf.googleAds) && has(self.searchConsole) == has(oldSelf.searchConsole) && has(self.googlePlay) == has(oldSelf.googlePlay) && has(self.admob) == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense) && has(self.appleAds) == has(oldSelf.appleAds) && has(self.metaAds) == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian) && has(self.module) == has(oldSelf.module)",message="an Integration's vendor cannot change; create another Integration"
 type IntegrationSpec struct {
 	// companyRef names the Company this integration belongs to. Immutable.
 	// +required
@@ -954,10 +873,6 @@ type IntegrationSpec struct {
 	// slack connects Slack.
 	// +optional
 	Slack *SlackIntegration `json:"slack,omitempty"`
-
-	// github connects GitHub.
-	// +optional
-	GitHub GitHubIntegration `json:"github,omitzero"`
 
 	// jira connects Jira.
 	// +optional
@@ -1043,12 +958,11 @@ type IntegrationStatus struct {
 
 	// webhookURL is the company-wide URL the vendor delivers webhooks to,
 	// when the company is exposed and the vendor has one:
-	// <publicBaseURL>/webhooks/<vendor> for GitHub, Jira and
-	// Confluence (a Data Center instance's; Confluence Cloud delivers to
+	// <publicBaseURL>/webhooks/<vendor> for Jira and Confluence (a Data Center instance's; Confluence Cloud delivers to
 	// <webhookURL>/<event>, a hook the engine registers per event).
 	// Slack, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,
-	// AdMob, AdSense, Apple Ads, Meta Ads and Atlassian have none; Slack's and
-	// GitHub's per-seat URLs are in each Seat's status.
+	// AdMob, AdSense, Apple Ads, Meta Ads and Atlassian have none; Slack's
+	// per-seat URLs are in each Seat's status.
 	// For a module it is <publicBaseURL>/webhooks/<connection>, where the app
 	// delivers if the module takes events at all; one that gives each agent an
 	// address of its own takes them at <webhookURL>/<handle>.
@@ -1058,8 +972,7 @@ type IntegrationStatus struct {
 	WebhookURL string `json:"webhookURL,omitempty"`
 }
 
-// Integration connects a company to a vendor (Slack, GitHub,
-// Jira, Confluence, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
+// Integration connects a company to a vendor (Slack, Jira, Confluence, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
 // vendor's webhooks, and, where the engine creates the seats' accounts,
 // signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such
 // as its own Slack app, are on the Seat.

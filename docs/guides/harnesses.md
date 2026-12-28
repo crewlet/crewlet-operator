@@ -1510,18 +1510,18 @@ box is on, and the providers a launch falls back to.
 
 A seat whose own `spec.sandbox` signs Claude Code in, with
 `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or a
-platform switch (`CLAUDE_CODE_USE_BEDROCK` and the rest above) in its `env` or its setup steps' or the Company's
-setup steps' `env`, runs its Claude Code executor on that sign-in alone, with
-the provider's model: Crewlet hands the run none of the
-provider's sign-in then, its token, its key or a sign-in in its `env`, since
-Claude Code ranks its sign-ins by name, and a provider's key beside the
-seat's plan token would win. The rest of the provider's `env`, a gateway's
+platform switch (`CLAUDE_CODE_USE_BEDROCK` and the rest above) in its `env` or
+its setup steps' or the Company's setup steps' `env`, runs its Claude Code
+executor on that sign-in alone, with the provider's model: Crewlet hands the run
+none of the provider's sign-in then, its token, its key or a sign-in in its
+`env`, since Claude Code ranks its sign-ins by name, and a provider's key beside
+the seat's plan token would win. The rest of the provider's `env`, a gateway's
 address among it, still reaches the run. A seat that signs Copilot in, with
 `COPILOT_GITHUB_TOKEN`, `GH_TOKEN` or `GITHUB_TOKEN` from a Secret, runs its
-Copilot executor the same way. A GitHub Integration's `GITHUB_TOKEN`, which
-the engine gives a box for the agent's `git` and `gh`, never signs Copilot
-in: the engine withholds it from a Copilot box, and the agent's tools read the
-token from the Integration's file instead.
+Copilot executor the same way. A `GITHUB_TOKEN` or `GH_TOKEN` that a
+[module](integrations.md#modules) gives an agent's box for its tools never signs
+Copilot in: the engine withholds the variable from a Copilot box, and `git`
+still signs in with the module's token.
 
 **Its bounds.** Two fields bound a provider's harness in the engine's pod, in
 every phase but the executor's, and since a run of the harness asks the model many

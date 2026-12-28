@@ -419,16 +419,6 @@ func TestCompanyRefusesWhatItCannotRender(t *testing.T) {
 			},
 		},
 		{
-			name: "two seats claim one GitHub login, in another case",
-			mutate: func(in *Input) {
-				seat(in, seatAna).Spec.Contact.GitHubLogin = "Jane-Founder"
-			},
-			want: []refusal{
-				{KindSeat, seatAna, "spec.contact.githubLogin", v1alpha1.ReasonConflict},
-				{KindSeat, seatJane, "spec.contact.githubLogin", v1alpha1.ReasonConflict},
-			},
-		},
-		{
 			name: "two seats claim one Atlassian account",
 			mutate: func(in *Input) {
 				seat(in, seatJane).Spec.Contact.AtlassianAccount = "5b10ac8d82e05b22cc7d4ef5"
@@ -639,7 +629,7 @@ func TestAttributeFindsTheInnermostObject(t *testing.T) {
 		{"providers.llm.anthropic.auth.api_key", ObjectRef{KindLLMProvider, "anthropic"}},
 		{"providers.llm.platform-claude.model", ObjectRef{KindEngineClass, "standard"}},
 		{"mcp_servers[0].url", ObjectRef{KindMCPServer, sampleGitHub}},
-		{githubWebhookSecret, ObjectRef{KindIntegration, sampleGitHub}},
+		{"integrations.slack.app_config_token", ObjectRef{KindIntegration, "slack"}},
 		{"chat.typing_status", company},
 		{"integrations.slack", ObjectRef{KindIntegration, "slack"}},
 		{"roles[0].contact", ObjectRef{KindSeat, seatJane}},
