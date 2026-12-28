@@ -1,6 +1,7 @@
 package crd_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -53,7 +54,7 @@ func TestEngineClassEmail(t *testing.T) {
 					Annotations:       map[string]string{"service.beta.kubernetes.io/aws-load-balancer-scheme": "internet-facing"},
 					LoadBalancerClass: "service.k8s.aws/nlb",
 				}
-				e.TrustedProxies = []string{"10.0.0.0/8", "fd00::/8"}
+				e.TrustedProxies = []string{"192.0.2.0/24", "2001:db8::/32"}
 			}),
 		},
 		{
@@ -106,7 +107,7 @@ func companyEmail(mutate ...func(*v1.CompanyEmail)) func(*v1.Company) {
 			PostmasterRef: v1.LocalObjectReference{Name: "maya"},
 			Checks: v1.EmailChecks{
 				Model:       v1.LLMProviderReference{Kind: v1.LLMProviderKindFleet, Name: "strong"},
-				SecondModel: v1.LLMProviderReference{Name: "other"},
+				SecondModel: v1.LLMProviderReference{Name: "second"},
 			},
 		}
 		for _, m := range mutate {
@@ -120,21 +121,23 @@ func companyEmail(mutate ...func(*v1.CompanyEmail)) func(*v1.Company) {
 // no text carries a reference to a credential.
 func TestCompanyEmail(t *testing.T) {
 	const (
-		msgIncomplete = "email can't be on without domain, serverName, contact, postmasterRef, checks.model and checks.secondModel"
-		msgSameName   = "serverName is the domain itself"
-		msgContact    = "contact must be an https address anybody can open"
-		msgFooter     = "footer may not hold a ${NAME} reference"
-		msgNeverSend  = "neverSend may not hold a ${NAME} reference"
-		msgTask       = "a system's task may not hold a ${NAME} reference"
-		msgUsername   = "username is one line without a ${NAME} reference"
-		reference     = "${GITHUB_TOKEN}"
+		atDomain      = "spec.email.domain"
+		msgIncomplete = "email can't be on without domain, serverName, contact, postmasterRef, " +
+			"checks.model and checks.secondModel"
+		msgSameName  = "serverName is the domain itself"
+		msgContact   = "contact must be an https address anybody can open"
+		msgFooter    = "footer may not hold a ${NAME} reference"
+		msgNeverSend = "neverSend may not hold a ${NAME} reference"
+		msgTask      = "a system's task may not hold a ${NAME} reference"
+		msgUsername  = "username is one line without a ${NAME} reference"
+		reference    = "${GITHUB_TOKEN}"
 	)
 	bills := v1.EmailSystem{
 		Name: "Bills", From: "billing.example.net", SeatRef: v1.LocalObjectReference{Name: "maya"},
 		Task: "File this bill and tell Jane.",
 	}
 	relay := v1.EmailRelay{
-		Host: "smtp.example.net", Port: 587, Username: "crewlet",
+		Host: "smtp.example.net", Port: 587, Username: "nimbus",
 		PasswordSecretRef: v1.SecretKeyReference{Name: "relay", Key: "password"},
 	}
 	cases := []createCase[*v1.Company]{
@@ -171,19 +174,19 @@ func TestCompanyEmail(t *testing.T) {
 		{
 			name:   "a domain that is an address of the network is refused",
 			mutate: companyEmail(func(e *v1.CompanyEmail) { e.Domain = "192.0.2.10" }),
-			want:   "spec.email.domain",
+			want:   atDomain,
 		},
 		{
 			name:   "a domain without a dot is refused",
 			mutate: companyEmail(func(e *v1.CompanyEmail) { e.Domain = "agents" }),
-			want:   "spec.email.domain",
+			want:   atDomain,
 		},
 		{
 			name: "a domain that leaves no room for the longest handle is refused",
 			mutate: companyEmail(func(e *v1.CompanyEmail) {
 				e.Domain = strings.Repeat("a.", 90) + "example.com"
 			}),
-			want: "spec.email.domain",
+			want: atDomain,
 		},
 		{
 			name:   "a contact over plain http is refused",
@@ -238,12 +241,12 @@ func TestCompanyEmail(t *testing.T) {
 			want: "spec.email.relay.passwordSecretRef: Required value",
 		},
 		{
-			name:   "a budget of no email at all is refused",
+			name:   "a budget under none is refused",
 			mutate: companyEmail(func(e *v1.CompanyEmail) { e.Budget.Sent.Day = -1 }),
 			want:   "spec.email.budget.sent.day",
 		},
 	}
-	for _, missing := range []struct {
+	missing := []struct {
 		field string
 		clear func(*v1.CompanyEmail)
 	}{
@@ -254,14 +257,16 @@ func TestCompanyEmail(t *testing.T) {
 		{"checks", func(e *v1.CompanyEmail) { e.Checks = v1.EmailChecks{} }},
 		{"checks.model", func(e *v1.CompanyEmail) { e.Checks.Model = v1.LLMProviderReference{} }},
 		{"checks.secondModel", func(e *v1.CompanyEmail) { e.Checks.SecondModel = v1.LLMProviderReference{} }},
-	} {
-		cases = append(cases, createCase[*v1.Company]{
-			name:   "email that is on without " + missing.field + " is refused",
-			mutate: companyEmail(missing.clear),
+	}
+	incomplete := make([]createCase[*v1.Company], 0, len(missing))
+	for _, m := range missing {
+		incomplete = append(incomplete, createCase[*v1.Company]{
+			name:   "email that is on without " + m.field + " is refused",
+			mutate: companyEmail(m.clear),
 			want:   msgIncomplete,
 		})
 	}
-	runCreateCases(t, company, cases)
+	runCreateCases(t, company, slices.Concat(cases, incomplete))
 }
 
 // TestSeatEmailBudget: an agent may have a budget of emails of its own, and a

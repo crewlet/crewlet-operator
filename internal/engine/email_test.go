@@ -58,7 +58,9 @@ func TestContractAnEngineSaysWhetherItsCompanyHasEmail(t *testing.T) {
 	if before.On || len(before.Off) == 0 {
 		t.Errorf("an engine with no company answers %+v, want off with its reasons", before)
 	}
-	if _, err := client.ApplyConfig(t.Context(), engine.ApplyRequest{Document: []byte("name: Nimbus\n"), Summary: "start"}); err != nil {
+	if _, err := client.ApplyConfig(t.Context(), engine.ApplyRequest{
+		Document: []byte(enginetest.MinimalCompany), Summary: "enginetest: a company without email", CreateOnly: true,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	// The engine applies what it stored a moment after it answers.
