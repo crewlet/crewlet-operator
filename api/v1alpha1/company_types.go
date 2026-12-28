@@ -1518,6 +1518,13 @@ type CompanySpec struct {
 	// +optional
 	Assistant CompanyAssistant `json:"assistant,omitzero"`
 
+	// email is the company's agents' email: an address for every agent, at a
+	// mail server inside the company's own engine, where the class offers it
+	// (its spec.email; docs/guides/agents-email.md). Unset, no agent has one.
+	// Crewlet's `email`.
+	// +optional
+	Email CompanyEmail `json:"email,omitzero"`
+
 	// sandbox tunes the boxes the company's agent seats' executors run in,
 	// on the engine pods that hold the seats. Unset takes Crewlet's defaults:
 	// the operator writes Crewlet's providers.sandbox for every company.
@@ -1554,11 +1561,11 @@ type CompanySpec struct {
 	//
 	// It may not set what another field or object of this API owns: name,
 	// mission, vision, policies, timezone, tracker, knowledge, inbox, atlas, diagnostics, chat,
-	// token_budget, assistant, providers, integrations, modules, mcp_registry,
-	// mcp_servers, roles or units. Every position Crewlet holds a credential
-	// in lives under one of those keys or under code, below, so engineConfig
-	// can never carry a credential: the API server refuses a Company whose
-	// engineConfig names one of them, before anything is stored.
+	// token_budget, assistant, email, providers, integrations, modules,
+	// mcp_registry, mcp_servers, roles or units. Every position Crewlet holds a
+	// credential in lives under one of those keys or under code, below, so
+	// engineConfig can never carry a credential: the API server refuses a
+	// Company whose engineConfig names one of them, before anything is stored.
 	//
 	// Nor may it set code, Gitlet's block. Gitlet, the engine's own git host,
 	// keeps the company's git repositories in the engine, and v1alpha1 does
@@ -1568,18 +1575,12 @@ type CompanySpec struct {
 	// clone or push. The block also holds credentials: a repository's import
 	// and mirror credentials (code.repos[].import, mirror_from and mirror_to)
 	// and the secrets its checks are given (code.checks.env).
-	//
-	// Nor may it set email, agents' email: an address for every agent, at a
-	// mail server inside the engine. The operator can't run it yet: other mail
-	// servers reach that one at port 25 of a public address, which nothing the
-	// operator makes for a company has.
 	// +optional
 	// +listType=map
 	// +listMapKey=name
 	// +kubebuilder:validation:MaxItems=64
-	// +kubebuilder:validation:XValidation:rule="self.all(e, !(e.name in ['name', 'mission', 'vision', 'policies', 'timezone', 'tracker', 'knowledge', 'inbox', 'atlas', 'diagnostics', 'chat', 'token_budget', 'assistant', 'providers', 'integrations', 'modules', 'mcp_registry', 'mcp_servers', 'roles', 'units', 'sign_in']))",message="engineConfig may not set name, mission, vision, policies, timezone, tracker, knowledge, inbox, atlas, diagnostics, chat, token_budget, assistant, providers, integrations, modules, mcp_registry, mcp_servers, roles, units or sign_in: those are fields and objects of this API, among them every block that holds a credential"
+	// +kubebuilder:validation:XValidation:rule="self.all(e, !(e.name in ['name', 'mission', 'vision', 'policies', 'timezone', 'tracker', 'knowledge', 'inbox', 'atlas', 'diagnostics', 'chat', 'token_budget', 'assistant', 'providers', 'integrations', 'modules', 'mcp_registry', 'mcp_servers', 'roles', 'units', 'sign_in', 'email']))",message="engineConfig may not set name, mission, vision, policies, timezone, tracker, knowledge, inbox, atlas, diagnostics, chat, token_budget, assistant, providers, integrations, modules, mcp_registry, mcp_servers, roles, units, sign_in or email: those are fields and objects of this API, such as spec.email, among them every block that holds a credential"
 	// +kubebuilder:validation:XValidation:rule="self.all(e, e.name != 'code')",message="engineConfig may not set code: Gitlet, the engine's own git host, is not offered in v1alpha1, since no pod the operator runs has the gitlet role or the cache that serves a company's repositories, which nothing could clone or push, and its block holds credentials; remove the entry"
-	// +kubebuilder:validation:XValidation:rule="self.all(e, e.name != 'email')",message="engineConfig may not set email: the operator can't run agents' email yet, since nothing it makes for a company takes mail from other mail servers; remove the entry"
 	EngineConfig []EngineConfigEntry `json:"engineConfig,omitempty"`
 
 	// config is how the operator manages the company's document.
@@ -2099,8 +2100,9 @@ type CompanyStatus struct {
 	// SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and
 	// EngineHealthy, IdentityClaimed, OperateServed, SeatsPlaced,
 	// UsageTotalsReported, GaugesReported, BackupCurrent, BoxesOpen,
-	// CredentialsPlaced, HoldApplied and WithheldApplied, which it does not:
-	// seventeen types, each at most once, and room for a few more.
+	// CredentialsPlaced, HoldApplied, WithheldApplied, EmailExposed and
+	// EmailOn, which it does not: nineteen types, each at most once, and room
+	// for a few more.
 	// +optional
 	// +listType=map
 	// +listMapKey=type
@@ -2200,6 +2202,12 @@ type CompanyStatus struct {
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=1024
 	PlanPage string `json:"planPage,omitempty"`
+
+	// email is the address other mail servers reach the company's at, while
+	// its class offers email, whether the company's is on or off, so that its
+	// DNS entries can be made first. EmailExposed says why there is none.
+	// +optional
+	Email CompanyEmailStatus `json:"email,omitzero"`
 
 	// backup is what became of the company's scheduled backups, where its
 	// class sets spec.backup: when the operator last asked for one, when

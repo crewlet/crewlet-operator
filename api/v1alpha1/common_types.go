@@ -1231,6 +1231,17 @@ const (
 	// spec.seatPools.allowPerSeat.
 	ReasonPerSeatNotAllowed = "PerSeatNotAllowed"
 
+	// ReasonEmailNotOffered is ConfigApplied=False on a Company that sets
+	// spec.email while its class offers none (EngineClass.spec.email), so its
+	// pods have no port for it, no address and no closed port 25. Name a class
+	// that offers email, or remove spec.email.
+	ReasonEmailNotOffered = "EmailNotOffered"
+
+	// ReasonEmailUnsupported is ConfigApplied=False on a Company that sets
+	// spec.email while its engine is older than the first release that has it.
+	// Raise spec.runtime.version, or the class's engine image.
+	ReasonEmailUnsupported = "EmailUnsupported"
+
 	// ReasonPoolCapacityExceeded is Applied=False on each Seat placed in a
 	// PerSeat pool that the company's seat pods cannot admit within its
 	// EngineClass's spec.seatPools.maxPods (the seats already running in

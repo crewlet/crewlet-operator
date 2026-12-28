@@ -484,6 +484,456 @@ spec:
                         type: boolean
                     type: object
                 type: object
+              email:
+                description: |-
+                  email is the company's agents' email: an address for every agent, at a
+                  mail server inside the company's own engine, where the class offers it
+                  (its spec.email; docs/guides/agents-email.md). Unset, no agent has one.
+                  Crewlet's `email`.
+                minProperties: 1
+                properties:
+                  budget:
+                    description: |-
+                      budget is how many emails the whole company may receive and send. Without
+                      a figure it receives 200 and sends 1,000 a day.
+                    minProperties: 1
+                    properties:
+                      received:
+                        description: |-
+                          received counts the emails that come in, from when they have passed the
+                          rules against spam.
+                        minProperties: 1
+                        properties:
+                          day:
+                            description: day is the most emails of one local day,
+                              midnight to midnight.
+                            format: int64
+                            minimum: 1
+                            type: integer
+                          month:
+                            description: month is the most emails of one calendar
+                              month.
+                            format: int64
+                            minimum: 1
+                            type: integer
+                          week:
+                            description: week is the most emails of one ISO week,
+                              starting on Monday.
+                            format: int64
+                            minimum: 1
+                            type: integer
+                        type: object
+                      sent:
+                        description: |-
+                          sent counts the emails that go out, each once however often its delivery
+                          is tried.
+                        minProperties: 1
+                        properties:
+                          day:
+                            description: day is the most emails of one local day,
+                              midnight to midnight.
+                            format: int64
+                            minimum: 1
+                            type: integer
+                          month:
+                            description: month is the most emails of one calendar
+                              month.
+                            format: int64
+                            minimum: 1
+                            type: integer
+                          week:
+                            description: week is the most emails of one ISO week,
+                              starting on Monday.
+                            format: int64
+                            minimum: 1
+                            type: integer
+                        type: object
+                    type: object
+                  checks:
+                    description: |-
+                      checks are the models that read every email, in and out, before it goes any
+                      further.
+                    minProperties: 1
+                    properties:
+                      model:
+                        description: |-
+                          model is the model that reads every email, in and out: an LLMProvider, a
+                          platform provider or a fleet, named as a Seat's chain names one. It drives
+                          ClaudeCode or Pi, which the engine can run with no tool of its own; Crewlet
+                          refuses any other in the dry run before every apply.
+                        properties:
+                          kind:
+                            default: LLMProvider
+                            description: kind is the kind of provider named.
+                            enum:
+                            - LLMProvider
+                            - PlatformLLMProvider
+                            - LLMFleet
+                            type: string
+                          name:
+                            description: |-
+                              name is the LLMProvider's metadata.name, the platform provider's
+                              name, or the fleet's name.
+                            maxLength: 253
+                            minLength: 1
+                            type: string
+                        required:
+                        - name
+                        type: object
+                      neverSend:
+                        description: |-
+                          neverSend is what must never leave the company in an email, in your own
+                          words, such as prices you have not published: the check of each email that
+                          goes out reads it. Crewlet's `never_send`.
+                        maxLength: 4000
+                        minLength: 1
+                        type: string
+                        x-kubernetes-validations:
+                        - message: 'neverSend may not hold a ${NAME} reference: the
+                            operator refuses every one it did not write, and the text
+                            reaches a model with every email that goes out'
+                          rule: '!self.matches(''[$][{][A-Za-z_][A-Za-z0-9_]*[}]'')'
+                      secondModel:
+                        description: |-
+                          secondModel is the model that has to agree before an email is refused, held
+                          to the same rule. It shares no provider with model, and is best another
+                          maker's, since what tricks one model often tricks others from the same
+                          maker. Crewlet's `second_model`.
+                        properties:
+                          kind:
+                            default: LLMProvider
+                            description: kind is the kind of provider named.
+                            enum:
+                            - LLMProvider
+                            - PlatformLLMProvider
+                            - LLMFleet
+                            type: string
+                          name:
+                            description: |-
+                              name is the LLMProvider's metadata.name, the platform provider's
+                              name, or the fleet's name.
+                            maxLength: 253
+                            minLength: 1
+                            type: string
+                        required:
+                        - name
+                        type: object
+                      tokenBudget:
+                        description: |-
+                          tokenBudget caps the tokens the two checks together may spend per window,
+                          on top of the Company's spec.tokenBudget. Crewlet's `token_budget`.
+                        minProperties: 1
+                        properties:
+                          day:
+                            description: day is the most tokens one local day, midnight
+                              to midnight, may spend.
+                            format: int64
+                            minimum: 1
+                            type: integer
+                          month:
+                            description: month is the most tokens one calendar month
+                              may spend.
+                            format: int64
+                            minimum: 1
+                            type: integer
+                          week:
+                            description: week is the most tokens one ISO week, starting
+                              on Monday, may spend.
+                            format: int64
+                            minimum: 1
+                            type: integer
+                        type: object
+                    type: object
+                  contact:
+                    description: |-
+                      contact is where somebody who wrote to an agent can turn when that went
+                      wrong: an https address, such as https://example.com/contact, or an email
+                      address outside domain. Every refusal names it.
+                    maxLength: 254
+                    minLength: 1
+                    type: string
+                    x-kubernetes-validations:
+                    - message: contact must be an https address anybody can open,
+                        such as https://example.com/contact, or an email address,
+                        such as help@example.com
+                      rule: 'self.matches(''^[!-~]+$'') && (self.startsWith(''https://'')
+                        ? isURL(self) && url(self).getHostname() != '''' : self.matches(''^[^@/:]+@[^@/:]+$''))'
+                  domain:
+                    description: |-
+                      domain is what stands behind the @ of every agent's address: a domain of
+                      the company's own, best a subdomain that carries no other mail, such as
+                      agents.example.com. An agent's address is its handle at this domain. At
+                      most 189 characters, which leaves room for the longest handle.
+                    maxLength: 189
+                    minLength: 1
+                    pattern: ^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)+[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
+                    type: string
+                  enabled:
+                    description: |-
+                      enabled is the one switch of agents' email. Unset or false, no agent has an
+                      address, and nothing takes or sends an email. Turning it on or off restarts
+                      no pod and keeps the address that others write to. Turned on, the engine
+                      opens its port once every test of its mail server says yes, which the
+                      condition EmailOn reports.
+                    type: boolean
+                  footer:
+                    description: |-
+                      footer is the company's details, which stand below every email an agent
+                      sends, over as many lines as you write: what the law asks of a business
+                      letter where you are, and a link to your privacy notice.
+                    maxLength: 1000
+                    minLength: 1
+                    type: string
+                    x-kubernetes-validations:
+                    - message: 'footer may not hold a ${NAME} reference: nothing looks
+                        one up here, so everybody an agent writes to would read it
+                        as it stands'
+                      rule: '!self.matches(''[$][{][A-Za-z_][A-Za-z0-9_]*[}]'')'
+                  outgoingName:
+                    description: |-
+                      outgoingName is the name the mail server says and is known by when it
+                      sends, such as out.agents.example.com, where that is another address than
+                      the one mail comes in at. In a cluster it usually is: a pod's connections
+                      leave from its node's address or a gateway's, not from the load
+                      balancer's. That address's reverse name is this one. Unset, serverName.
+                      Crewlet's `outgoing_name`.
+                    maxLength: 253
+                    minLength: 1
+                    pattern: ^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)+[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
+                    type: string
+                  postmasterRef:
+                    description: |-
+                      postmasterRef names the Agent Seat, in this namespace, that reads what is
+                      written to postmaster and to abuse at the domain. Crewlet's `postmaster`,
+                      which names a seat by its handle.
+                    properties:
+                      name:
+                        description: name is the metadata.name of the referenced object.
+                        maxLength: 253
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    type: object
+                  relay:
+                    description: |-
+                      relay is a mail server of somebody else's that takes what agents write and
+                      hands it on, where the platform's port 25 stays shut on the way out. Unset,
+                      the engine takes each email to the receiver's mail server itself.
+                    properties:
+                      host:
+                        description: |-
+                          host is the relay's name, such as smtp.example.net, which its certificate
+                          has to be for.
+                        maxLength: 253
+                        minLength: 1
+                        pattern: ^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)+[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
+                        type: string
+                      passwordSecretRef:
+                        description: |-
+                          passwordSecretRef selects the password of that account, which some relays
+                          call an SMTP password, an app password or an API key. The operator puts it
+                          in the engine's secret store, as every other credential. Crewlet's
+                          `password`.
+                        properties:
+                          key:
+                            description: key is the key within the Secret's data.
+                            maxLength: 253
+                            minLength: 1
+                            pattern: ^[-._a-zA-Z0-9]+$
+                            type: string
+                          name:
+                            description: name is the metadata.name of the Secret.
+                            maxLength: 253
+                            minLength: 1
+                            type: string
+                        required:
+                        - key
+                        - name
+                        type: object
+                      port:
+                        description: |-
+                          port is where the relay takes email from its customers. Unset, 587. At 465
+                          the connection is encrypted from its first byte, and at every other port
+                          once the relay has said hello.
+                        format: int32
+                        maximum: 65535
+                        minimum: 1
+                        type: integer
+                      username:
+                        description: username is the user name of the company's account
+                          at the relay.
+                        maxLength: 320
+                        minLength: 1
+                        type: string
+                        x-kubernetes-validations:
+                        - message: 'username is one line without a ${NAME} reference:
+                            the operator refuses every reference it did not write'
+                          rule: '!self.matches(''[$][{][A-Za-z_][A-Za-z0-9_]*[}]'')
+                            && !self.matches(''[\\x00-\\x1f\\x7f]'')'
+                    required:
+                    - host
+                    - passwordSecretRef
+                    - username
+                    type: object
+                  seatBudget:
+                    description: |-
+                      seatBudget is how many emails each agent may receive and send, unless its
+                      Seat's spec.emailBudget says otherwise. The company's budget holds as well.
+                      Without a figure each sends 100 a day, and what one receives has no limit
+                      of its own. Crewlet's `seat_budget`.
+                    minProperties: 1
+                    properties:
+                      received:
+                        description: |-
+                          received counts the emails that come in, from when they have passed the
+                          rules against spam.
+                        minProperties: 1
+                        properties:
+                          day:
+                            description: day is the most emails of one local day,
+                              midnight to midnight.
+                            format: int64
+                            minimum: 1
+                            type: integer
+                          month:
+                            description: month is the most emails of one calendar
+                              month.
+                            format: int64
+                            minimum: 1
+                            type: integer
+                          week:
+                            description: week is the most emails of one ISO week,
+                              starting on Monday.
+                            format: int64
+                            minimum: 1
+                            type: integer
+                        type: object
+                      sent:
+                        description: |-
+                          sent counts the emails that go out, each once however often its delivery
+                          is tried.
+                        minProperties: 1
+                        properties:
+                          day:
+                            description: day is the most emails of one local day,
+                              midnight to midnight.
+                            format: int64
+                            minimum: 1
+                            type: integer
+                          month:
+                            description: month is the most emails of one calendar
+                              month.
+                            format: int64
+                            minimum: 1
+                            type: integer
+                          week:
+                            description: week is the most emails of one ISO week,
+                              starting on Monday.
+                            format: int64
+                            minimum: 1
+                            type: integer
+                        type: object
+                    type: object
+                  serverName:
+                    description: |-
+                      serverName is the mail server's own name, such as mx.agents.example.com:
+                      the one the domain's MX entry names, which leads to status.email's
+                      address, that the server greets others with, and that its certificate is
+                      for. Not the domain itself. Crewlet's `server_name`.
+                    maxLength: 253
+                    minLength: 1
+                    pattern: ^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)+[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
+                    type: string
+                  signUps:
+                    description: |-
+                      signUps are the sites an agent may sign up at with an address of its own,
+                      which takes mail from that site alone, each by its domain, such as
+                      tool.example.com. Crewlet's `signups`.
+                    items:
+                      maxLength: 253
+                      pattern: ^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)+[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
+                      type: string
+                    maxItems: 64
+                    minItems: 1
+                    type: array
+                    x-kubernetes-list-type: set
+                  systems:
+                    description: |-
+                      systems are the services whose automatic emails start a job for an agent,
+                      such as bills or alerts. Each gets a private address, which the engine
+                      shows an administrator to enter at the service.
+                    items:
+                      description: |-
+                        EmailSystem is one service whose automatic emails start a job. One entry of
+                        Crewlet's `email.systems`.
+                      properties:
+                        from:
+                          description: |-
+                            from is the domain the service writes from, such as billing.example.net.
+                            Its emails must prove that domain or a name below it.
+                          maxLength: 253
+                          minLength: 1
+                          pattern: ^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)+[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
+                          type: string
+                        name:
+                          description: name is what the company calls the service,
+                            such as Bills.
+                          maxLength: 128
+                          minLength: 1
+                          type: string
+                          x-kubernetes-validations:
+                          - message: 'a system''s name may not hold a ${NAME} reference:
+                              the operator refuses every one it did not write'
+                            rule: '!self.matches(''[$][{][A-Za-z_][A-Za-z0-9_]*[}]'')'
+                        seatRef:
+                          description: |-
+                            seatRef names the Agent Seat, in this namespace, that does the job.
+                            Crewlet's `agent`, which names a seat by its handle.
+                          properties:
+                            name:
+                              description: name is the metadata.name of the referenced
+                                object.
+                              maxLength: 253
+                              minLength: 1
+                              type: string
+                          required:
+                          - name
+                          type: object
+                        task:
+                          description: |-
+                            task is the job, in your own words, that each of its emails starts, such
+                            as "File this bill and tell Jane."
+                          maxLength: 4000
+                          minLength: 1
+                          type: string
+                          x-kubernetes-validations:
+                          - message: 'a system''s task may not hold a ${NAME} reference:
+                              the operator refuses every one it did not write'
+                            rule: '!self.matches(''[$][{][A-Za-z_][A-Za-z0-9_]*[}]'')'
+                      required:
+                      - from
+                      - name
+                      - seatRef
+                      - task
+                      type: object
+                    maxItems: 64
+                    minItems: 1
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - name
+                    x-kubernetes-list-type: map
+                type: object
+                x-kubernetes-validations:
+                - message: email can't be on without domain, serverName, contact,
+                    postmasterRef, checks.model and checks.secondModel
+                  rule: '!has(self.enabled) || !self.enabled || (has(self.domain)
+                    && has(self.serverName) && has(self.contact) && has(self.postmasterRef)
+                    && has(self.checks) && has(self.checks.model) && has(self.checks.secondModel))'
+                - message: 'serverName is the domain itself: give the mail server
+                    a name of its own, such as mx.agents.example.com'
+                  rule: '!has(self.domain) || !has(self.serverName) || self.domain
+                    != self.serverName'
               engineBackup:
                 description: |-
                   engineBackup is the company's own access to the bucket its class has its
@@ -537,11 +987,11 @@ spec:
 
                   It may not set what another field or object of this API owns: name,
                   mission, vision, policies, timezone, tracker, knowledge, inbox, atlas, diagnostics, chat,
-                  token_budget, assistant, providers, integrations, modules, mcp_registry,
-                  mcp_servers, roles or units. Every position Crewlet holds a credential
-                  in lives under one of those keys or under code, below, so engineConfig
-                  can never carry a credential: the API server refuses a Company whose
-                  engineConfig names one of them, before anything is stored.
+                  token_budget, assistant, email, providers, integrations, modules,
+                  mcp_registry, mcp_servers, roles or units. Every position Crewlet holds a
+                  credential in lives under one of those keys or under code, below, so
+                  engineConfig can never carry a credential: the API server refuses a
+                  Company whose engineConfig names one of them, before anything is stored.
 
                   Nor may it set code, Gitlet's block. Gitlet, the engine's own git host,
                   keeps the company's git repositories in the engine, and v1alpha1 does
@@ -551,11 +1001,6 @@ spec:
                   clone or push. The block also holds credentials: a repository's import
                   and mirror credentials (code.repos[].import, mirror_from and mirror_to)
                   and the secrets its checks are given (code.checks.env).
-
-                  Nor may it set email, agents' email: an address for every agent, at a
-                  mail server inside the engine. The operator can't run it yet: other mail
-                  servers reach that one at port 25 of a public address, which nothing the
-                  operator makes for a company has.
                 items:
                   description: |-
                     EngineConfigEntry is one top-level key of the company document that
@@ -586,22 +1031,20 @@ spec:
                 - message: 'engineConfig may not set name, mission, vision, policies,
                     timezone, tracker, knowledge, inbox, atlas, diagnostics, chat,
                     token_budget, assistant, providers, integrations, modules, mcp_registry,
-                    mcp_servers, roles, units or sign_in: those are fields and objects
-                    of this API, among them every block that holds a credential'
+                    mcp_servers, roles, units, sign_in or email: those are fields
+                    and objects of this API, such as spec.email, among them every
+                    block that holds a credential'
                   rule: self.all(e, !(e.name in ['name', 'mission', 'vision', 'policies',
                     'timezone', 'tracker', 'knowledge', 'inbox', 'atlas', 'diagnostics',
                     'chat', 'token_budget', 'assistant', 'providers', 'integrations',
-                    'modules', 'mcp_registry', 'mcp_servers', 'roles', 'units', 'sign_in']))
+                    'modules', 'mcp_registry', 'mcp_servers', 'roles', 'units', 'sign_in',
+                    'email']))
                 - message: 'engineConfig may not set code: Gitlet, the engine''s own
                     git host, is not offered in v1alpha1, since no pod the operator
                     runs has the gitlet role or the cache that serves a company''s
                     repositories, which nothing could clone or push, and its block
                     holds credentials; remove the entry'
                   rule: self.all(e, e.name != 'code')
-                - message: 'engineConfig may not set email: the operator can''t run
-                    agents'' email yet, since nothing it makes for a company takes
-                    mail from other mail servers; remove the entry'
-                  rule: self.all(e, e.name != 'email')
               exposure:
                 description: exposure overrides how the company is reached.
                 minProperties: 1
@@ -2334,8 +2777,9 @@ spec:
                   SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and
                   EngineHealthy, IdentityClaimed, OperateServed, SeatsPlaced,
                   UsageTotalsReported, GaugesReported, BackupCurrent, BoxesOpen,
-                  CredentialsPlaced, HoldApplied and WithheldApplied, which it does not:
-                  seventeen types, each at most once, and room for a few more.
+                  CredentialsPlaced, HoldApplied, WithheldApplied, EmailExposed and
+                  EmailOn, which it does not: nineteen types, each at most once, and room
+                  for a few more.
                 items:
                   description: Condition contains details for one aspect of the current
                     state of this API Resource.
@@ -2788,6 +3232,34 @@ spec:
                     x-kubernetes-list-map-keys:
                     - revisionID
                     x-kubernetes-list-type: map
+                type: object
+              email:
+                description: |-
+                  email is the address other mail servers reach the company's at, while
+                  its class offers email, whether the company's is on or off, so that its
+                  DNS entries can be made first. EmailExposed says why there is none.
+                minProperties: 1
+                properties:
+                  addresses:
+                    description: |-
+                      addresses are the addresses the load balancer of the Service
+                      <company>-mail was given, for the A and AAAA entries of serverName. A
+                      balancer that is known by a name has none here (hostname).
+                    items:
+                      maxLength: 45
+                      type: string
+                    maxItems: 16
+                    type: array
+                    x-kubernetes-list-type: set
+                  hostname:
+                    description: |-
+                      hostname is the load balancer's name, where its platform gives a name in
+                      place of an address. A mail server's name needs an address of its own (an
+                      MX entry may not lead to a CNAME), so look up the addresses behind it and
+                      ask the platform whether they stay.
+                    maxLength: 253
+                    minLength: 1
+                    type: string
                 type: object
               endpoints:
                 description: endpoints is where the company is reached.

@@ -1100,14 +1100,13 @@ func TestCompanyEngineConfigReservedKeys(t *testing.T) {
 	reserved := []string{
 		"name", "mission", "vision", "policies", "timezone", "tracker", "knowledge", "inbox", "diagnostics", "chat",
 		"token_budget", "assistant", "providers", "integrations", "modules", "mcp_registry", "mcp_servers", "roles",
-		"units",
+		"units", "email",
 	}
 	const (
 		msgReservedKey = "engineConfig may not set name, mission"
 		msgGitlet      = "engineConfig may not set code: Gitlet, the engine's own git host, is not offered in v1alpha1"
-		msgEmail       = "engineConfig may not set email: the operator can't run agents' email yet"
 	)
-	cases := make([]createCase[*v1.Company], 0, len(reserved)+9)
+	cases := make([]createCase[*v1.Company], 0, len(reserved)+6)
 	cases = append(cases, createCase[*v1.Company]{
 		name: "an unreserved key is accepted", mutate: engineConfig("scheduling", `{"enabled":false}`),
 	})
@@ -1148,25 +1147,6 @@ func TestCompanyEngineConfigReservedKeys(t *testing.T) {
 				c.Spec.EngineConfig = append(engineConfigOf("scheduling"), engineConfigOf("code")...)
 			},
 			want: msgGitlet,
-		},
-		// Nothing the operator makes takes mail, so agents' email is held off
-		// the same way, turned on or not.
-		createCase[*v1.Company]{
-			name:   "email is refused",
-			mutate: engineConfig("email", `{"enabled":true,"domain":"agents.example.com"}`),
-			want:   msgEmail,
-		},
-		createCase[*v1.Company]{
-			name:   "email is refused while it is off too",
-			mutate: engineConfig("email", `{"domain":"agents.example.com"}`),
-			want:   msgEmail,
-		},
-		createCase[*v1.Company]{
-			name: "email is refused beside a key that is accepted",
-			mutate: func(c *v1.Company) {
-				c.Spec.EngineConfig = append(engineConfigOf("scheduling"), engineConfigOf("email")...)
-			},
-			want: msgEmail,
 		},
 	)
 	runCreateCases(t, company, cases)
