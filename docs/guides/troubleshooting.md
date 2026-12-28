@@ -172,7 +172,7 @@ with your last change yet.
 | `EmailOn` | True | `EmailTaken` | The company's mail server takes email, as the engine says of itself. Only while the Company sets `spec.email`, its class offers it and its engine has it. Not part of `Ready`. |
 | | False | `EmailNotReady` | Email is on, and the mail server takes none until each of its tests says yes. The message names each that says no, and what to do about it, in the engine's words. The operator asks again every minute ([Email for a Company's Agents](agents-email.md#set-it-up)). |
 | | False | `EmailSwitchedOff` | `spec.email.enabled` is not true in the settings the engine runs. |
-| | False | `EmailStopped` | An administrator stopped the company's email in the engine, which wins over `spec.email.enabled`. `crewlet email resume`, or the dashboard, lets it go on. |
+| | False | `EmailStopped` | An administrator stopped the company's email in the engine, which wins over `spec.email.enabled`. `crewlet email resume` lets it go on. |
 | | False | `EmailOff` | The engine keeps email off for a reason of its own, which the message gives in its words, such as a hold of the company. |
 | | False | `Suspended` | `spec.suspend` is set, and the mail server is stopped with the engine. |
 | | Unknown | `EmailNotReported` | The operator could not read `GET /email/status` from the engine; the message says why. |

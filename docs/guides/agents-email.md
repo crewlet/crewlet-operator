@@ -32,7 +32,7 @@ spec:
       https://example.com/privacy
     postmasterRef: {name: support}            # who reads postmaster@
     checks:
-      model: {name: checker}                  # two models of two vendors
+      model: {name: checker}                  # two models, best of two vendors
       secondModel: {name: second-checker}
       tokenBudget: {day: 10000000}
       neverSend: Prices we have not published.
@@ -56,8 +56,9 @@ never touch your own. A Seat's handle is the part before the @. A Seat's
 tools.
 
 **2. Write `spec.email`** as above, with `enabled: false`. The two checks run on
-two of the company's `LLMProvider`s or fleets, of two vendors, so that one trick
-does not pass both; Crewlet refuses two of one vendor.
+two of the company's `LLMProvider`s or fleets. Crewlet refuses two that share a
+member, and they are best of two vendors, since what tricks one model often tricks
+others of the same maker.
 
 **3. Read the address** the platform gave the company's mail server:
 
@@ -69,11 +70,11 @@ It stands with email off, so that the DNS entries can be made first. With a
 `hostname` in place of `addresses`, look up the addresses behind the name, and ask
 your platform whether they stay the same.
 
-**4. Make the DNS entries**, where your domain is kept. The engine writes each one
-out ready to paste, with your own signing key in it, once `spec.email` is applied:
-on the dashboard, under the company's settings for email, or with `crewlet email
-status` ([reaching the engine](../concepts/runtime.md#reaching-the-engine)). They
-are, for the example:
+**4. Make the DNS entries**, where your domain is kept. Once `spec.email` is
+applied, `crewlet email status` prints each one ready to paste, with your own names
+and signing key in it, and says whether it stands
+([Reaching the engine](../concepts/runtime.md#reaching-the-engine)). They are, for
+the example:
 
 | Entry | Name | What it says |
 |---|---|---|
@@ -112,16 +113,17 @@ no email runs the company, and other mail servers try again, most for some days.
 
 Set `enabled: false`: the port closes, and the addresses, the entries and what was
 received stay. To stop at once without a change of the Company, an administrator
-runs `crewlet email stop` or uses the button on the dashboard, and `crewlet email
-resume` lets it go on. Under the management policy `Enforce` the operator owns the
-switch itself, so the dashboard's is not changed there
+runs `crewlet email stop`, and `crewlet email resume` lets it go on. Under the
+management policy `Enforce` the engine takes a change of its settings from the
+operator alone, so the switch is the Company's
 ([Choosing a Management Policy](management-policies.md)).
 
 ## Budgets
 
-A budget is the most emails in a day, a week or a month, counted in the company's
-time zone; 0 is none, and unset is Crewlet's default. `budget` is the whole
-company's and `seatBudget` each agent's. One agent's own is on its Seat:
+A budget is the most emails in a day, a week or a month, on the company's clock, 1
+at least. A direction with no figure keeps Crewlet's default, and a window left out
+beside another has no limit. `budget` is the whole company's and `seatBudget` each
+agent's. One agent's own is on its Seat:
 
 ```yaml
 kind: Seat
