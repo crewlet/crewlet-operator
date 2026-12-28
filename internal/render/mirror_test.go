@@ -1061,7 +1061,7 @@ const (
 	googleCloudRead = "v0.1.1-0.20261104035040-992ae3f94420"
 	// googleAnalyticsRead is crewlet's Google Analytics 4 integration, read on
 	// crewlet's main at a9860da817, the merge that lands it
-	// (crewlet/crewlet#1802) with AdMob, Apple Ads and Meta Ads: each agent seat
+	// (crewlet/crewlet#1802) with AdMob and Meta Ads: each agent seat
 	// reaches the company's properties as its own Google growth identity, at one
 	// of three levels. Google Analytics joins the lanes, and a seat on at it
 	// names a property, as every growth lane's does.
@@ -1142,24 +1142,14 @@ const (
 	// enabled block needs; its publisher ID shape and check are in adMobGo.
 	adSenseGo = "internal/config/adsense.go"
 	// growthRead is crewlet's growth framework, read on crewlet's main at
-	// 23fac08c10: the levels every growth lane's seat holds and the shape of a
-	// connection's id, which the API's patterns copy.
+	// 23fac08c10: the levels every growth lane's seat holds.
 	growthRead    = "v0.1.1-0.20261121190018-23fac08c105f"
 	growthGo      = "internal/config/growth.go"
 	growthClassGo = "internal/growth/class.go"
-	// appleAdsRead is crewlet's Apple Ads integration, read on crewlet's main at
-	// a9860da817, the merge that lands it (crewlet/crewlet#1821) beside the Meta
-	// Ads, Google Analytics and AdMob lanes: the apple_ads block and seat lane,
-	// whose agents must name ad accounts. It joins the lanes and no seat
-	// credential kind, since the engine makes every call. Its seat levels are
-	// every growth lane's, and its spend caps the growth framework's, whose
-	// shapes growthMoneyGo states.
-	appleAdsRead  = "v0.1.1-0.20261122121850-a9860da8174f"
-	appleAdsGo    = "internal/config/appleads.go"
 	growthMoneyGo = "internal/growth/money.go"
 	// metaAdsRead is crewlet's Meta Ads integration, read on crewlet's main at
-	// a9860da817, the merge that lands it (crewlet/crewlet#1851) beside the Apple
-	// Ads, Google Analytics and AdMob lanes: the meta_ads block and seat lane,
+	// a9860da817, the merge that lands it (crewlet/crewlet#1851) beside the
+	// Google Analytics and AdMob lanes: the meta_ads block and seat lane,
 	// whose agents must name ad accounts. It joins the lanes and no seat
 	// credential kind, since the engine makes every call. Its seat levels are
 	// every growth lane's, its spend caps the growth framework's, whose shapes
@@ -1359,6 +1349,8 @@ const (
 	// noGitHubRead is where Lanes and SeatCredentialKinds lose GitHub, an
 	// installed module since, and seatFields the values of a seat's app.
 	noGitHubRead = "v0.1.1-0.20261228100811-da81003f9646"
+	// noAppleAdsRead is where Lanes loses Apple Ads, an installed module since.
+	noAppleAdsRead = "v0.1.1-0.20261228135913-41b634750647"
 	// fleetSettingsRead is crewlet/crewlet#3988's engine, where an administrator of
 	// a company sets the streams' copies and the event age for all its nodes. A boot
 	// reads both before it makes its streams, under the ceiling that those are made
@@ -5310,11 +5302,11 @@ var mirrored = []mirror{
 		against: []string{renderCompanyGo, seatTypesGo},
 		decides: "a seat holds per-seat access on the lanes slack, jira, confluence, " +
 			"google_cloud, ssh, meta_ads, " +
-			"apple_ads, google_analytics, admob, adsense, google_ads and google_play, with search_console, " +
+			"google_analytics, admob, adsense, google_ads and google_play, with search_console, " +
 			"Search Console's sibling lane; no Seat " +
 			"renders an ssh block, as v1alpha1 does not offer the SSH integration",
-		digest: "ef058fd8bb02690cf907b8db82b57c80e7a036caa6efc7a9a50ef86f89770875",
-		read:   noGitHubRead,
+		digest: "b765eafa8e0bde10168ac2bc292d37d3ad56fe2136e93dea5c5ae8dbd86f85ad",
+		read:   noAppleAdsRead,
 	},
 	{
 		file: toolBindingGo, name: "SeatCredentialKinds",
@@ -5721,7 +5713,7 @@ var mirrored = []mirror{
 	{
 		file: growthClassGo, name: "Levels",
 		against: seatAccess,
-		decides: "a seat's Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, Apple Ads " +
+		decides: "a seat's Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense " +
 			"and Meta Ads levels, as every growth lane's, are read, operate or administer, least " +
 			"access first, an unset level reading as read",
 		digest: "9c0f26af7e67910583617fe4862cbb1d45a00c69fcecba10f9e0c55bd08a5709",
@@ -5733,19 +5725,18 @@ var mirrored = []mirror{
 		file: roleAccessGo, name: "SeatScopeRequired",
 		against: []string{seatTypesGo, integrationsMd},
 		decides: "a seat on at google_analytics, google_ads, search_console, google_play, admob, adsense, " +
-			"apple_ads or meta_ads, as at every growth lane, must name at least one property, " +
+			"or meta_ads, as at every growth lane, must name at least one property, " +
 			"customer, site, app, account or ad account, which the GoogleAnalyticsSeatIntegration properties, the " +
 			"GoogleAdsSeatIntegration customers, the SearchConsoleSeatIntegration sites, the " +
 			"GooglePlaySeatIntegration apps, the AdMobSeatIntegration and AdSenseSeatIntegration accounts, the " +
-			"AppleAdsSeatIntegration and MetaAdsSeatIntegration " +
-			"adAccounts rules require",
+			"MetaAdsSeatIntegration adAccounts rules require",
 		digest: "b0705867f921373d8b8762698b06b8705ce89f498e827d8a540e9d3bf94be732",
 		read:   googleAnalyticsRead,
 	},
 	{
 		file: growthClassGo, name: "LevelOf",
 		against: seatAccess,
-		decides: "a seat's Apple Ads or Meta Ads block that names no level reads as read",
+		decides: "a seat's Meta Ads block that names no level reads as read",
 		digest:  "1fe2a76a61feb6c7a06450d6f0084cd85597336ab38a61c8312c244fa5e61a9f",
 		read:    growthRead,
 	},
@@ -5754,48 +5745,6 @@ var mirrored = []mirror{
 		// THE SHAPES THE API'S PATTERNS COPY, each a value the engine
 		// refuses otherwise: an Integration or a Seat the API admits outside
 		// one would be held with EngineRefuses rather than refused on write.
-		file: growthGo, name: "growthConnectionID",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "a connection's id is 1 to 32 lowercase letters, digits and hyphens, starting with a letter",
-		digest:  "e81a2b91a63a0fc0e1c5b611c856ce83568308c6eca932435a1b1c2be90efb5a",
-		read:    growthRead,
-	},
-	{
-		file: appleAdsGo, name: "aaDigits",
-		against: []string{integrationTypesGo, seatTypesGo, integrationsMd},
-		decides: "an Apple Ads ad account ID, the Integration's, a seat's and a spend cap's, and an organization " +
-			"ID are 1 to 20 digits",
-		digest: "447f26e6d46de593e7c6146eb7b0cc9465b98695e4cbb9b45b2d46f917cc1469",
-		read:   appleAdsRead,
-	},
-	{
-		file: appleAdsGo, name: "aaClientID",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "an Apple Ads API user's client and team IDs are SEARCHADS. and 1 to 64 letters, digits and " +
-			"hyphens",
-		digest: "7049081391e63adf9b37399c00a69fcf46ea5cd132b9a4a57c22063785bbf25d",
-		read:   appleAdsRead,
-	},
-	{
-		// THE RULES THE API'S CEL COPIES from the block's validation: the
-		// patterns above say what each value is, this what the values say
-		// together.
-		file: appleAdsGo, name: "(*AppleAds).validate",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "an Apple Ads block names at least one connection, each with a client ID, a team ID and a key ID, " +
-			"no two connections share a client ID, a private key is a whole reference, and a spend cap names an " +
-			"ad account by its digits, among ad_accounts where the block lists them",
-		digest: "5484aff09a45b3ec3c226f72b6a5314fccc724fc45c94174650edb474d716c40",
-		read:   appleAdsRead,
-	},
-	{
-		file: appleAdsGo, name: "aaKeyID",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "an Apple Ads key ID is one word of 1 to 128 characters, none of them white space",
-		digest:  "1b533e9b2b8119e1d9c268883b022e913031d48e7ab990f91f8b1345b0f95087",
-		read:    appleAdsRead,
-	},
-	{
 		file: metaAdsGo, name: "metaDigits",
 		against: []string{integrationTypesGo, integrationsMd},
 		decides: "a Meta app ID and a business portfolio ID are 1 to 20 digits",
@@ -5846,21 +5795,21 @@ var mirrored = []mirror{
 		against: []string{integrationTypesGo, integrationsMd},
 		decides: "a spend cap's perChange and daily are 1 to 12 whole digits with at most six decimals",
 		digest:  "574a98716a95797a152aa1646dc801301f8823f518964c3be1689507bdb97097",
-		read:    appleAdsRead,
+		read:    metaAdsRead,
 	},
 	{
 		file: growthMoneyGo, name: "currencyCode",
 		against: []string{integrationTypesGo, integrationsMd},
 		decides: "a spend cap's currency is three capital letters",
 		digest:  "d3e5bab823eac32b6428c3c19415892e971797ebb9b9da68fd8e214a7869560b",
-		read:    appleAdsRead,
+		read:    metaAdsRead,
 	},
 	{
 		file: growthGo, name: "growthMaxCapAccounts",
 		against: []string{integrationTypesGo},
 		decides: "a growth block caps at most 200 ad accounts, GrowthSpend's accounts MaxItems",
 		digest:  "00d6f2c0aa3602679d798b928f4412d5229e534bf319a201c166d4780362b033",
-		read:    appleAdsRead,
+		read:    metaAdsRead,
 	},
 	{
 		file: limitsGo, name: "SessionMaxBytes",

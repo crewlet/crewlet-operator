@@ -890,9 +890,6 @@ const (
 	VendorGoogleAnalytics = "google_analytics"
 	VendorAdMob           = "admob"
 	VendorAdSense         = "adsense"
-	// VendorAppleAds is spelled with an underscore, as Crewlet's
-	// integrations block and seat lane spell it.
-	VendorAppleAds = "apple_ads"
 	// VendorMetaAds is spelled with an underscore, as Crewlet's integrations
 	// block and seat lane spell it.
 	VendorMetaAds = "meta_ads"
@@ -930,8 +927,6 @@ func Vendor(in *v1alpha1.Integration) string {
 		return VendorAdMob
 	case spec.AdSense != nil:
 		return VendorAdSense
-	case len(spec.AppleAds.Connections) > 0:
-		return VendorAppleAds
 	case spec.MetaAds.AppID != "":
 		return VendorMetaAds
 	case spec.GoogleAds != nil:
@@ -1028,22 +1023,6 @@ func (r *renderer) growthIntegration(doc *integrationsDoc, in *v1alpha1.Integrat
 			Accounts:  a.Accounts,
 			Approvers: r.approvers(in, "adsense", a.ApproverRefs),
 		}
-	case VendorAppleAds:
-		a := &spec.AppleAds
-		doc.AppleAds = &appleAdsDoc{
-			Enabled:     true,
-			Approvers:   r.growthApprovers(in, "spec.appleAds.approverRefs", a.ApproverRefs),
-			AdAccounts:  a.AdAccounts,
-			Connections: make(map[string]appleAdsConnectionDoc, len(a.Connections)),
-			Spend:       growthSpend(a.Spend),
-		}
-		for i := range a.Connections {
-			c := &a.Connections[i]
-			doc.AppleAds.Connections[c.Name] = appleAdsConnectionDoc{
-				OrgID: c.OrgID, ClientID: c.ClientID, TeamID: c.TeamID, KeyID: c.KeyID,
-				PrivateKey: ref(c.PrivateKeySecretRef),
-			}
-		}
 	case VendorMetaAds:
 		m := &spec.MetaAds
 		doc.MetaAds = &metaAdsDoc{
@@ -1097,9 +1076,8 @@ func (r *renderer) googleClient(c v1alpha1.GoogleOAuthClient) *googleOAuthClient
 	return &googleOAuthClientDoc{ClientID: c.ClientID, ClientSecret: r.secretRef(c.ClientSecretRef)}
 }
 
-// growthApprovers renders a growth Integration's approvers (Apple
-// Ads', Meta Ads') as the handles of the Seats its
-// approverRefs, at field, name. A Seat that does not exist has no handle, and
+// growthApprovers renders a growth Integration's approvers (Meta Ads') as the
+// handles of the Seats its approverRefs, at field, name. A Seat that does not exist has no handle, and
 // writing its name could route the asks to whichever seat takes that handle
 // later; an Agent seat is left to the engine's dry run, which refuses any
 // approver who is not a person.

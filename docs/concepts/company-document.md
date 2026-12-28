@@ -577,7 +577,7 @@ that holds the reference:
 | `Integration`, `Seat` | a module's connection is named like one of the engine's own integrations, whose block it would be read as | `Conflict` | Harm |
 | `Integration`, `Seat` | a module setting's `seatRef` names a Seat that does not exist: the answer would go to whichever seat takes the name later | `RefNotFound` | Harm |
 | `Integration` | Google Analytics', Google Ads', Search Console's, Google Play's, AdMob's, AdSense's or a module's `approverRefs` names a Seat that does not exist, or an Agent seat: only a person is asked to approve an agent's held acts | `RefNotFound`, `AgentSeat` | Engine |
-| `Integration` | Apple Ads' or Meta Ads' `approverRefs` names a Seat that does not exist: Crewlet asks only a person's seat first, and the asks would go to whichever seat took the name as its handle later | `RefNotFound` | Engine |
+| `Integration` | Meta Ads' `approverRefs` names a Seat that does not exist: Crewlet asks only a person's seat first, and the asks would go to whichever seat took the name as its handle later | `RefNotFound` | Engine |
 | `MCPServer` | `access.unitRefs`, `access.seatRefs` or `access.exceptSeatRefs` names a Unit or a Seat that does not exist, or a Human seat: Crewlet refuses a grant naming what its chart does not hold, which would reach whichever object takes the name later, and a person, who runs no tools | `RefNotFound`, `HumanSeat` | Engine |
 | `Schedule` | `target.seatRef` or `target.unitRef` names a Seat or Unit that does not exist: a schedule is written inside the entry of what runs it, so the document has no place for it | `RefNotFound` | Engine |
 | `Schedule` | `target.seatRef` names a Human seat | `HumanSeat` | Engine |
