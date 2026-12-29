@@ -716,7 +716,7 @@ const (
 	// three crossings of its key, its value and kvHeaderBytes at the object
 	// store's floor, so the agreement of the object store's record on a seat
 	// pod's boot is still given 0.81 s of crossings on the event stream and at
-	// most 7.64 s on S3 (seatPodNATSRecordSeconds, seatPodS3RecordSeconds),
+	// most 7.64 s on S3 (seatPodRecordSeconds),
 	// and a data pod's writes still cross nothing. sendCrossing, which that
 	// budget now rests on, is read for the first time. The figure derived from
 	// it for a run's record (Reach.valueCrossing, coord.MaxValueCrossing) and
@@ -1693,6 +1693,19 @@ const (
 	// sandbox runs alone, inside the coordination buckets' window. No step a window counts
 	// waits for a watch now, so how a watch is made is read here no more.
 	leadersCopyRead = "v0.1.1-0.20261229131254-6dc3b8d37de1"
+	// filesMovedRead is crewlet/crewlet#4272's engine, where an administrator of a
+	// company moves its files to a bucket, or back onto the event stream, with one
+	// request while it works. So any fleet may be told of a store now, whatever its
+	// class names, and both windows count the longer of the object store's two
+	// steps, an S3 bucket's: its two credentials read under one LookupBudget, which
+	// no window counted, and its probe, 270 s in all. A data pod's floor goes to
+	// 2113 s and a seat pod's to 1388 s.
+	//   - openToldBucket reads the credentials by toldBucket, which the check of such
+	//     a request shares;
+	//   - positionsHolding declares one small class more, how far the files have come;
+	//   - what moves the files is started beside the collector, and the start waits
+	//     for none of it.
+	filesMovedRead = "v0.1.1-0.20261229154442-9cd1f5ca8c74"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3729,9 +3742,16 @@ var mirrored = []mirror{
 	{
 		file: backendsGo, name: "openToldBucket",
 		against: bootWindows,
-		decides: "an S3 bucket that every node is told of is opened once its credentials are read (bucketKeys.read)",
-		digest:  "c4e1326044c6cecff26dde49c1c83777a889133bf1cc844d03784abc654bd3b8",
-		read:    filesToldRead,
+		decides: "an S3 bucket that every node is told of is opened once its credentials are read (toldBucket)",
+		digest:  "442f4c363d99eea2ea822128dfa8b99269e7fc47581dbbf92702a835c6231522",
+		read:    filesMovedRead,
+	},
+	{
+		file: backendsGo, name: "toldBucket",
+		against: bootWindows,
+		decides: "they are read once (bucketKeys.read)",
+		digest:  "322360d96cf6893617cfb3d1095a524f5346d4ab65aa486b25e7a6a43c146570",
+		read:    filesMovedRead,
 	},
 	{
 		file: filesRecordGo, name: "bucketKeys.read",
@@ -4912,8 +4932,8 @@ var mirrored = []mirror{
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, as where the company's files are is, and a key none matches is a " +
 			"small value; the nodes away, which a boot reads inside takeOver's bound alone, are more",
-		digest: "9242f7f2a56a300962f1fbb9600faf214b9a70696a799d5b8000cf106b6544f3",
-		read:   filesRecordRead,
+		digest: "6a962c6d0ef44ef525070d3d0d969d4d437fdc5bf7f1d2a917c6b6154e54e7cd",
+		read:   filesMovedRead,
 	},
 	{
 		file: settleGo, name: "runValue",
