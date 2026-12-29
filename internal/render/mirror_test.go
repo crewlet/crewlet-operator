@@ -1692,9 +1692,11 @@ const (
 	//   - positionsHolding declares two small classes more, how far the files have come and
 	//     which marks a company's collector left in its store (crewlet/crewlet#4302), and
 	//     no boot reads either;
+	//   - answerForNode hands over what a node says of the files where it takes no more
+	//     work, and asks nothing for it;
 	//   - what moves the files is started beside the collector, and the start waits
 	//     for none of it.
-	filesMovedRead = "v0.1.1-0.20261229154442-9cd1f5ca8c74"
+	filesMovedRead = "v0.1.1-0.20261229233745-5ad2d15f1585"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3904,8 +3906,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a node answers for itself in two steps, one after the other: what the process before it owed, and " +
 			"the orders it takes",
-		digest: "e3993093a09d139f7738fec1794c9dd5fe436a47fe397c38217e8e0a8a40da2b",
-		read:   nodeRemovalRead,
+		digest: "8ff3aefdded6f6bc8634205cc64b15b125108b6a5eaba2ddbe8df64b0b82bd3e",
+		read:   filesMovedRead,
 	},
 	{
 		file: "internal/engine/away.go", name: "(*awayKept).takeOver",
@@ -4961,7 +4963,7 @@ var mirrored = []mirror{
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, as where the company's files are is, and a key none matches is a " +
 			"small value; the nodes away, which a boot reads inside takeOver's bound alone, are more",
-		digest: "6a962c6d0ef44ef525070d3d0d969d4d437fdc5bf7f1d2a917c6b6154e54e7cd",
+		digest: "9487d33212619542682d424c1ea889b61ddfa551c187e243ff12b4194d245af2",
 		read:   filesMovedRead,
 	},
 	{
