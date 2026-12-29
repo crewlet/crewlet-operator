@@ -382,9 +382,6 @@ func engineCases(t *testing.T) []engineCase {
 		// quotedMissing is how the engine names the missing key in its refusal.
 		quotedMissing = `"` + missing + `"`
 		janeTwo       = "Jane Two"
-		// sharedEmail is the CTO's address (cto@nimbus.example) as
-		// another seat might spell it.
-		sharedEmail = "CTO+ops@nimbus.example"
 	)
 	role := func(t *testing.T, doc map[string]any, handle string) map[string]any {
 		t.Helper()
@@ -721,18 +718,6 @@ func engineCases(t *testing.T) []engineCase {
 			refused: "Seat/jane-2 spec.handle",
 			write:   another(func(r map[string]any) { r[keyName] = janeTwo }),
 			at:      "handle",
-		},
-		{
-			// Compared as Crewlet compares it (iam.NormalizeEmail):
-			// lower-cased, with the plus tag dropped.
-			name: "two seats take one email", site: site{fnConflict, EngineRefuses, v1alpha1.ReasonConflict},
-			input:   sampleCompany,
-			mutate:  twin(func(s *v1alpha1.Seat) { s.Spec.Email = sharedEmail }),
-			refused: "Seat/jane-2 spec.email",
-			write: another(func(r map[string]any) {
-				r["handle"], r[keyName], r["email"] = seatJane+"-2", janeTwo, sharedEmail
-			}),
-			at: "email", says: "seats declare the email",
 		},
 		{
 			name: "a tool server granted to a unit that does not exist", site: site{fnMcpAccess, EngineRefuses, v1alpha1.ReasonRefNotFound},

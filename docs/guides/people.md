@@ -49,11 +49,9 @@ spec:
   operator reports as an `EngineWarnings` event; on Chatlet, which a company
   that names no other chat talks on, it warns of nothing
   ([A person's accounts](integrations.md#a-persons-accounts)).
-- `email` is optional too, and unique: two Seats of one company may not
-  declare one address, compared as Crewlet compares them (case aside, and
-  without a `+tag`). It is the seat's address, which the engine finds the
-  seat by; the address a person signs in with is the one they are invited or
-  created with.
+- `email` is optional too: it is the address that the seat's commits name as
+  their author, and several Seats may share one. The address a person signs in
+  with is the one they are invited or created with.
 - The seat's handle (`spec.handle`, or its name) is what a person is
   invited onto, and what `crewlet iam` and the dashboard call the seat.
 

@@ -106,9 +106,8 @@ Company reports as `Applied=False` with Crewlet's message.
   two Seats or two Units may share one. It reads a token that is both a
   seat's handle and a unit's key as the seat, so a Seat that manages a Unit
   whose name is another Seat's handle cannot be rendered (see below).
-- Each Seat's `spec.email` is its own: Crewlet finds a seat by its address,
-  compared lower-cased and with any plus tag dropped, and refuses two seats
-  that declare one.
+- Several Seats may share one `spec.email`: it is the address their commits
+  name as their author, and Crewlet finds no seat by it.
 
 ### Models
 
@@ -556,7 +555,7 @@ that holds the reference:
 | `Seat` | `unitRef` names a Unit that does not exist: placed anywhere else, its unit's members and lead would change, and a running seat would retire | `RefNotFound` | Harm |
 | `Seat` | a `manages` entry, a `spec.mcp` entry, a `spec.mcpLimits` entry or a `sandbox.mcpServerRefs` entry names an object that does not exist: written by its name, the authority, the credentials or the limit would go to whichever object takes the name later | `RefNotFound` | Harm |
 | `Seat` | a `manages` entry names a Unit whose key, its `metadata.name`, is also a Seat's handle, which Crewlet would read as the Seat | `Conflict` | Harm |
-| `Seat` | another Seat has its handle, its email address (compared lower-cased, with any plus tag dropped), or one of its contact accounts | `Conflict` (on `Accepted`) | Engine |
+| `Seat` | another Seat has its handle or one of its contact accounts | `Conflict` (on `Accepted`) | Engine |
 | `Seat` | it is placed in a PerSeat pool, and the class does not set `seatPools.allowPerSeat` (reported on `Applied`) | `PerSeatNotAllowed` | Class |
 | `Seat` | it is placed in a PerSeat pool, and the company's seat pods, its own included, would number more than the class's `seatPools.maxPods` with the PerSeat seats admitted before it: those the running revision already runs in pods of their own, then the older ones; every seat after the first refused is refused too (reported on `Applied`) | `PoolCapacityExceeded` | Class |
 | `Seat` | it is placed in a seat pool, and a chain of it names an `LLMProvider` signed in with a credential bundle, or a fleet with such a member, which every seat pod would restore and refresh on its own, logging out every seat on that login, the data pod's included (reported on `Applied`) | `HarnessAuthNotPortable` | Harm |
