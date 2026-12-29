@@ -884,10 +884,7 @@ const (
 	// integrations block and its seat credential kind spell it; a tool
 	// server named after it spells it google-cloud.
 	VendorGoogleCloud = "google_cloud"
-	// VendorMetaAds is spelled with an underscore, as Crewlet's integrations
-	// block and seat lane spell it.
-	VendorMetaAds   = "meta_ads"
-	VendorAtlassian = "atlassian"
+	VendorAtlassian   = "atlassian"
 )
 
 // Vendor is the vendor an Integration connects: the key of the block of
@@ -904,8 +901,6 @@ func Vendor(in *v1alpha1.Integration) string {
 		return VendorConfluence
 	case spec.GoogleCloud.IdentityProject != "":
 		return VendorGoogleCloud
-	case spec.MetaAds.AppID != "":
-		return VendorMetaAds
 	}
 	return VendorAtlassian
 }
@@ -965,45 +960,11 @@ func (r *renderer) integration(doc *integrationsDoc, in *v1alpha1.Integration) {
 	case VendorAtlassian:
 		a := &spec.Atlassian
 		doc.Atlassian = &atlassianDoc{OrgID: a.OrgID, APIKey: ref(a.APIKeySecretRef)}
-	case VendorMetaAds:
-		m := &spec.MetaAds
-		doc.MetaAds = &metaAdsDoc{
-			Enabled:              true,
-			Approvers:            r.growthApprovers(in, "spec.metaAds.approverRefs", m.ApproverRefs),
-			AppID:                m.AppID,
-			AppSecret:            ref(m.AppSecretSecretRef),
-			ReadToken:            ref(m.ReadTokenSecretRef),
-			OperateToken:         ref(m.OperateTokenSecretRef),
-			AdminToken:           ref(m.AdminTokenSecretRef),
-			AdminSystemUserToken: ref(m.AdminSystemUserTokenSecretRef),
-			BusinessID:           m.BusinessID,
-			AdAccounts:           m.AdAccounts,
-			Spend:                growthSpend(m.Spend),
-		}
 	}
 }
 
-// growthApprovers renders a growth Integration's approvers (Meta Ads') as the
-// handles of the Seats its approverRefs, at field, name. A Seat that does not exist has no handle, and
-// writing its name could route the asks to whichever seat takes that handle
-// later; an Agent seat is left to the engine's dry run, which refuses any
-// approver who is not a person.
-func (r *renderer) growthApprovers(in *v1alpha1.Integration, field string, refs []v1alpha1.LocalObjectReference) []string {
-	var out []string
-	for i, ref := range refs {
-		s := r.seats[ref.Name]
-		if s == nil {
-			r.errs.notFound(EngineRefuses, KindIntegration, in.Name, fmt.Sprintf("%s[%d].name", field, i),
-				r.noSeat(ref.Name))
-			continue
-		}
-		out = append(out, SeatHandle(s))
-	}
-	return out
-}
-
-// growthSpend renders an Integration's spend block, or nil where it caps no
-// account, so the block writes none.
+// growthSpend renders a module Integration's spend block, or nil where it caps
+// no account, so the block writes none.
 func growthSpend(s v1alpha1.GrowthSpend) *growthSpendDoc {
 	if len(s.Accounts) == 0 {
 		return nil

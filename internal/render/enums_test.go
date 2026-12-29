@@ -25,37 +25,10 @@ func TestEveryGoogleCloudLevelMapsOntoTheEngines(t *testing.T) {
 	t.Parallel()
 	for level, want := range map[v1alpha1.GoogleCloudLevel]string{
 		v1alpha1.GoogleCloudLevelViewer: "viewer", v1alpha1.GoogleCloudLevelOperator: "operator",
-		v1alpha1.GoogleCloudLevelAdminister: levelAdminister, "": "",
+		v1alpha1.GoogleCloudLevelAdminister: "administer", "": "",
 	} {
 		if got := googleCloudLevel(level); got != want {
 			t.Errorf("level %q renders %q, want %q", level, got, want)
-		}
-	}
-}
-
-// EVERY META ADS LEVEL A SEAT MAY NAME MAPS ONTO THE ENGINE'S, and unset onto
-// nothing, which the engine reads as read.
-func TestEveryMetaAdsLevelMapsOntoTheEngines(t *testing.T) {
-	t.Parallel()
-	for level, want := range map[v1alpha1.MetaAdsLevel]string{
-		v1alpha1.MetaAdsLevelRead: levelRead, v1alpha1.MetaAdsLevelOperate: levelOperate,
-		v1alpha1.MetaAdsLevelAdminister: levelAdminister, "": "",
-	} {
-		if got := metaAdsLevel(level); got != want {
-			t.Errorf("level %q renders %q, want %q", level, got, want)
-		}
-	}
-}
-
-// EVERY META ADS IDENTITY A SEAT MAY NAME MAPS ONTO THE ENGINE'S, and unset
-// onto nothing, which the engine reads as company.
-func TestEveryMetaAdsIdentityMapsOntoTheEngines(t *testing.T) {
-	t.Parallel()
-	for identity, want := range map[v1alpha1.MetaAdsIdentity]string{
-		v1alpha1.MetaAdsIdentityOwn: "own", v1alpha1.MetaAdsIdentityCompany: "company", "": "",
-	} {
-		if got := metaAdsIdentity(identity); got != want {
-			t.Errorf("Meta Ads identity %q renders %q, want %q", identity, got, want)
 		}
 	}
 }

@@ -85,7 +85,7 @@ an engine that starts accepting it fails a test rather than leaving the operator
 stricter than the engine; one that is `Reported` is held the other way, so an
 engine that starts refusing it fails too. One reason can hold on one basis in
 one place and on another, or not at all, elsewhere (`RefNotFound` is the
-engine's refusal as a Meta Ads approver, harm beyond the object as a Unit's
+engine's refusal as a module's approver, harm beyond the object as a Unit's
 parent), so the basis belongs to the place, not the reason. The obvious
 alternative, holding every finding, makes the whole company's next revision
 depend on its least-configured seat; the other obvious one, writing what the

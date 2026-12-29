@@ -33,7 +33,6 @@ var (
 	fnProvidersDoc      = nameOf((*renderer).providersDoc)
 	fnProvider          = nameOf((*renderer).provider)
 	fnIntegrations      = nameOf((*renderer).integrations)
-	fnGrowthApprovers   = nameOf((*renderer).growthApprovers)
 	fnApprovers         = nameOf((*renderer).approvers)
 	fnBase              = nameOf((*renderer).base)
 	fnRoleConnections   = nameOf((*renderer).roleConnections)
@@ -116,8 +115,6 @@ var findings = []struct {
 		"a seat's part in a connection called what one of the engine's own integrations is would displace its part there"},
 	{site{fnAnswer, HarmsBeyond, v1alpha1.ReasonRefNotFound},
 		"a module's setting would name whichever seat takes the handle later"},
-	{site{fnGrowthApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound},
-		"a Meta Ads approver naming no seat, who is no person's seat"},
 	{site{fnApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound}, "a module's approver naming no seat"},
 	{site{fnApprovers, EngineRefuses, v1alpha1.ReasonAgentSeat},
 		"a module's approver naming an agent: only a person approves a held call"},
@@ -813,22 +810,6 @@ func engineCases(t *testing.T) []engineCase {
 			at:      "access.except[0]", says: "a person runs no tools",
 		},
 		{
-			name: "meta ads asks no seat first", site: site{fnGrowthApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound},
-			input: sampleCompany,
-			mutate: func(in *Input) {
-				withMetaAds(in)
-				m := &integration(in, caseMetaAds).Spec.MetaAds
-				m.ApproverRefs = append(m.ApproverRefs, v1alpha1.LocalObjectReference{Name: missing})
-			},
-			refused: "Integration/meta-ads spec.metaAds.approverRefs[1].name",
-			write: func(t *testing.T, doc map[string]any) {
-				block := integrationBlock(t, withMetaAds, VendorMetaAds)
-				block["approvers"] = append(block["approvers"].([]any), missing)
-				doc[keyIntegrations].(map[string]any)[VendorMetaAds] = block
-			},
-			at: secondApproverAt, says: quotedMissing,
-		},
-		{
 			name: "a module routes held calls to no seat", site: site{fnApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound},
 			input:   sampleCompany,
 			mutate:  func(in *Input) { withApprovers(in, missing) },
@@ -1083,24 +1064,6 @@ func scheduleHasNoPlace(t *testing.T) {
 			t.Errorf("a schedule names its %s: one of a seat or unit that does not exist could be written", field)
 		}
 	}
-}
-
-// withMetaAds connects the sample company's Meta app, whose asks go to Jane, a
-// person, first.
-func withMetaAds(in *Input) {
-	in.Integrations = append(in.Integrations, v1alpha1.Integration{
-		Namespace: testNamespace,
-		Name:      caseMetaAds,
-		Spec: v1alpha1.IntegrationSpec{
-			CompanyRef: v1alpha1.CompanyReference{Name: sampleCompany},
-			MetaAds: v1alpha1.MetaAdsIntegration{
-				ApproverRefs:       []v1alpha1.LocalObjectReference{{Name: seatJane}},
-				AppID:              "987654321012345",
-				AppSecretSecretRef: v1alpha1.SecretKeyReference{Name: caseMetaAds, Key: "appSecret"},
-				ReadTokenSecretRef: v1alpha1.SecretKeyReference{Name: caseMetaAds, Key: "readToken"},
-			},
-		},
-	})
 }
 
 // integrationBlock is the block of vendor the render writes for the sample
