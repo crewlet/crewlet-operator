@@ -6,7 +6,8 @@
 # The on-call agent works on every account and with the product at the first,
 # and holds a credential of its own there, which the document never holds; the
 # reporter's part is off. Two more keep the company's work and its pages: they
-# are its tracker and its knowledge base.
+# are its tracker and its knowledge base, and the on-call agent is on at both,
+# since the engine warns of either where no agent is.
 apiVersion: crewlet.ai/v1alpha1
 kind: Company
 metadata:
@@ -208,6 +209,10 @@ spec:
             level: Write
         scope: [platform]
       - connection: pager_rota
+        enabled: true
+      - connection: board
+        enabled: true
+      - connection: shelf
         enabled: true
 ---
 apiVersion: crewlet.ai/v1alpha1
