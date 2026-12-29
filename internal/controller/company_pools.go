@@ -155,8 +155,8 @@ const (
 	// seatPodNATSObjectsSeconds is the object store's step on the default
 	// backend: the broker's limit read to size the bucket (LookupBudget,
 	// 30 s), then the bucket looked up (30 s), created (2 min, Budget),
-	// read back (5 s, ReadBack) and bound (5 s), inside a window of five
-	// minutes that never binds them (natsobj.Open).
+	// read back and its settings read (5 s each, ReadBack), inside a window
+	// of five minutes that never binds them (natsobj.Open).
 	seatPodNATSObjectsSeconds = 30 + 30 + 120 + 5 + 5
 )
 
