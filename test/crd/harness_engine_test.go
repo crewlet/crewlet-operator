@@ -1306,9 +1306,8 @@ func askEngine(t *testing.T, providers []v1.LLMProvider, list bool) engineReport
 		Class:   engineClass("", "basic"),
 		// Every provider is rendered whatever the API said of it: the
 		// question is the engine's verdict on each shape.
-		LLMProviders:    append(slices.Clone(providers), *runner),
-		StoreName:       secretsync.StoreName,
-		ProvisionedName: secretsync.ProvisionedName,
+		LLMProviders: append(slices.Clone(providers), *runner),
+		StoreName:    secretsync.StoreName,
 	}
 	in.Company.UID = types.UID("00000000-0000-4000-8000-000000000001")
 	in.Company.Spec.EngineClassName = "basic"

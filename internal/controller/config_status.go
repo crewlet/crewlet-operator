@@ -119,12 +119,12 @@ func (run *configRun) decide(p *part, units map[string]unitFacts) {
 		o.Status.Depth = facts.depth
 		o.Status.Seats = new(facts.seats)
 	case *crewletaiv1alpha1.Integration:
-		vendor := render.Vendor(o)
+		connection := render.ConnectionName(&o.Spec.Module)
 		o.Status.WebhookURL = ""
-		if base != "" && (companyWebhook(vendor) || o.Spec.Module.Name != "") {
-			o.Status.WebhookURL = base + "/webhooks/" + vendor
+		if base != "" {
+			o.Status.WebhookURL = base + "/webhooks/" + connection
 		}
-		run.decideHealthy(p, vendor, base)
+		run.decideHealthy(p, connection)
 	}
 	p.setObservedGeneration()
 }
@@ -189,42 +189,12 @@ func (run *configRun) decideApplied(p *part) {
 	}
 }
 
-// companyWebhook reports whether a vendor delivers webhooks to one
-// company-wide route, /webhooks/<vendor>, and so cannot work without a public
-// address. An Atlassian organization is where accounts are made, not a source
-// of events.
-func companyWebhook(vendor string) bool {
-	switch vendor {
-	case render.VendorJira, render.VendorConfluence:
-		return true
-	}
-	return false
-}
-
-// healthTool is the key of the tool the engine reports a vendor under: Jira,
-// Confluence and the Atlassian organization are one tool, atlassian, whose
-// verdict covers all three.
-func healthTool(vendor string) string {
-	switch vendor {
-	case render.VendorJira, render.VendorConfluence:
-		return render.VendorAtlassian
-	}
-	return vendor
-}
-
 // decideHealthy sets an Integration's Healthy condition from the engine's
-// verdict on its tool. With no public address no webhook can arrive, which
-// is the verdict whatever the engine says for a vendor that delivers them;
-// without a verdict read, the condition stays as it was.
-func (run *configRun) decideHealthy(p *part, vendor, base string) {
+// verdict on its connection; without a verdict read, the condition stays as it
+// was.
+func (run *configRun) decideHealthy(p *part, connection string) {
 	gen := p.obj.GetGeneration()
 	conditions := p.conditions()
-	if base == "" && companyWebhook(vendor) {
-		setCondition(conditions, gen, crewletaiv1alpha1.ConditionHealthy, false, crewletaiv1alpha1.ReasonNotExposed, fmt.Sprintf(
-			"Company %s has no public address (status.endpoints.publicBaseURL), so %s cannot deliver webhooks to its engine.",
-			run.company.Name, vendor))
-		return
-	}
 	if run.operateFailed != nil {
 		meta.SetStatusCondition(conditions, metav1.Condition{
 			Type: crewletaiv1alpha1.ConditionHealthy, Status: metav1.ConditionUnknown, ObservedGeneration: gen,
@@ -235,24 +205,23 @@ func (run *configRun) decideHealthy(p *part, vendor, base string) {
 	if run.health == nil {
 		return
 	}
-	key := healthTool(vendor)
-	tool, ok := run.health[key]
+	tool, ok := run.health[connection]
 	switch {
 	case !ok:
 		setCondition(conditions, gen, crewletaiv1alpha1.ConditionHealthy, false, crewletaiv1alpha1.ReasonCheckFailed,
-			fmt.Sprintf("The engine reports nothing about %s.", key))
+			fmt.Sprintf("The engine reports nothing about %s.", connection))
 	case tool.State == engine.IntegrationConnected:
 		setCondition(conditions, gen, crewletaiv1alpha1.ConditionHealthy, true, crewletaiv1alpha1.ReasonCheckPassed,
-			fmt.Sprintf("The engine reports %s %s.", key, tool.Label))
+			fmt.Sprintf("The engine reports %s %s.", connection, tool.Label))
 	case tool.State == engine.IntegrationNotInUse:
 		setCondition(conditions, gen, crewletaiv1alpha1.ConditionHealthy, false, crewletaiv1alpha1.ReasonCheckFailed,
-			fmt.Sprintf("The engine does not use %s: the revision it runs has no %s block.", vendor, vendor))
+			fmt.Sprintf("The engine does not use %s: the revision it runs has no %s block.", connection, connection))
 	default:
 		// attention, not_connected, and any state a newer engine adds,
 		// which the engine's client says to read as not working.
-		message := fmt.Sprintf("The engine reports %s %s.", key, tool.Label)
+		message := fmt.Sprintf("The engine reports %s %s.", connection, tool.Label)
 		if tool.Reason != "" {
-			message = fmt.Sprintf("The engine reports %s %s: %s", key, tool.Label, tool.Reason)
+			message = fmt.Sprintf("The engine reports %s %s: %s", connection, tool.Label, tool.Reason)
 		}
 		setCondition(conditions, gen, crewletaiv1alpha1.ConditionHealthy, false, crewletaiv1alpha1.ReasonCheckFailed, message)
 	}

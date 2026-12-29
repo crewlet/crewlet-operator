@@ -199,7 +199,6 @@ var _ = Describe("Company seat pools", func() {
 			Spec: crewletaiv1alpha1.SeatSpec{
 				CompanyRef: crewletaiv1alpha1.CompanyReference{Name: poolsCompany},
 				Kind:       crewletaiv1alpha1.SeatKindHuman,
-				Contact:    crewletaiv1alpha1.SeatContact{AtlassianAccount: humanJane},
 			},
 		})).To(Succeed())
 		return company

@@ -879,7 +879,7 @@ func TestContractWebhookPrefixIsThePublicListeners(t *testing.T) {
 	e, _ := startDataPodWithPublic(t, bootstrapCases()[0].input(t))
 	deliver := func(base string) (int, string) {
 		t.Helper()
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, base+WebhookPrefix+VendorJira, strings.NewReader("{}"))
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, base+WebhookPrefix+connectionPager, strings.NewReader("{}"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -895,10 +895,10 @@ func TestContractWebhookPrefixIsThePublicListeners(t *testing.T) {
 		return resp.StatusCode, string(body)
 	}
 	if status, body := deliver(fmt.Sprintf("http://127.0.0.1:%d", e.Ports.Extra[0])); status == http.StatusNotFound {
-		t.Errorf("POST %sjira on the public listener = %d %s, want a webhook route that judges the delivery", WebhookPrefix, status, body)
+		t.Errorf("POST %spager on the public listener = %d %s, want a webhook route that judges the delivery", WebhookPrefix, status, body)
 	}
 	if status, body := deliver(e.URL); status != http.StatusNotFound {
-		t.Errorf("POST %sjira on the API port = %d %s, want 404: the public listener alone serves it", WebhookPrefix, status, body)
+		t.Errorf("POST %spager on the API port = %d %s, want 404: the public listener alone serves it", WebhookPrefix, status, body)
 	}
 }
 
@@ -1466,57 +1466,6 @@ func TestContractIssuerSignInReachesTheEngine(t *testing.T) {
 	}
 }
 
-// TestContractVendorURLsAreReadAsWritten ties the API's rules on the vendor
-// addresses an Integration names to Crewlet's (config.hasHTTPScheme), which
-// reads a scheme as written: each address refused with its scheme in upper
-// case, so the API refusing HTTPS:// on the Integration refuses nothing the
-// engine would apply.
-func TestContractVendorURLsAreReadAsWritten(t *testing.T) {
-	tierA, err := Bootstrap(bootstrapCases()[0].input(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	config := write(t, "crewlet.yaml", tierA.YAML)
-	// The case names each Integration after its vendor.
-	for _, c := range []struct {
-		integration, path string
-		set               func(*v1alpha1.IntegrationSpec)
-	}{
-		{VendorJira, "integrations.jira.url", func(s *v1alpha1.IntegrationSpec) { s.Jira.URL = "HTTP://jira.example.com" }},
-		{VendorJira, "integrations.jira.site_url", func(s *v1alpha1.IntegrationSpec) { s.Jira.SiteURL = "HTTPS://jira.example.com" }},
-		{VendorConfluence, "integrations.confluence.url", func(s *v1alpha1.IntegrationSpec) { s.Confluence.URL = "HTTPS://wiki.example.com" }},
-		{VendorConfluence, "integrations.confluence.site_url", func(s *v1alpha1.IntegrationSpec) { s.Confluence.SiteURL = "HTTPS://wiki.example.com" }},
-	} {
-		t.Run(c.path, func(t *testing.T) {
-			in := companyCaseNamed(t, caseSecretPositions).input(t)
-			i := slices.IndexFunc(in.Integrations, func(i v1alpha1.Integration) bool { return i.Name == c.integration })
-			if i < 0 {
-				t.Fatalf("the case has no Integration named %s", c.integration)
-			}
-			c.set(&in.Integrations[i].Spec)
-			doc, err := Company(in)
-			if err != nil {
-				t.Fatal(err)
-			}
-			env := bootstrapEnv(tierA)
-			for _, k := range doc.Refs {
-				env[secretsync.StoreName(k)] = dummyCredential(k)
-			}
-			for _, name := range doc.Provisioned {
-				env[name] = "minted-" + name
-			}
-			got, stdout, stderr, _ := verdict(t, env, "-config", config, "-company", write(t, "company.yaml", doc.YAML))
-			refused := slices.ContainsFunc(got.Problems, func(raw json.RawMessage) bool {
-				var p struct{ Path, Message string }
-				return json.Unmarshal(raw, &p) == nil && p.Path == c.path && strings.Contains(p.Message, "must start with http:// or https://")
-			})
-			if got.Valid || !refused {
-				t.Errorf("crewlet validate did not refuse %s for its upper-case scheme:\n%s\n%s", c.path, stdout, stderr)
-			}
-		})
-	}
-}
-
 // TestContractSeatPoolsCompany validates the document of a company that
 // places seats in every kind of pool with the Tier A of its data pod, which
 // listens for the seat pods: the pins are labels the engine accepts beside
@@ -1626,10 +1575,6 @@ func TestContractCompany(t *testing.T) {
 			env := bootstrapEnv(tierA)
 			for _, k := range doc.Refs {
 				env[secretsync.StoreName(k)] = dummyCredential(k)
-			}
-			// What the engine's provisioning mints, once it has.
-			for _, name := range doc.Provisioned {
-				env[name] = "minted-" + name
 			}
 			validate(t, env, c.advisories, "-config", config, "-company", write(t, "company.yaml", doc.YAML))
 		})
@@ -1917,9 +1862,7 @@ func TestContractGettingStarted(t *testing.T) {
 // TestContractContactAdvisoryFollowsTheChatSurface holds what the Seat API
 // and the guides say of a Human seat with no chat account to the engine: on a
 // company that talks on a module's chat Crewlet warns of a Human seat that
-// names no account there, an Atlassian one not counting, since it says nothing
-// of whether a mention in the chat reaches the person; and it says nothing of
-// one that names its account. A node judges it, which has the module: a file
+// names no account there, and says nothing of one that names its account. A node judges it, which has the module: a file
 // is no chat to crewlet validate. On Chatlet it warns of neither, which
 // TestContractGettingStarted holds.
 func TestContractContactAdvisoryFollowsTheChatSurface(t *testing.T) {
@@ -1928,10 +1871,9 @@ func TestContractContactAdvisoryFollowsTheChatSurface(t *testing.T) {
 		contact v1alpha1.SeatContact
 		warns   bool
 	}{
-		{name: "an Atlassian account alone", contact: v1alpha1.SeatContact{AtlassianAccount: "jane.doe"}, warns: true},
+		{name: "no account", warns: true},
 		{name: "an account in the chat", contact: v1alpha1.SeatContact{
-			AtlassianAccount: "jane.doe",
-			Accounts:         []v1alpha1.SeatModuleAccount{{Connection: "lounge", Account: "M-2077"}},
+			Accounts: []v1alpha1.SeatModuleAccount{{Connection: "lounge", Account: "M-2077"}},
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -2571,9 +2513,6 @@ func TestContractMCPServerEntryRulesAreTheEngines(t *testing.T) {
 		env := bootstrapEnv(tierA)
 		for _, k := range doc.Refs {
 			env[secretsync.StoreName(k)] = dummyCredential(k)
-		}
-		for _, name := range doc.Provisioned {
-			env[name] = "minted-" + name
 		}
 		return doc, env
 	}

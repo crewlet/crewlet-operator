@@ -914,7 +914,6 @@ spec:
                     description: backend is which knowledge base the company runs.
                     enum:
                     - Doclet
-                    - Confluence
                     - Module
                     - None
                     type: string
@@ -2135,7 +2134,6 @@ spec:
                     description: backend is which tracker the company runs.
                     enum:
                     - Worklet
-                    - Jira
                     - Module
                     - None
                     type: string
@@ -2878,8 +2876,8 @@ spec:
                       from the class's webhooks.hostname, or under webhooks.mode APIHost
                       https://<webhooksHost>, which stays when the API's host moves. It
                       reaches the engine's public
-                      listener, and every vendor route is a path under it, such as
-                      /webhooks/forge for an Atlassian Forge relay. Unset while the class's
+                      listener, and every connection's route is a path under it,
+                      /webhooks/<connection>. Unset while the class's
                       webhooks.mode is None, which exposes nothing, and under External
                       before the Company states its address: the engine is then told the
                       listener's address inside the cluster, http://<company>-engine.
