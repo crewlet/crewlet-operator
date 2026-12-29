@@ -3971,8 +3971,9 @@ var mirrored = []mirror{
 		file: stateLogGo, name: "(*stateLog).replayable",
 		against: bootWindows,
 		decides: "the join lists the fleet's positions, goes by those that read, asks each log for a readmission of " +
-			"another node whose row can't be read, and reads every log's trim floor at once, then reads each log's stats and judges its floor, and what the trim removed, from that one read, and, where a log " +
-			"cannot replay, asks every log at once what the node's rows hold that it lost (undecided)",
+			"another node whose row can't be read, and reads every log's trim floor at once, then reads each log's " +
+			"stats and judges its floor, and what the trim removed, from that one read, and, where a log cannot " +
+			"replay, asks every log at once what the node's rows hold that it lost (undecided)",
 		digest: "25ec06ea3aad51ee9ec0e88c1cc2a7b53ef1c398c98cadcc831e6b5f65e00e58",
 		read:   unreadRowRead,
 	},
