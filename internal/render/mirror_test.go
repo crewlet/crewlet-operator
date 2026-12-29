@@ -1716,7 +1716,7 @@ const (
 	//     client that answers requests itself, a test's, is asked instead of it.
 	// So no boot window moves.
 	decodedOnceRead = "v0.1.1-0.20261228180428-279d07a6ff7b"
-	// readFurtherRead is the engine of crewlet/crewlet#3967, read on its branch (5a5a072d3d),
+	// readFurtherRead is the engine of crewlet/crewlet#3967 as merged (854dadfe11),
 	// where a node remembers how far it had read each log and refuses one that ends before
 	// that, until an operator decides:
 	//   - startStateLog reads what the node's own database, its row in the coordination
@@ -1728,7 +1728,7 @@ const (
 	//     node's own snapshot shares, and does what it did. It still keeps the usage days
 	//     only its rows hold (crewlet/crewlet#3510) by its own databases alone.
 	// So no boot window moves.
-	readFurtherRead = "v0.1.1-0.20261227222849-5a5a072d3de3"
+	readFurtherRead = "v0.1.1-0.20261229040012-854dadfe119c"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
