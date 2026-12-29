@@ -2003,15 +2003,13 @@ _Appears in:_
 
 
 
-GrowthSpend is the caps of an integration that spends, a module's or one of
-the growth integrations', per account. It maps onto Crewlet's spend block of
-the integration.
+GrowthSpend is the caps of a module whose agents may spend, per account. It
+maps onto Crewlet's spend block of the connection.
 
 _Validation:_
 - MinProperties: 1
 
 _Appears in:_
-- [MetaAdsIntegration](#metaadsintegration)
 - [ModuleIntegration](#moduleintegration)
 
 | Field | Description | Default | Validation |
@@ -2292,10 +2290,11 @@ _Appears in:_
 
 
 
-Integration connects a company to a vendor (Jira, Confluence, Google Cloud, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
-vendor's webhooks, and, where the engine creates the seats' accounts,
-signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat
-are on the Seat.
+Integration connects a company to a vendor (Jira, Confluence, Google Cloud or
+an Atlassian organization) or to a module it installed: the company-wide
+settings, the credentials that verify the vendor's webhooks, and, where the
+engine creates the seats' accounts, the credential it does so with.
+Credentials that belong to one seat are on the Seat.
 
 
 
@@ -2323,8 +2322,7 @@ an Atlassian organization the engine does, with the credential the vendor
 member references; a seat names what is minted for it at Atlassian as
 provisioned values, and is issued its token at use at Google Cloud. At
 Jira and Confluence someone else does, and each seat's credentials come
-from Secrets its Seat references. At Meta Ads the engine makes every call itself.
-A module says it of its own app.
+from Secrets its Seat references. A module says it of its own app.
 
 
 
@@ -2337,7 +2335,6 @@ _Appears in:_
 | `jira` _[JiraIntegration](#jiraintegration)_ | jira connects Jira. |  | Optional: \{\} <br /> |
 | `confluence` _[ConfluenceIntegration](#confluenceintegration)_ | confluence connects Confluence. |  | Optional: \{\} <br /> |
 | `googleCloud` _[GoogleCloudIntegration](#googlecloudintegration)_ | googleCloud connects a company's Google Cloud. |  | Optional: \{\} <br /> |
-| `metaAds` _[MetaAdsIntegration](#metaadsintegration)_ | metaAds connects a company's Meta ad accounts. |  | Optional: \{\} <br /> |
 | `atlassian` _[AtlassianIntegration](#atlassianintegration)_ | atlassian connects an Atlassian Cloud organization. |  | Optional: \{\} <br /> |
 | `module` _[ModuleIntegration](#moduleintegration)_ | module connects an integration the company installed, one its<br />Company's spec.modules lists. |  | Optional: \{\} <br /> |
 
@@ -2358,7 +2355,7 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Accepted (the Company exists and has no other<br />Integration for the vendor), ResolvedRefs (every Secret key exists),<br />Applied (the integration is in the revision the engine runs) and<br />Healthy (the engine's own check of the vendor passes). |  | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `observedGeneration` _integer_ | observedGeneration is the metadata.generation this status describes. |  | Minimum: 1 <br />Optional: \{\} <br /> |
-| `webhookURL` _string_ | webhookURL is the company-wide URL the vendor delivers webhooks to,<br />when the company is exposed and the vendor has one:<br /><publicBaseURL>/webhooks/<vendor> for Jira and Confluence (a Data Center instance's; Confluence Cloud delivers to<br /><webhookURL>/<event>, a hook the engine registers per event).<br />Google Cloud, Meta Ads and Atlassian have none.<br />For a module it is <publicBaseURL>/webhooks/<connection>, where the app<br />delivers if the module takes events at all; one that gives each agent an<br />address of its own takes them at <webhookURL>/<handle>. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `webhookURL` _string_ | webhookURL is the company-wide URL the vendor delivers webhooks to,<br />when the company is exposed and the vendor has one:<br /><publicBaseURL>/webhooks/<vendor> for Jira and Confluence (a Data Center instance's; Confluence Cloud delivers to<br /><webhookURL>/<event>, a hook the engine registers per event).<br />Google Cloud and Atlassian have none.<br />For a module it is <publicBaseURL>/webhooks/<connection>, where the app<br />delivers if the module takes events at all; one that gives each agent an<br />address of its own takes them at <webhookURL>/<handle>. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 
 
 #### IssueReportsSettings
@@ -2752,7 +2749,6 @@ documents, in the referring object's own namespace.
 _Appears in:_
 - [EngineSettings](#enginesettings)
 - [MCPServerAccess](#mcpserveraccess)
-- [MetaAdsIntegration](#metaadsintegration)
 - [ModuleIntegration](#moduleintegration)
 - [ModuleSetting](#modulesetting)
 - [ScheduleTarget](#scheduletarget)
@@ -3340,111 +3336,6 @@ _Appears in:_
 | `Enforce` | ManagementPolicyEnforce makes the operator the document's only<br />writer. The engine refuses every other credential a change to the<br />document (403 config_managed), the published access token and a person<br />signed in at its dashboard included, and its dashboard shows the<br />document read-only; a revision made some other way all the same (the<br />engine's own writes, or one made before the data pod restarted onto the<br />policy) is reported and overwritten.<br /> |
 | `Observe` | ManagementPolicyObserve renders and compares, and never writes; a<br />difference is reported only. The engine's own users may change the<br />document.<br /> |
 | `Seed` | ManagementPolicySeed writes the document once, into an engine that<br />has none, and then leaves it to the engine and its dashboard, whose<br />users may change it. Changes to the Company's children are ignored<br />afterwards and say so in their status.<br /> |
-
-
-#### MetaAdsIdentity
-
-_Underlying type:_ _string_
-
-MetaAdsIdentity is whose identity a seat's Meta Ads calls go as, which Meta
-records against each one. It maps onto Crewlet's identity (Own `own`,
-Company `company`). Own is the seat's own system user, which the engine
-makes with the company's admin token, or a person makes in Business
-settings; the engine checks it before keeping it and on every pass, and
-until it keeps one the seat reads Needs you on its dashboard. Company is the
-company's system user.
-
-_Validation:_
-- Enum: [Own Company]
-
-_Appears in:_
-- [MetaAdsSeatIntegration](#metaadsseatintegration)
-
-| Field | Description |
-| --- | --- |
-| `Own` |  |
-| `Company` |  |
-
-
-#### MetaAdsIntegration
-
-
-
-MetaAdsIntegration connects a company's Meta ad accounts through Meta's
-Marketing API, with the company's own Meta app. The engine holds one system
-user's tokens from that app and makes every call for the agents through
-Crewlet's own tools. No seat holds a token and no account is made for one. It
-maps onto Crewlet's integrations.meta_ads, which it turns on. Meta delivers
-nothing to the engine: the Integration has no webhook.
-
-
-
-_Appears in:_
-- [IntegrationSpec](#integrationspec)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `approverRefs` _[LocalObjectReference](#localobjectreference) array_ | approverRefs name the Human Seats asked first about a spend,<br />something customers see or an account change an agent asks for. Only<br />an administrator answers, at a fresh sign-in; unset asks every<br />administrator. Crewlet's `approvers`, which names a Seat by its handle;<br />the engine's dry run refuses an Agent seat. |  | MaxItems: 32 <br />Optional: \{\} <br /> |
-| `appID` _string_ | appID is the company's own Meta app's ID, its digits: a Business app<br />with the Marketing API product, whose tokens the engine holds.<br />Crewlet's `app_id`. |  | MaxLength: 20 <br />MinLength: 1 <br />Pattern: `^[0-9]+$` <br />Required: \{\} <br /> |
-| `appSecretSecretRef` _[SecretKeyReference](#secretkeyreference)_ | appSecretSecretRef is the Secret key holding the app's secret, from<br />its Basic settings. Every call carries a proof made with it, so turn<br />on Require App Secret in the app's Advanced settings. Crewlet's<br />`app_secret`, a credential position. |  | Required: \{\} <br /> |
-| `readTokenSecretRef` _[SecretKeyReference](#secretkeyreference)_ | readTokenSecretRef is the Secret key holding the token of the app's<br />Employee system user with ads_read and no permission that writes,<br />which every read goes through. Crewlet's `read_token`, a credential<br />position. |  | Required: \{\} <br /> |
-| `operateTokenSecretRef` _[SecretKeyReference](#secretkeyreference)_ | operateTokenSecretRef is the Secret key holding the same system user's<br />token with ads_management, for the changes agents make at once and the<br />spend and public acts an administrator allows. Unset, agents read<br />only. Crewlet's `operate_token`, a credential position. |  | Optional: \{\} <br /> |
-| `adminTokenSecretRef` _[SecretKeyReference](#secretkeyreference)_ | adminTokenSecretRef is the Secret key holding the same system user's<br />token with business_management, used only for an account change an<br />administrator allows (users, assets, catalogs, deletes), never for a<br />read or a change made at once. Crewlet's `admin_token`, a credential<br />position. |  | Optional: \{\} <br /> |
-| `adminSystemUserTokenSecretRef` _[SecretKeyReference](#secretkeyreference)_ | adminSystemUserTokenSecretRef is the Secret key holding the token of<br />the business's Admin system user, from the same app, with<br />business_management. The engine uses it only to make each agent's own<br />Employee system user (a Seat with identity Own), assign it the Seat's<br />ad accounts, and mint, renew and revoke its token, never for an<br />agent's call. Needs businessID. Unset, a person makes each agent's<br />system user in Business settings. Crewlet's<br />`admin_system_user_token`, a credential position. |  | Optional: \{\} <br /> |
-| `businessID` _string_ | businessID is the business portfolio's ID, its digits. When set, the<br />system user's ad accounts are read as this business's, and agents'<br />own system users are made in it. Crewlet's `business_id`. |  | MaxLength: 20 <br />MinLength: 1 <br />Pattern: `^[0-9]+$` <br />Optional: \{\} <br /> |
-| `adAccounts` _string array_ | adAccounts are the IDs of the ad accounts agents may be given, each<br />act_ and its digits, or its digits alone, which Crewlet reads as act_<br />and them; every Seat's adAccounts are among them. Unset is every ad<br />account the system user is assigned. Crewlet's `ad_accounts`. |  | MaxItems: 200 <br />items:MaxLength: 24 <br />items:MinLength: 1 <br />items:Pattern: `^(act_)?[0-9]\{1,20\}$` <br />Optional: \{\} <br /> |
-| `spend` _[GrowthSpend](#growthspend)_ | spend caps each ad account's daily capacity, in its own currency,<br />naming each ad account as act_ and its digits. An ad account without<br />both caps refuses every spend act. Crewlet's `spend`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
-
-
-#### MetaAdsLevel
-
-_Underlying type:_ _string_
-
-MetaAdsLevel is what a seat may do through the engine's Meta Ads tools on
-its ad accounts, least access first. It maps onto Crewlet's level (Read
-`read`, Operate `operate`, Administer `administer`). Read reads ad accounts,
-campaigns, ad sets, ads, creatives, audiences and insights; Operate adds, at
-once, a change that raises no spend and shows nobody anything new (a pause,
-a lowered budget or bid, a change nothing serves yet), and asking an
-administrator for any spend or anything customers see; Administer adds
-asking for account changes and deletes.
-
-_Validation:_
-- Enum: [Read Operate Administer]
-
-_Appears in:_
-- [MetaAdsSeatIntegration](#metaadsseatintegration)
-
-| Field | Description |
-| --- | --- |
-| `Read` |  |
-| `Operate` |  |
-| `Administer` |  |
-
-
-#### MetaAdsSeatIntegration
-
-
-
-MetaAdsSeatIntegration is a seat's access to Meta Ads. It maps onto
-Crewlet's role integrations.meta_ads and needs the company's Meta Ads
-Integration. The seat holds no token: the engine makes each call the seat
-asks for as the company's system user or, with identity Own, as the seat's
-own, within its level and ad accounts, and holds a spend, something
-customers see or an account change for an administrator.
-
-
-
-_Appears in:_
-- [SeatIntegrations](#seatintegrations)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `enabled` _boolean_ | enabled is whether the seat may use Meta Ads through the engine's<br />tools. Crewlet's `enabled`. |  | Required: \{\} <br /> |
-| `level` _[MetaAdsLevel](#metaadslevel)_ | level is what the seat may do on its ad accounts. Unset is Read.<br />Crewlet's `level`. |  | Enum: [Read Operate Administer] <br />Optional: \{\} <br /> |
-| `adAccounts` _string array_ | adAccounts are the IDs of the ad accounts the seat may touch, each<br />act_ and its digits, or its digits alone, which Crewlet reads as act_<br />and them; each once, in either spelling. They are among the<br />Integration's adAccounts where it lists them: the engine's dry run<br />refuses another. Required while the seat is on. Crewlet's<br />`ad_accounts`. |  | MaxItems: 200 <br />items:MaxLength: 24 <br />items:MinLength: 1 <br />items:Pattern: `^(act_)?[0-9]\{1,20\}$` <br />Optional: \{\} <br /> |
-| `businessResources` _boolean_ | businessResources lets the seat reach, within its level, what no ad<br />account owns (the business portfolio, Pages, Instagram accounts,<br />pixels, catalogs, apps, billing), and name it in a change. Unset is<br />false. Crewlet's `business_resources`. |  | Optional: \{\} <br /> |
-| `identity` _[MetaAdsIdentity](#metaadsidentity)_ | identity is whose identity the seat's calls go as: Own, its own system<br />user, or Company, the company's system user. Unset is Company.<br />Crewlet's `identity`. |  | Enum: [Own Company] <br />Optional: \{\} <br /> |
 
 
 #### ModuleIdentity
@@ -4514,7 +4405,6 @@ _Appears in:_
 | `jira` _[JiraSeatIntegration](#jiraseatintegration)_ | jira is the seat's access on Jira. |  | Optional: \{\} <br /> |
 | `confluence` _[ConfluenceSeatIntegration](#confluenceseatintegration)_ | confluence is the seat's access on Confluence. |  | Optional: \{\} <br /> |
 | `googleCloud` _[GoogleCloudSeatIntegration](#googlecloudseatintegration)_ | googleCloud is the seat's own service account on Google Cloud. |  | Optional: \{\} <br /> |
-| `metaAds` _[MetaAdsSeatIntegration](#metaadsseatintegration)_ | metaAds is the seat's access to Meta Ads, through the engine's tools. |  | Optional: \{\} <br /> |
 | `modules` _[ModuleSeatIntegration](#moduleseatintegration) array_ | modules is the seat's part in the modules the company connected, by<br />the connection's name. |  | MaxItems: 100 <br />Optional: \{\} <br /> |
 
 
@@ -4950,7 +4840,6 @@ _Appears in:_
 - [GoogleCloudIntegration](#googlecloudintegration)
 - [HarnessAuth](#harnessauth)
 - [JiraIntegration](#jiraintegration)
-- [MetaAdsIntegration](#metaadsintegration)
 - [ModuleSetting](#modulesetting)
 - [SeatCredentialSource](#seatcredentialsource)
 - [SecretValueSource](#secretvaluesource)

@@ -68,7 +68,6 @@ func companyCases() []companyCase {
 		{name: "chat"},
 		{name: "mcp-registry", advisories: agentsAlone},
 		{name: "google-cloud", advisories: with(agentsAlone, role0)},
-		{name: caseMetaAds, advisories: with(nil, role0)},
 		{name: caseModules, advisories: with([]advisory{
 			advisoryModuleUnread("board"), advisoryModuleUnread("orders"), advisoryModuleUnread("pager"), advisoryModuleUnread("rota"),
 			advisoryModuleUnread("shelf"),
@@ -196,11 +195,6 @@ func TestCompanyEveryCredentialPosition(t *testing.T) {
 		{"integrations.confluence.webhook_secret", "tenant-nimbus/confluence[webhookSecret]"},
 		{"integrations.confluence.webhook_token", "tenant-nimbus/confluence[webhookToken]"},
 		{"integrations.google_cloud.provisioning.federation_key", "tenant-nimbus/google-cloud[federationKey]"},
-		{"integrations.meta_ads.app_secret", "tenant-nimbus/meta-ads[appSecret]"},
-		{"integrations.meta_ads.read_token", "tenant-nimbus/meta-ads[readToken]"},
-		{"integrations.meta_ads.operate_token", "tenant-nimbus/meta-ads[operateToken]"},
-		{"integrations.meta_ads.admin_token", "tenant-nimbus/meta-ads[adminToken]"},
-		{"integrations.meta_ads.admin_system_user_token", "tenant-nimbus/meta-ads[adminSystemUserToken]"},
 		{"integrations.atlassian.api_key", "tenant-nimbus/atlassian[apiKey]"},
 		{"integrations.pager.settings.api_key", "tenant-nimbus/pager[apiKey]"},
 	}
