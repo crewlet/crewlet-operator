@@ -352,8 +352,6 @@ const (
 	// so no declaration read here showed it, and the windows missed it until
 	// gitLaneRead.
 	gitletRead = "v0.1.1-0.20261025200628-15c2f1a96275"
-	// casTimerRead: casRetry takes its wait from a test seam; production waits are unchanged.
-	casTimerRead = "v0.1.1-0.20261115154517-04e2e48dda3d"
 
 	// gitLaneRead is crewlet/crewlet#298's engine with the estate service's
 	// git lane, on which a node with the gitlet role answers the git reads of
@@ -568,11 +566,13 @@ const (
 	scatterGo         = "internal/queue/jetstream/scatter.go"
 	stateLogGo        = "internal/engine/statelog.go"
 	backendsGo        = "internal/engine/backends.go"
+	filesRecordGo     = "internal/engine/objectbackends.go"
+	filesRecordKVGo   = "internal/coord/kv/objectbackends.go"
+	recordClassGo     = "internal/coord/kv/modelrecords.go"
 	leftConsumersGo   = "internal/engine/leftconsumers.go"
 	walkGo            = "internal/coord/kv/walk.go"
 	positionsGo       = "internal/coord/kv/positions.go"
 	fleetGo           = "internal/coord/kv/fleet.go"
-	casLineGo         = "internal/coord/kv/casline.go"
 	settleGo          = "internal/coord/kv/settle.go"
 	bucketWatchGo     = "internal/coord/kv/bucketwatch.go"
 	harnessPendingGo  = "internal/coord/kv/harnesspending.go"
@@ -1284,6 +1284,23 @@ const (
 	//     positionsHolding declares removals where it declared retirements, both
 	//     small values.
 	nodeRemovalRead = "v0.1.1-0.20261229000507-d1938806af6e"
+	// filesRecordRead is crewlet/crewlet#4164's engine, where the fleet's record
+	// of its object store says where the company's files are: the store that new
+	// ones go into, and any other that still holds some, each by the settings
+	// that say which one it is.
+	//   - AgreeObjectBackend created the record or read it back. agreeObjects
+	//     reads it first, creates it only where nobody has, and reads it again
+	//     where another node came first: 5 s more, so a data pod's floors go to
+	//     1848 and 1988 s, and a seat pod's to 1304 and 1358 s;
+	//   - its tries are recordTries now, no longer casRetry's attempts, and still
+	//     a boot meets one;
+	//   - it lies in the positions register and no longer in the objects bucket,
+	//     both of which hold a small value (positionsHolding);
+	//   - the engine holds the settings to 5 KiB (MaxObjectBackendBytes), so the
+	//     record's crossings on S3 are at most 4.49 s where they were 7.78;
+	//   - settledBucket.update hands its publish to settledBucket.write, which
+	//     another write is conditioned with too, one that no boot makes.
+	filesRecordRead = "v0.1.1-0.20261229032505-f550adc4faf0"
 	// fleetStampsRead is crewlet/crewlet#2519's head, where the tool bridge's
 	// Build and BuildOtelReceiver each take the fleet's clock their tokens are
 	// minted and judged by (crewlet's internal/fleettime): it changes no
@@ -1428,12 +1445,6 @@ const (
 	// backups there as free, for they go as it fills. That is one statfs as before
 	// and a directory read, and asks the network nothing, so no window moves.
 	ownBackupsRead = "v0.1.1-0.20261222215346-8910cef228ba"
-	// backupCopiesRead is crewlet/crewlet#3164's engine, where a data node copies
-	// its backups to a bucket. openObjects takes the files' bucket from
-	// bucketConfig, which both buckets' clients are opened with, and sets the
-	// same fields with the same bounds: what it asks at boot does not move. The
-	// backups' own bucket is opened beside the schedule, and no boot waits for it.
-	backupCopiesRead = "v0.1.1-0.20261222221910-18db60ee4687"
 	// trimmedSinceRead is crewlet/crewlet#3147's engine, where the trim says when
 	// the newest record it removed was stored. Verifying a checkpoint of the
 	// usage log can also read that, the trim's row, and that is not the log
@@ -2163,9 +2174,9 @@ var bootWindows = []string{
 // boot's read of the company's secrets, which waits out a store that does not
 // answer for as long as the boot lives, as the pages that say what a boot
 // does after /health answers 200 state. One more is a wait the engine bounds
-// by no time, which the windows count as a boot meets it: the agreement of
-// the object store's fleet record, bounded by a number of attempts
-// (casRetry, fleetCASAttempts), counted at the one attempt a boot meets
+// by no time, which the windows count as a boot meets it: the writing of the
+// fleet's record of where the company's files are (agreeObjects), bounded by
+// a number of tries (recordTries), counted at the one try a boot meets
 // unless someone removes the record meanwhile. How long a read a step makes
 // may wait is read down to the function that bounds it, for every read the
 // engine asks again while nobody answers it (hedge): ReadBoundedWith holds
@@ -2197,12 +2208,13 @@ var bootWindows = []string{
 // reach the queue's connection ((*Queue).DomainLog, (*Queue).leaderCarries):
 // a leaf's own connection, and never a member's (linkOf), so a data pod's
 // read of a record is its stream leader's. Each read of one key the windows
-// count, of the key's live value ((*FleetStore).get, getLatest,
-// (*leaderReader).live), in a round of a create ((*FleetStore).create,
-// createKey) or as a certified listing's read back, is one leader read of
-// the key's newest message ((*leaderReader).last, (*Leader).Last). Every
-// write the windows count is read down to its bound as well: the
-// admission's and each round of that create's, before its read. Each is a
+// count, of the key's live value ((*FleetStore).get, entryClass.read,
+// getLatest, (*leaderReader).live), in a round of a create
+// ((*FleetStore).create, createKey) or as a certified listing's read back,
+// is one leader read of the key's newest message ((*leaderReader).last,
+// (*Leader).Last). Every write the windows count is read down to its bound
+// as well: the admission's and each round of that create's, before its
+// read. Each is a
 // write of a settled bucket, its value held first to what one key holds
 // without a request (settledBucket.carriedBack), which only ever ends a write
 // sooner, and given its budget's whole bound at once where its caller set no
@@ -2219,14 +2231,13 @@ var bootWindows = []string{
 // (*Sends).Pause it waits in). Whether a node's connection
 // crosses a link is read where the engine decides it for the coordination
 // store (coordinationStoresOf, coordinationReach, acrossLink), and what the
-// agreement's writes carry where the record is named (objectBackendKey,
-// StoreObjects.Identity). The objects bucket the agreement writes holds every
-// key as a small value (objectsHolding, smallValue, SmallValueBytes), so the
-// record is read at the term and its write held to a bound the widest record
-// the API admits fits. That bucket is settled where the fleet store opens it
-// (OpenFleet), with that holding and the reach the store was opened with,
-// which is not read here: it changes with every bucket the fleet store gains.
-// Crewlet's
+// writes of that record carry where it is made (StoreObjects.Recorded, with
+// the bound of MaxObjectBackendBytes). The positions register, which it lies
+// in, holds it as a small value (positionsHolding, smallValue,
+// SmallValueBytes), so it is read at the term. That bucket is settled where
+// the fleet store opens it (OpenFleet), with that holding and the reach the
+// store was opened with, which is not read here: it changes with every bucket
+// the fleet store gains. Crewlet's
 // TestAConditionalWriteIsAnsweredByWhatTheLeaderDecided requires that bucket
 // to be settled, and its
 // TestAListingAcrossALeafsLinkIsWaitedForAsLongAsItsBytesTakeToCross requires
@@ -3601,14 +3612,62 @@ var mirrored = []mirror{
 		read:   addressShapeRead,
 	},
 	{
-		file: "internal/coord/kv/objects.go", name: "(*FleetStore).AgreeObjectBackend",
+		file: filesRecordGo, name: "agreeObjects",
 		against: bootWindows,
-		decides: "the object store's fleet record is created, or read back, in casRetry's attempts, each a create " +
-			"(createKey) and a leader read at the request term, the create's writes given their record's crossings " +
-			"besides across a link, and an attempt is lost only to a record removed between the create's refusal and " +
-			"the read",
-		digest: "22378d242561f7e5c397fe5d5e9a184f947ec8144ba0908b33aa85e5d2281d95",
-		read:   writeCrossingRead,
+		decides: "a start reads the fleet's record of where the company's files are, creates it where nobody has, and " +
+			"reads it again where another's create came first",
+		digest: "55ee01e32c7c29ec1fdc299b4d041eb3b68ee2ce982f116856dcd246863a92f1",
+		read:   filesRecordRead,
+	},
+	{
+		file: filesRecordGo, name: "recordTries",
+		against: bootWindows,
+		decides: "a number of tries bounds that, and no time",
+		digest:  "31039060e35bfcfde2766e39408f41bb4fe16e68b1d76303490b8651f093ee7c",
+		read:    filesRecordRead,
+	},
+	{
+		file: filesRecordKVGo, name: "(*FleetStore).ObjectBackends",
+		against: bootWindows,
+		decides: "the record is read as its class reads its one entry (entryClass.read)",
+		digest:  "d21f323f81c5dbcea26ec5e9bc4d261235bbd74bdb15569683dab9326471fd06",
+		read:    filesRecordRead,
+	},
+	{
+		file: filesRecordKVGo, name: "(*FleetStore).SetObjectBackends",
+		against: bootWindows,
+		decides: "a record that was never read is created, by its class's create of its one entry (entryClass.create)",
+		digest:  "4cf6040d976a0327068ccd62b6acbac2c67fc67b3c594548e8512a487a782220",
+		read:    filesRecordRead,
+	},
+	{
+		file: recordClassGo, name: "entryClass.read",
+		against: bootWindows,
+		decides: "a class's entry is read from the stream's leader (getLatest)",
+		digest:  "ee3fd95aef9055e95a20c35d84722c1908d40dc12f900584f6aedccef52d16f2",
+		read:    filesRecordRead,
+	},
+	{
+		file: recordClassGo, name: "entryClass.readBy",
+		against: bootWindows,
+		decides: "that is the one read of its key",
+		digest:  "b1affb58974304f465267bed06d8ae070a8a03f6cc94f839437ae1dc0e349ca5",
+		read:    filesRecordRead,
+	},
+	{
+		file: recordClassGo, name: "entryClass.create",
+		against: bootWindows,
+		decides: "a class's entry is created by one create of its key ((*FleetStore).create), and one that is there " +
+			"already is left to the caller",
+		digest: "5e30f0d5d86ba862a136646a64bec257ce470b545144a0839599153d8d861608",
+		read:   filesRecordRead,
+	},
+	{
+		file: "internal/coord/objectbackends.go", name: "MaxObjectBackendBytes",
+		against: bootWindows,
+		decides: "the settings that say which object store it is take at most 5 KiB of the record",
+		digest:  "31d9137e085adffa36815ad18237aa6b06859829966e480865d7014011687192",
+		read:    filesRecordRead,
 	},
 	{
 		file: positionsGo, name: "(*FleetStore).Floor",
@@ -3819,10 +3878,11 @@ var mirrored = []mirror{
 	{
 		file: backendsGo, name: "openObjects",
 		against: bootWindows,
-		decides: "the object store agrees the fleet's backend on the boot's own context, under no ceiling, then " +
-			"opens the nats bucket under a sequence ceiling of its own or probes the S3 bucket",
-		digest: "2e2ee7f8d6c00a913316ac6cc6816e3ffb6d21a5d188a09f3a3369e5ab3ca15d",
-		read:   backupCopiesRead,
+		decides: "the object store is held to the fleet's record of where the company's files are on the boot's own " +
+			"context, under no ceiling, then opens the nats bucket under a sequence ceiling of its own or probes the " +
+			"S3 bucket",
+		digest: "2a282e15164549af3b47cac75c622588e385432765d8b3b58fccec60234f5b3b",
+		read:   filesRecordRead,
 	},
 	{
 		file: "internal/engine/core.go", name: "(*Engine).startCore",
@@ -4847,21 +4907,6 @@ var mirrored = []mirror{
 		read:   joinAnswerRead,
 	},
 	{
-		file: casLineGo, name: "casRetry",
-		against: bootWindows,
-		decides: "a fleet write is attempted again only after it lost a race, at most fleetCASAttempts times, after a " +
-			"wait that grows with every attempt lost, and no time bounds the whole",
-		digest: "197848246777cfb876f279915a0882fc281f579255b155bf79c71bc95d15f601",
-		read:   casTimerRead,
-	},
-	{
-		file: casLineGo, name: "fleetCASAttempts",
-		against: bootWindows,
-		decides: "the engine's one bound on a fleet write it attempts again is a number of attempts",
-		digest:  "b614f3a6b04f29bc7eabb16fdd28b9fe29f2dc0b0448e3f0fa47908d72b73505",
-		read:    gitletRead,
-	},
-	{
 		file: fleetGo, name: "(*FleetStore).create",
 		against: bootWindows,
 		decides: "the fleet store's create of one key is one createKey on the store's client, stating no standing",
@@ -4937,21 +4982,13 @@ var mirrored = []mirror{
 		read:   everyKeyClassedRead,
 	},
 	{
-		file: settleGo, name: "objectsHolding",
-		against: bootWindows,
-		decides: "the objects bucket holds every key, the object store's fleet record among them, as a small " +
-			"value: its writes held to coord.SmallValueBytes and its reads at the term",
-		digest: "1b1070efe6dd84b7bdc84b3000f4ea1cae04b64551e0037545c5e7cba889c9a8",
-		read:   everyKeyClassedRead,
-	},
-	{
 		file: settleGo, name: "positionsHolding",
 		against: bootWindows,
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
-			"them a small class read at the term, and a key none matches is a small value; the nodes away, which a " +
-			"boot reads inside takeOver's bound alone, are more",
-		digest: "b92023235974de21224d10ac0630f36bb23419931ed3d5ddca3bc6046729d454",
-		read:   nodeRemovalRead,
+			"them a small class read at the term, as where the company's files are is, and a key none matches is a " +
+			"small value; the nodes away, which a boot reads inside takeOver's bound alone, are more",
+		digest: "9242f7f2a56a300962f1fbb9600faf214b9a70696a799d5b8000cf106b6544f3",
+		read:   filesRecordRead,
 	},
 	{
 		file: settleGo, name: "runValue",
@@ -5002,12 +5039,19 @@ var mirrored = []mirror{
 	{
 		file: settleGo, name: "settledBucket.update",
 		against: bootWindows,
+		decides: "that update is the bucket's one write (settledBucket.write), conditioned on its key's revision",
+		digest:  "691b40c2c254e724527fbb7282ccfe645aa1d4f63f19be269384a1c3b221bd8d",
+		read:    filesRecordRead,
+	},
+	{
+		file: settleGo, name: "settledBucket.write",
+		against: bootWindows,
 		decides: "a settled bucket's conditional write holds its value, and what its header counts beside it, to its " +
 			"key's class first (settledBucket.carriedBack), and is then one settle of one publish of the value, " +
-			"conditioned on its revision, on the subject the client's own update writes (putSubject), carrying in " +
+			"on the condition it is handed, on the subject the client's own update writes (putSubject), carrying in " +
 			"the same message the header it is handed: a run's standing, or a waiting capture's head",
-		digest: "5c3cc0d75eacf4667e45d19520b2ef5937a3ecd9b691d106560fe3507eab0ba0",
-		read:   harnessQueueRead,
+		digest: "45249221ec89d0f74178ce2f5382a265e4c9ed7171333844f62ffd1ca545bc5a",
+		read:   filesRecordRead,
 	},
 	{
 		file: walkGo, name: "putSubject",
@@ -5192,19 +5236,12 @@ var mirrored = []mirror{
 		read:   writeCrossingRead,
 	},
 	{
-		file: "internal/coord/kv/objects.go", name: "objectBackendKey",
+		file: "internal/config/objects.go", name: "StoreObjects.Recorded",
 		against: bootWindows,
-		decides: "the object store's fleet record is kept under the key backend",
-		digest:  "89c5a2e3566b3bd7a19e62d88c1a073239781716df01141a662d5bb053c71dec",
-		read:    writeCrossingRead,
-	},
-	{
-		file: "internal/config/objects.go", name: "StoreObjects.Identity",
-		against: bootWindows,
-		decides: "the object store's fleet record is nats on the event stream, and s3:<endpoint>/<bucket>/<prefix> " +
-			"on S3, the endpoint without a trailing /",
-		digest: "77b900dbf7ea6825f964f7efbfc728ba1822fe7467cb84819b35ded7a4a5867f",
-		read:   writeCrossingRead,
+		decides: "the record holds the settings that say which object store it is, in JSON: the backend, named where " +
+			"none is set, and on S3 how its bucket is found, with no credential",
+		digest: "3cb96c5e600931e9844c59246b813b778c77d53d876821fdf1434d6c9bccfc50",
+		read:   filesRecordRead,
 	},
 	{
 		file: natsObjGo, name: "open",
