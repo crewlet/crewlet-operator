@@ -89,14 +89,6 @@ const (
 	lenaAtlassianCloudID = "557058:0d3b7c6e-2a41-4c8f-9e1d-5b6a7c8d9e0f"
 )
 
-// caseMetaAds is the Meta Ads case, and the name of the Integration the
-// engine case gives the sample company.
-const caseMetaAds = "meta-ads"
-
-// secondApproverAt is where the engine refuses a growth block's second
-// approver.
-const secondApproverAt = "approvers[1]"
-
 // keyApprovers is the key of a connection's approvers.
 const keyApprovers = "approvers"
 

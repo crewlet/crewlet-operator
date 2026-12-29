@@ -454,13 +454,6 @@ func (r *renderer) roleIntegrations(s *v1alpha1.Seat) roleIntegrationsDoc {
 			Enabled: *c.Enabled, SpaceRole: c.SpaceRole, Operations: c.Operations, Spaces: c.Spaces,
 		}
 	}
-	if m := &in.MetaAds; m.Enabled != nil {
-		doc.MetaAds = &roleMetaAdsDoc{
-			Enabled: *m.Enabled, Level: metaAdsLevel(m.Level), AdAccounts: m.AdAccounts,
-			BusinessResources: m.BusinessResources != nil && *m.BusinessResources,
-			Identity:          metaAdsIdentity(m.Identity),
-		}
-	}
 	doc.Connections = r.roleConnections(s)
 	return doc
 }

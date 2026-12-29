@@ -800,7 +800,6 @@ Crewlet looks for it.
 | Integration | Tool server | Runtime | In the image |
 |---|---|---|---|
 | Jira, Confluence, an Atlassian organization | [`mcp-atlassian`](https://pypi.org/project/mcp-atlassian/), from PyPI, one server for both products | Python | `/usr/local/bin/mcp-atlassian` |
-| Meta Ads | none: the engine's own tools make every call, with the company's system user; Meta's own Ads MCP server is refused beside it ([Meta Ads](integrations.md#meta-ads)) | none | nothing |
 
 The servers below write their settings out as values ([Settings and
 credentials](#settings-and-credentials)). Each seat's own credential reaches its

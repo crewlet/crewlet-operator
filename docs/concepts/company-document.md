@@ -41,7 +41,7 @@ handle, and model providers and tool servers by name.
 | `EngineClass` | `providers.llm.<name>` for each of its `platformLLMProviders`, when the Company sets `spec.llm.usePlatformProviders`; its `state_dir` is `/var/lib/crewlet/llm-harness-platform/<name>`, on the data volume |
 | `LLMProvider` | `providers.llm.<metadata.name>`; its `state_dir` is `/var/lib/crewlet/llm-harness/<loginName>`, on the data volume |
 | `MCPServer` | one entry of `mcp_servers`, named by its `metadata.name` |
-| `Integration` | one of `integrations.jira`, `confluence`, `meta_ads` and `atlassian`, or a module's connection, by its name; a Seat it names (a module's `approverRefs`) by the seat's handle |
+| `Integration` | one of `integrations.jira`, `confluence` and `atlassian`, or a module's connection, by its name; a Seat it names (a module's `approverRefs`) by the seat's handle |
 | `Unit` | one entry of `units`, or of its parent's `children` |
 | `Seat` | one entry of its Unit's `roles`, or of the top-level `roles` when it has no Unit; its `spec.integrations` are the role's `integrations`, one block per vendor or connected module, each with its `enabled`, and without the credentials it gives a module, which the operator hands to the engine apart |
 | `Schedule` | one entry of the `schedules` of the Seat's role or the Unit it targets, named by its `metadata.name` |
@@ -577,7 +577,6 @@ that holds the reference:
 | `Integration`, `Seat` | a module's connection is named like one of the engine's own integrations, whose block it would be read as | `Conflict` | Harm |
 | `Integration`, `Seat` | a module setting's `seatRef` names a Seat that does not exist: the answer would go to whichever seat takes the name later | `RefNotFound` | Harm |
 | `Integration` | A module's `approverRefs` names a Seat that does not exist, or an Agent seat: only a person is asked to approve an agent's held acts | `RefNotFound`, `AgentSeat` | Engine |
-| `Integration` | Meta Ads' `approverRefs` names a Seat that does not exist: Crewlet asks only a person's seat first, and the asks would go to whichever seat took the name as its handle later | `RefNotFound` | Engine |
 | `MCPServer` | `access.unitRefs`, `access.seatRefs` or `access.exceptSeatRefs` names a Unit or a Seat that does not exist, or a Human seat: Crewlet refuses a grant naming what its chart does not hold, which would reach whichever object takes the name later, and a person, who runs no tools | `RefNotFound`, `HumanSeat` | Engine |
 | `Schedule` | `target.seatRef` or `target.unitRef` names a Seat or Unit that does not exist: a schedule is written inside the entry of what runs it, so the document has no place for it | `RefNotFound` | Engine |
 | `Schedule` | `target.seatRef` names a Human seat | `HumanSeat` | Engine |

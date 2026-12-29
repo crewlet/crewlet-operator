@@ -1036,8 +1036,8 @@ const (
 	// toolBindingGo is where the engine names the seat credential kinds.
 	toolBindingGo = "internal/config/toolbinding.go"
 	// growthCapsRead is the engine at 839759fe42 (crewlet/crewlet#1894), where the
-	// shared rules over a growth block's spending caps and the shapes of an amount
-	// and a currency were read.
+	// rules over a block's spending caps and the shapes of an amount and a
+	// currency were read.
 	growthCapsRead = "v0.1.1-0.20261122154439-839759fe422c"
 	// orgLimitsGo is where the engine resolves what the limits on the way
 	// down to a seat hold each server to, and mcpLimitsGo where it refuses
@@ -1057,29 +1057,11 @@ const (
 	commonTypesGo = "api/v1alpha1/common_types.go"
 	// integrationTypesGo is the Integration API.
 	integrationTypesGo = "api/v1alpha1/integration_types.go"
-	// growthRead is crewlet's growth framework, read on crewlet's main at
-	// 23fac08c10: the levels every growth lane's seat holds.
-	growthRead    = "v0.1.1-0.20261121190018-23fac08c105f"
+	// growthGo is where the engine holds a connection's spending caps to their
+	// rules, and growthMoneyGo where it states the shapes of an amount and a
+	// currency.
 	growthGo      = "internal/config/growth.go"
-	growthClassGo = "internal/growth/class.go"
 	growthMoneyGo = "internal/growth/money.go"
-	// metaAdsRead is crewlet's Meta Ads integration, read on crewlet's main at
-	// a9860da817, the merge that lands it (crewlet/crewlet#1851): the meta_ads
-	// block and seat lane,
-	// whose agents must name ad accounts. It joins the lanes and no seat
-	// credential kind, since the engine makes every call. Its seat levels are
-	// every growth lane's, its spend caps the growth framework's, whose shapes
-	// growthMoneyGo states, and its ad accounts Meta's act_ and digits, bare
-	// digits read as act_ and them. The tokens it renews are sealed under
-	// growth/, a namespace of the engine's own, which no name of the operator's
-	// (K8S_ and no slash) can enter.
-	metaAdsRead = "v0.1.1-0.20261122121850-a9860da8174f"
-	metaAdsGo   = "internal/config/metaads.go"
-	// metaAdsIdentityRead is crewlet/crewlet#1961, which gives a Meta Ads
-	// agent its own system user, made with the business's Admin system
-	// user's token: a new credential position the block holds only beside
-	// its business ID, which the API's CEL copies.
-	metaAdsIdentityRead = "v0.1.1-0.20261123035210-18ce07e49e1b"
 	// answerBudgetRead is crewlet's main at 293cfc9978, after crewlet/crewlet#1845
 	// held every payload answer to one node-wide byte budget: each answerer
 	// acquires inside the answer it registers, and every registration below
@@ -1250,11 +1232,10 @@ const (
 	// noGitHubRead is where Lanes and SeatCredentialKinds lose GitHub, an
 	// installed module since, and seatFields the values of a seat's app.
 	noGitHubRead = "v0.1.1-0.20261228100811-da81003f9646"
-	// noGooglePlayRead is where Lanes, without AdMob and AdSense already, loses
-	// Google Play: installed modules all, since. The positions register loses its
-	// class of the agents' second Google accounts, a small value that no boot
-	// lists, so no boot window moves.
-	noGooglePlayRead = "v0.1.1-0.20261228213419-e8643bb58d08"
+	// noMetaAdsRead is where Lanes loses Meta Ads, an installed module since as
+	// Google Play, AdMob and AdSense are, and SeatScopeRequired asks
+	// scopeRequiredLanes alone.
+	noMetaAdsRead = "v0.1.1-0.20261228220520-7f6a1a1d4e2f"
 	// noGoogleCloudRead is where Lanes, SeatCredentialKinds, SeatFields and
 	// scopeRequiredLanes lose Google Cloud, an installed module since.
 	noGoogleCloudRead = "v0.1.1-0.@@@"
@@ -1279,6 +1260,16 @@ const (
 	//   - New ends with startRoutedDirectory: raising the bucket went on beside the
 	//     boot and was counted by no window.
 	fleetSizesRead = "v0.1.1-0.20261228125213-6903c87a2ef2"
+	// nodeRemovalRead is crewlet/crewlet#4137's engine, where one request removes a
+	// node from the fleet, which stays down from then on. No boot window moves:
+	//   - whether the node was removed is asked before it makes its streams, under
+	//     the ceiling that those are made under and that the windows count whole;
+	//   - its broker is started by Join, which asks nothing more and starts no server
+	//     over unless that is a member of a cluster, as no pod's is;
+	//   - what it says of itself names its roles, which it reads nowhere, and
+	//     positionsHolding declares removals where it declared retirements, both
+	//     small values.
+	nodeRemovalRead = "v0.1.1-0.20261229000507-d1938806af6e"
 	// fleetStampsRead is crewlet/crewlet#2519's head, where the tool bridge's
 	// Build and BuildOtelReceiver each take the fleet's clock their tokens are
 	// minted and judged by (crewlet's internal/fleettime): it changes no
@@ -1751,14 +1742,9 @@ const (
 	maintenanceModeGo = "internal/engine/maintenance_mode.go"
 )
 
-// seatAccess is every operator file that copies a vendor's fixed set of what
-// a seat may hold: the Seat API, which offers and refuses it, the render,
-// which writes it in the vendor's identifiers, and the guide that lists it.
 // keptBoxesCopies are the operator files that render the kept boxes' budget
 // from an engine pod's sandboxes limit, or say how.
 var keptBoxesCopies = []string{"internal/render/keptboxes.go", engineClassGo, runtimeMd}
-
-var seatAccess = []string{seatTypesGo, "internal/render/org.go", renderEnumsGo, integrationsMd}
 
 // adr0008Md is the record of where a seat's executor runs, and
 // credentialsConceptMd the page that says what reaches an engine pod and a
@@ -3824,8 +3810,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a data node starts its state logs, then makes the queue for harness memory of what they leave, " +
 			"before it reports itself recovered",
-		digest: "415aa4d1a4c0c0d9ef40ef3c693491dd202e914756cc39e0787e0e724128b903",
-		read:   chatSendersRead,
+		digest: "174be6918bb70e4a1b6eb5bcf0ac070d4a5c76e5dd404fe5458a7bad84ffbe4a",
+		read:   nodeRemovalRead,
 	},
 	{
 		file: backendsGo, name: "(*Engine).keepHarnessPending",
@@ -3955,8 +3941,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a node answers for itself in two steps, one after the other: what the process before it owed, and " +
 			"the orders it takes",
-		digest: "e57b118bd7b453af2ba59bd18efa06e1236b2539fd047b2ce283e2c9e804ed71",
-		read:   nodeJudgedRead,
+		digest: "e3993093a09d139f7738fec1794c9dd5fe436a47fe397c38217e8e0a8a40da2b",
+		read:   nodeRemovalRead,
 	},
 	{
 		file: "internal/engine/away.go", name: "(*awayKept).takeOver",
@@ -4388,10 +4374,10 @@ var mirrored = []mirror{
 	{
 		file: queueGo, name: "(*Queue).ensureStreams",
 		against: bootWindows,
-		decides: "what the whole fleet has set is read, and the engine's streams are provisioned, under one sequence " +
-			"ceiling",
-		digest: "304fc1d830e1f0becc1fca60f1d2a465c185d5f6f8f5a13eaba90bf8eb8871f4",
-		read:   fleetSettingsRead,
+		decides: "whether this node was removed is asked, what the whole fleet has set is read, and the engine's " +
+			"streams are provisioned, under one sequence ceiling",
+		digest: "3d3dbc0c269a4bf7888e1cba46384a45dfb919658cb96c832a296a9fda97cc7f",
+		read:   nodeRemovalRead,
 	},
 	{
 		file: queueGo, name: "Config.Clustered",
@@ -4945,8 +4931,8 @@ var mirrored = []mirror{
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, and a key none matches is a small value; the nodes away, which a " +
 			"boot reads inside takeOver's bound alone, are more",
-		digest: "33eb59d3a737e941e25012ca60895287bbdf435751887a02e650ea306cfb02b0",
-		read:   noGooglePlayRead,
+		digest: "b92023235974de21224d10ac0630f36bb23419931ed3d5ddca3bc6046729d454",
+		read:   nodeRemovalRead,
 	},
 	{
 		file: settleGo, name: "runValue",
@@ -5233,9 +5219,9 @@ var mirrored = []mirror{
 	{
 		file: "internal/seataccess/seataccess.go", name: "Lanes",
 		against: []string{renderCompanyGo, seatTypesGo},
-		decides: "a seat holds per-seat access on the lanes jira, confluence, " +
-			"ssh and meta_ads; no Seat renders an ssh block, as v1alpha1 does not offer the SSH integration",
-		digest: "ddf1ea039fcb29ab35d80446d0bf99012161fd130db9bfa2ed66f7fd1417b05a",
+		decides: "a seat holds per-seat access on the lanes jira, confluence and " +
+			"ssh; no Seat renders an ssh block, as v1alpha1 does not offer the SSH integration",
+		digest: "94eedae42d80d5959686f3e2298c8c792c08264d0f24eb71f0e918f69bd0243b",
 		read:   noGoogleCloudRead,
 	},
 	{
@@ -5334,7 +5320,7 @@ var mirrored = []mirror{
 	{
 		file: growthGo, name: "(*GrowthSpend).validate",
 		against: []string{integrationTypesGo, integrationsMd},
-		decides: "a growth block caps at most 200 accounts, each named, once, with an ISO 4217 currency and " +
+		decides: "a connection caps at most 200 accounts, each named, once, with an ISO 4217 currency and " +
 			"decimal amounts, its per-change cap no more than its daily one, which the engine's dry run alone holds",
 		digest: "120f8c91dc0ddd2523515928840b720770bdd07054a9dcb47072b585fe5b9d7a",
 		read:   growthCapsRead,
@@ -5342,7 +5328,7 @@ var mirrored = []mirror{
 	{
 		file: growthGo, name: "growthMaxCapAccounts",
 		against: []string{integrationTypesGo, integrationsMd},
-		decides: "a growth block caps at most 200 accounts, which spend.accounts copies",
+		decides: "a connection caps at most 200 accounts, which spend.accounts copies",
 		digest:  "00d6f2c0aa3602679d798b928f4412d5229e534bf319a201c166d4780362b033",
 		read:    growthCapsRead,
 	},
@@ -5360,102 +5346,15 @@ var mirrored = []mirror{
 		digest:  "d3e5bab823eac32b6428c3c19415892e971797ebb9b9da68fd8e214a7869560b",
 		read:    growthCapsRead,
 	},
-
 	{
-		file: growthClassGo, name: "Levels",
-		against: seatAccess,
-		decides: "a seat's Meta Ads levels, as every growth lane's, are read, operate or administer, least " +
-			"access first, an unset level reading as read",
-		digest: "9c0f26af7e67910583617fe4862cbb1d45a00c69fcecba10f9e0c55bd08a5709",
-		read:   growthRead,
-	},
-	{
-		// THE GROWTH LANES' SCOPE RULE, which scopeRequiredLanes does not
-		// list: a lane added there or here moves one of the two digests.
+		// THE SCOPE RULE ITSELF, whose lanes are scopeRequiredLanes': a lane
+		// added there or here moves one of the two digests.
 		file: roleAccessGo, name: "SeatScopeRequired",
 		against: []string{seatTypesGo, integrationsMd},
-		decides: "a seat on at meta_ads, as at every growth lane, must name at least one ad account, which the " +
-			"MetaAdsSeatIntegration adAccounts rule requires",
-		digest: "b0705867f921373d8b8762698b06b8705ce89f498e827d8a540e9d3bf94be732",
-		read:   metaAdsRead,
-	},
-	{
-		file: growthClassGo, name: "LevelOf",
-		against: seatAccess,
-		decides: "a seat's Meta Ads block that names no level reads as read",
-		digest:  "1fe2a76a61feb6c7a06450d6f0084cd85597336ab38a61c8312c244fa5e61a9f",
-		read:    growthRead,
-	},
-
-	{
-		// THE SHAPES THE API'S PATTERNS COPY, each a value the engine
-		// refuses otherwise: an Integration or a Seat the API admits outside
-		// one would be held with EngineRefuses rather than refused on write.
-		file: metaAdsGo, name: "metaDigits",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "a Meta app ID and a business portfolio ID are 1 to 20 digits",
-		digest:  "5c86928b5b765d50731a5ef45dec24380c88ab75640b072e467a33c643f7b8ab",
-		read:    metaAdsRead,
-	},
-	{
-		file: metaAdsGo, name: "metaAdAccount",
-		against: []string{integrationTypesGo, seatTypesGo, integrationsMd},
-		decides: "a Meta ad account ID, the Integration's and a seat's, is act_ and 1 to 20 digits, or the digits " +
-			"alone",
-		digest: "0142b861254924a214df185092efe50ce7444dc29aa049854c43bf9c8382c847",
-		read:   metaAdsRead,
-	},
-	{
-		file: metaAdsGo, name: "MetaAdAccountID",
-		against: []string{integrationTypesGo, seatTypesGo, integrationsMd},
-		decides: "an ad account named by its digits alone is act_ and them, so a cap on act_ and its digits is " +
-			"among an adAccounts entry of its digits alone, and a seat naming both spellings names one ad account " +
-			"twice",
-		digest: "19f9fd4cff4d54a8c23c7d01339007b618c3d085abf6567b2e2c3449ad35f2ff",
-		read:   metaAdsRead,
-	},
-	{
-		// THE RULES THE API'S CEL COPIES from the block's validation and the
-		// seat's: the patterns above say what each value is, these what the
-		// values say together.
-		file: metaAdsGo, name: "(*MetaAds).validate",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "a Meta Ads block's ad accounts are ad account IDs; a spend cap names an ad account as act_ and " +
-			"its digits, among ad_accounts where the block lists them; the app and business IDs are digits; each " +
-			"credential is a whole reference; an admin system user token needs the business ID; and a block that is " +
-			"on names its app ID, app secret and read token",
-		digest: "351bc5f78b8ab152b7ab5e638cecad5ce515f60f5b517d969ad5a766e572a05d",
-		read:   metaAdsIdentityRead,
-	},
-	{
-		file: metaAdsGo, name: "(*Company).checkMetaAds",
-		against: []string{seatTypesGo, integrationsMd},
-		decides: "a seat's Meta Ads level is read, operate or administer, and its ad accounts are ad account IDs, " +
-			"each once in either spelling, among the company's ad accounts where it lists them, which the engine's " +
-			"dry run alone refuses",
-		digest: "61187d716bfddb986bd7b57c5adadd65452de17f089fb83f281e91a2135e4487",
-		read:   metaAdsRead,
-	},
-	{
-		file: growthMoneyGo, name: "amountPattern",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "a spend cap's perChange and daily are 1 to 12 whole digits with at most six decimals",
-		digest:  "574a98716a95797a152aa1646dc801301f8823f518964c3be1689507bdb97097",
-		read:    metaAdsRead,
-	},
-	{
-		file: growthMoneyGo, name: "currencyCode",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "a spend cap's currency is three capital letters",
-		digest:  "d3e5bab823eac32b6428c3c19415892e971797ebb9b9da68fd8e214a7869560b",
-		read:    metaAdsRead,
-	},
-	{
-		file: growthGo, name: "growthMaxCapAccounts",
-		against: []string{integrationTypesGo},
-		decides: "a growth block caps at most 200 ad accounts, GrowthSpend's accounts MaxItems",
-		digest:  "00d6f2c0aa3602679d798b928f4412d5229e534bf319a201c166d4780362b033",
-		read:    metaAdsRead,
+		decides: "a seat that is on must name at least one scope entry on the lanes scopeRequiredLanes lists, and " +
+			"on no other",
+		digest: "f0fcb03733fa4392a07b1a92089b71a7930a27aa0b299c39c93d5d3ef4b999c8",
+		read:   noMetaAdsRead,
 	},
 	{
 		file: limitsGo, name: "SessionMaxBytes",
@@ -5939,7 +5838,15 @@ var bootSteps = []struct {
 	{
 		file: backendsGo, name: "openStream",
 		steps: []string{
-			"jetstream.Open", "dialLeases", "jetstream.StartServer", "server.Client", "dialLeases",
+			"jetstream.Open", "dialLeases", "jetstream.Join", "dialLeases",
+		},
+	},
+	{
+		file: "internal/queue/jetstream/join.go", name: "Join",
+		// Once: only a member of a cluster can hear that the others took it out, which is what has it
+		// started over (server.embedded.forgets), and no pod's broker is one.
+		steps: []string{
+			"startsOver", "StartServer", "server.Client", "server.embedded.forgets",
 		},
 	},
 }

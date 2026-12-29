@@ -42,10 +42,11 @@ spec:
     schema:
       openAPIV3Schema:
         description: |-
-          Integration connects a company to a vendor (Jira, Confluence, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
-          vendor's webhooks, and, where the engine creates the seats' accounts,
-          signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat
-          are on the Seat.
+          Integration connects a company to a vendor (Jira, Confluence or an Atlassian
+          organization) or to a module it installed: the company-wide settings, the
+          credentials that verify the vendor's webhooks, and, where the engine creates
+          the seats' accounts, the credential it does so with. Credentials that belong
+          to one seat are on the Seat.
         properties:
           apiVersion:
             description: |-
@@ -387,264 +388,6 @@ spec:
                 x-kubernetes-validations:
                 - message: 'url and cloudID are two ways to name one site: give one'
                   rule: '!(has(self.url) && has(self.cloudID))'
-              metaAds:
-                description: metaAds connects a company's Meta ad accounts.
-                properties:
-                  adAccounts:
-                    description: |-
-                      adAccounts are the IDs of the ad accounts agents may be given, each
-                      act_ and its digits, or its digits alone, which Crewlet reads as act_
-                      and them; every Seat's adAccounts are among them. Unset is every ad
-                      account the system user is assigned. Crewlet's `ad_accounts`.
-                    items:
-                      maxLength: 24
-                      minLength: 1
-                      pattern: ^(act_)?[0-9]{1,20}$
-                      type: string
-                    maxItems: 200
-                    type: array
-                    x-kubernetes-list-type: set
-                  adminSystemUserTokenSecretRef:
-                    description: |-
-                      adminSystemUserTokenSecretRef is the Secret key holding the token of
-                      the business's Admin system user, from the same app, with
-                      business_management. The engine uses it only to make each agent's own
-                      Employee system user (a Seat with identity Own), assign it the Seat's
-                      ad accounts, and mint, renew and revoke its token, never for an
-                      agent's call. Needs businessID. Unset, a person makes each agent's
-                      system user in Business settings. Crewlet's
-                      `admin_system_user_token`, a credential position.
-                    properties:
-                      key:
-                        description: key is the key within the Secret's data.
-                        maxLength: 253
-                        minLength: 1
-                        pattern: ^[-._a-zA-Z0-9]+$
-                        type: string
-                      name:
-                        description: name is the metadata.name of the Secret.
-                        maxLength: 253
-                        minLength: 1
-                        type: string
-                    required:
-                    - key
-                    - name
-                    type: object
-                  adminTokenSecretRef:
-                    description: |-
-                      adminTokenSecretRef is the Secret key holding the same system user's
-                      token with business_management, used only for an account change an
-                      administrator allows (users, assets, catalogs, deletes), never for a
-                      read or a change made at once. Crewlet's `admin_token`, a credential
-                      position.
-                    properties:
-                      key:
-                        description: key is the key within the Secret's data.
-                        maxLength: 253
-                        minLength: 1
-                        pattern: ^[-._a-zA-Z0-9]+$
-                        type: string
-                      name:
-                        description: name is the metadata.name of the Secret.
-                        maxLength: 253
-                        minLength: 1
-                        type: string
-                    required:
-                    - key
-                    - name
-                    type: object
-                  appID:
-                    description: |-
-                      appID is the company's own Meta app's ID, its digits: a Business app
-                      with the Marketing API product, whose tokens the engine holds.
-                      Crewlet's `app_id`.
-                    maxLength: 20
-                    minLength: 1
-                    pattern: ^[0-9]+$
-                    type: string
-                  appSecretSecretRef:
-                    description: |-
-                      appSecretSecretRef is the Secret key holding the app's secret, from
-                      its Basic settings. Every call carries a proof made with it, so turn
-                      on Require App Secret in the app's Advanced settings. Crewlet's
-                      `app_secret`, a credential position.
-                    properties:
-                      key:
-                        description: key is the key within the Secret's data.
-                        maxLength: 253
-                        minLength: 1
-                        pattern: ^[-._a-zA-Z0-9]+$
-                        type: string
-                      name:
-                        description: name is the metadata.name of the Secret.
-                        maxLength: 253
-                        minLength: 1
-                        type: string
-                    required:
-                    - key
-                    - name
-                    type: object
-                  approverRefs:
-                    description: |-
-                      approverRefs name the Human Seats asked first about a spend,
-                      something customers see or an account change an agent asks for. Only
-                      an administrator answers, at a fresh sign-in; unset asks every
-                      administrator. Crewlet's `approvers`, which names a Seat by its handle;
-                      the engine's dry run refuses an Agent seat.
-                    items:
-                      description: |-
-                        LocalObjectReference names another object of the kind the referring field
-                        documents, in the referring object's own namespace.
-                      properties:
-                        name:
-                          description: name is the metadata.name of the referenced
-                            object.
-                          maxLength: 253
-                          minLength: 1
-                          type: string
-                      required:
-                      - name
-                      type: object
-                    maxItems: 32
-                    type: array
-                    x-kubernetes-list-map-keys:
-                    - name
-                    x-kubernetes-list-type: map
-                  businessID:
-                    description: |-
-                      businessID is the business portfolio's ID, its digits. When set, the
-                      system user's ad accounts are read as this business's, and agents'
-                      own system users are made in it. Crewlet's `business_id`.
-                    maxLength: 20
-                    minLength: 1
-                    pattern: ^[0-9]+$
-                    type: string
-                  operateTokenSecretRef:
-                    description: |-
-                      operateTokenSecretRef is the Secret key holding the same system user's
-                      token with ads_management, for the changes agents make at once and the
-                      spend and public acts an administrator allows. Unset, agents read
-                      only. Crewlet's `operate_token`, a credential position.
-                    properties:
-                      key:
-                        description: key is the key within the Secret's data.
-                        maxLength: 253
-                        minLength: 1
-                        pattern: ^[-._a-zA-Z0-9]+$
-                        type: string
-                      name:
-                        description: name is the metadata.name of the Secret.
-                        maxLength: 253
-                        minLength: 1
-                        type: string
-                    required:
-                    - key
-                    - name
-                    type: object
-                  readTokenSecretRef:
-                    description: |-
-                      readTokenSecretRef is the Secret key holding the token of the app's
-                      Employee system user with ads_read and no permission that writes,
-                      which every read goes through. Crewlet's `read_token`, a credential
-                      position.
-                    properties:
-                      key:
-                        description: key is the key within the Secret's data.
-                        maxLength: 253
-                        minLength: 1
-                        pattern: ^[-._a-zA-Z0-9]+$
-                        type: string
-                      name:
-                        description: name is the metadata.name of the Secret.
-                        maxLength: 253
-                        minLength: 1
-                        type: string
-                    required:
-                    - key
-                    - name
-                    type: object
-                  spend:
-                    description: |-
-                      spend caps each ad account's daily capacity, in its own currency,
-                      naming each ad account as act_ and its digits. An ad account without
-                      both caps refuses every spend act. Crewlet's `spend`.
-                    minProperties: 1
-                    properties:
-                      accounts:
-                        description: |-
-                          accounts are the caps of each account agents may ask to spend on.
-                          Crewlet's `accounts`.
-                        items:
-                          description: |-
-                            GrowthSpendCap is one account's two spending caps, each a decimal amount
-                            in the account's own currency. It maps onto one entry of Crewlet's
-                            spend.accounts. An account without both caps refuses every spend call;
-                            reads, operate calls and pausing still work. Crewlet refuses a perChange
-                            above daily, which the engine's dry run reports as Invalid on the
-                            Integration.
-                          properties:
-                            account:
-                              description: |-
-                                account names the account by its ID, as the vendor writes it. Crewlet's
-                                `account`.
-                              maxLength: 128
-                              minLength: 1
-                              pattern: ^[0-9A-Za-z][0-9A-Za-z_.:/-]*$
-                              type: string
-                            currency:
-                              description: |-
-                                currency is the account's currency as an ISO 4217 code, such as EUR.
-                                It must equal the account's own currency, which the engine reads
-                                live, or every spend call on the account is refused. Crewlet's
-                                `currency`.
-                              maxLength: 3
-                              minLength: 3
-                              pattern: ^[A-Z]{3}$
-                              type: string
-                            daily:
-                              description: |-
-                                daily is the ceiling on the account's daily capacity after any
-                                approved change, such as 200.00. It limits the budgets agents may
-                                set, not what the vendor delivers on one day. Crewlet's `daily`.
-                              maxLength: 19
-                              minLength: 1
-                              pattern: ^[0-9]{1,12}(\.[0-9]{1,6})?$
-                              type: string
-                            perChange:
-                              description: |-
-                                perChange is the most one approved change may add to the account's
-                                daily capacity, such as 50.00. Crewlet's `per_change`.
-                              maxLength: 19
-                              minLength: 1
-                              pattern: ^[0-9]{1,12}(\.[0-9]{1,6})?$
-                              type: string
-                          required:
-                          - account
-                          type: object
-                        maxItems: 200
-                        type: array
-                        x-kubernetes-list-map-keys:
-                        - account
-                        x-kubernetes-list-type: map
-                    type: object
-                required:
-                - appID
-                - appSecretSecretRef
-                - readTokenSecretRef
-                type: object
-                x-kubernetes-validations:
-                - message: 'spend.accounts caps a Meta ad account by its ID as Meta
-                    writes it: act_ and its digits'
-                  rule: '!has(self.spend) || !has(self.spend.accounts) || self.spend.accounts.all(a,
-                    a.account.matches(''^act_[0-9]{1,20}$''))'
-                - message: 'spend.accounts may cap only an ad account adAccounts lists:
-                    cap an ad account agents may be given'
-                  rule: '!has(self.spend) || !has(self.spend.accounts) || !has(self.adAccounts)
-                    || self.spend.accounts.all(a, self.adAccounts.exists(x, x == a.account
-                    || ''act_'' + x == a.account))'
-                - message: 'adminSystemUserTokenSecretRef needs businessID: the business
-                    portfolio agents'' own system users are made in'
-                  rule: '!has(self.adminSystemUserTokenSecretRef) || has(self.businessID)'
               module:
                 description: |-
                   module connects an integration the company installed, one its
@@ -880,15 +623,14 @@ spec:
             - companyRef
             type: object
             x-kubernetes-validations:
-            - message: exactly one member (jira, confluence, metaAds, atlassian or
-                module) must be set
-              rule: '[has(self.jira), has(self.confluence), has(self.metaAds), has(self.atlassian),
-                has(self.module)].filter(x, x).size() == 1'
+            - message: exactly one member (jira, confluence, atlassian or module)
+                must be set
+              rule: '[has(self.jira), has(self.confluence), has(self.atlassian), has(self.module)].filter(x,
+                x).size() == 1'
             - message: an Integration's vendor cannot change; create another Integration
               rule: has(self.jira) == has(oldSelf.jira) && has(self.confluence) ==
-                has(oldSelf.confluence) && has(self.metaAds) == has(oldSelf.metaAds)
-                && has(self.atlassian) == has(oldSelf.atlassian) && has(self.module)
-                == has(oldSelf.module)
+                has(oldSelf.confluence) && has(self.atlassian) == has(oldSelf.atlassian)
+                && has(self.module) == has(oldSelf.module)
           status:
             description: status is the integration's observed state.
             minProperties: 1
@@ -970,7 +712,7 @@ spec:
                   when the company is exposed and the vendor has one:
                   <publicBaseURL>/webhooks/<vendor> for Jira and Confluence (a Data Center instance's; Confluence Cloud delivers to
                   <webhookURL>/<event>, a hook the engine registers per event).
-                  Meta Ads and Atlassian have none.
+                  Atlassian has none.
                   For a module it is <publicBaseURL>/webhooks/<connection>, where the app
                   delivers if the module takes events at all; one that gives each agent an
                   address of its own takes them at <webhookURL>/<handle>.

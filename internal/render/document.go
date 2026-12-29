@@ -189,7 +189,6 @@ type setupStepDoc struct {
 type integrationsDoc struct {
 	Jira                 *jiraDoc       `json:"jira,omitempty"`
 	Confluence           *confluenceDoc `json:"confluence,omitempty"`
-	MetaAds              *metaAdsDoc    `json:"meta_ads,omitempty"`
 	Atlassian            *atlassianDoc  `json:"atlassian,omitempty"`
 	CheckIntervalSeconds int32          `json:"check_interval_seconds,omitempty"`
 	// Connections are the connected modules, by the connection's name.
@@ -225,22 +224,6 @@ type growthCapDoc struct {
 	Currency  string `json:"currency,omitempty"`
 	PerChange string `json:"per_change,omitempty"`
 	Daily     string `json:"daily,omitempty"`
-}
-
-// metaAdsDoc holds the app secret and the system user's tokens as
-// references, the block's credential positions: no seat holds a token.
-type metaAdsDoc struct {
-	Enabled              bool            `json:"enabled"`
-	Approvers            []string        `json:"approvers,omitempty"`
-	AppID                string          `json:"app_id"`
-	AppSecret            string          `json:"app_secret"`
-	ReadToken            string          `json:"read_token"`
-	OperateToken         string          `json:"operate_token,omitempty"`
-	AdminToken           string          `json:"admin_token,omitempty"`
-	AdminSystemUserToken string          `json:"admin_system_user_token,omitempty"`
-	BusinessID           string          `json:"business_id,omitempty"`
-	AdAccounts           []string        `json:"ad_accounts,omitempty"`
-	Spend                *growthSpendDoc `json:"spend,omitempty"`
 }
 
 type atlassianDoc struct {
@@ -421,7 +404,6 @@ type placementDoc struct {
 type roleIntegrationsDoc struct {
 	Jira       *roleJiraDoc       `json:"jira,omitempty"`
 	Confluence *roleConfluenceDoc `json:"confluence,omitempty"`
-	MetaAds    *roleMetaAdsDoc    `json:"meta_ads,omitempty"`
 	// Connections are the seat's part in the connected modules.
 	Connections map[string]roleConnectionDoc `json:"-"`
 }
@@ -437,12 +419,4 @@ type roleConfluenceDoc struct {
 	SpaceRole  string   `json:"space_role,omitempty"`
 	Operations []string `json:"operations,omitempty"`
 	Spaces     []string `json:"spaces,omitempty"`
-}
-
-type roleMetaAdsDoc struct {
-	Enabled           bool     `json:"enabled"`
-	Level             string   `json:"level,omitempty"`
-	AdAccounts        []string `json:"ad_accounts,omitempty"`
-	BusinessResources bool     `json:"business_resources,omitempty"`
-	Identity          string   `json:"identity,omitempty"`
 }

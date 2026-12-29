@@ -198,9 +198,8 @@ type GrowthSpendCap struct {
 	Daily string `json:"daily,omitempty"`
 }
 
-// GrowthSpend is the caps of an integration that spends, a module's or one of
-// the growth integrations', per account. It maps onto Crewlet's spend block of
-// the integration.
+// GrowthSpend is the caps of a module whose agents may spend, per account. It
+// maps onto Crewlet's spend block of the connection.
 // +kubebuilder:validation:MinProperties=1
 type GrowthSpend struct {
 	// accounts are the caps of each account agents may ask to spend on.
@@ -210,104 +209,6 @@ type GrowthSpend struct {
 	// +listMapKey=account
 	// +kubebuilder:validation:MaxItems=200
 	Accounts []GrowthSpendCap `json:"accounts,omitempty"`
-}
-
-// MetaAdsIntegration connects a company's Meta ad accounts through Meta's
-// Marketing API, with the company's own Meta app. The engine holds one system
-// user's tokens from that app and makes every call for the agents through
-// Crewlet's own tools. No seat holds a token and no account is made for one. It
-// maps onto Crewlet's integrations.meta_ads, which it turns on. Meta delivers
-// nothing to the engine: the Integration has no webhook.
-// +kubebuilder:validation:XValidation:rule="!has(self.spend) || !has(self.spend.accounts) || self.spend.accounts.all(a, a.account.matches('^act_[0-9]{1,20}$'))",message="spend.accounts caps a Meta ad account by its ID as Meta writes it: act_ and its digits"
-// +kubebuilder:validation:XValidation:rule="!has(self.spend) || !has(self.spend.accounts) || !has(self.adAccounts) || self.spend.accounts.all(a, self.adAccounts.exists(x, x == a.account || 'act_' + x == a.account))",message="spend.accounts may cap only an ad account adAccounts lists: cap an ad account agents may be given"
-// +kubebuilder:validation:XValidation:rule="!has(self.adminSystemUserTokenSecretRef) || has(self.businessID)",message="adminSystemUserTokenSecretRef needs businessID: the business portfolio agents' own system users are made in"
-type MetaAdsIntegration struct {
-	// approverRefs name the Human Seats asked first about a spend,
-	// something customers see or an account change an agent asks for. Only
-	// an administrator answers, at a fresh sign-in; unset asks every
-	// administrator. Crewlet's `approvers`, which names a Seat by its handle;
-	// the engine's dry run refuses an Agent seat.
-	// +optional
-	// +listType=map
-	// +listMapKey=name
-	// +kubebuilder:validation:MaxItems=32
-	ApproverRefs []LocalObjectReference `json:"approverRefs,omitempty"`
-
-	// appID is the company's own Meta app's ID, its digits: a Business app
-	// with the Marketing API product, whose tokens the engine holds.
-	// Crewlet's `app_id`.
-	// +required
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=20
-	// +kubebuilder:validation:Pattern=`^[0-9]+$`
-	AppID string `json:"appID,omitempty"`
-
-	// appSecretSecretRef is the Secret key holding the app's secret, from
-	// its Basic settings. Every call carries a proof made with it, so turn
-	// on Require App Secret in the app's Advanced settings. Crewlet's
-	// `app_secret`, a credential position.
-	// +required
-	AppSecretSecretRef SecretKeyReference `json:"appSecretSecretRef,omitzero"`
-
-	// readTokenSecretRef is the Secret key holding the token of the app's
-	// Employee system user with ads_read and no permission that writes,
-	// which every read goes through. Crewlet's `read_token`, a credential
-	// position.
-	// +required
-	ReadTokenSecretRef SecretKeyReference `json:"readTokenSecretRef,omitzero"`
-
-	// operateTokenSecretRef is the Secret key holding the same system user's
-	// token with ads_management, for the changes agents make at once and the
-	// spend and public acts an administrator allows. Unset, agents read
-	// only. Crewlet's `operate_token`, a credential position.
-	// +optional
-	OperateTokenSecretRef SecretKeyReference `json:"operateTokenSecretRef,omitzero"`
-
-	// adminTokenSecretRef is the Secret key holding the same system user's
-	// token with business_management, used only for an account change an
-	// administrator allows (users, assets, catalogs, deletes), never for a
-	// read or a change made at once. Crewlet's `admin_token`, a credential
-	// position.
-	// +optional
-	AdminTokenSecretRef SecretKeyReference `json:"adminTokenSecretRef,omitzero"`
-
-	// adminSystemUserTokenSecretRef is the Secret key holding the token of
-	// the business's Admin system user, from the same app, with
-	// business_management. The engine uses it only to make each agent's own
-	// Employee system user (a Seat with identity Own), assign it the Seat's
-	// ad accounts, and mint, renew and revoke its token, never for an
-	// agent's call. Needs businessID. Unset, a person makes each agent's
-	// system user in Business settings. Crewlet's
-	// `admin_system_user_token`, a credential position.
-	// +optional
-	AdminSystemUserTokenSecretRef SecretKeyReference `json:"adminSystemUserTokenSecretRef,omitzero"`
-
-	// businessID is the business portfolio's ID, its digits. When set, the
-	// system user's ad accounts are read as this business's, and agents'
-	// own system users are made in it. Crewlet's `business_id`.
-	// +optional
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=20
-	// +kubebuilder:validation:Pattern=`^[0-9]+$`
-	BusinessID string `json:"businessID,omitempty"`
-
-	// adAccounts are the IDs of the ad accounts agents may be given, each
-	// act_ and its digits, or its digits alone, which Crewlet reads as act_
-	// and them; every Seat's adAccounts are among them. Unset is every ad
-	// account the system user is assigned. Crewlet's `ad_accounts`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=200
-	// +kubebuilder:validation:items:MinLength=1
-	// +kubebuilder:validation:items:MaxLength=24
-	// +kubebuilder:validation:items:Pattern=`^(act_)?[0-9]{1,20}$`
-	AdAccounts []string `json:"adAccounts,omitempty"`
-
-	// spend caps each ad account's daily capacity, in its own currency,
-	// naming each ad account as act_ and its digits. An ad account without
-	// both caps refuses every spend act. Crewlet's `spend`.
-	// +optional
-	Spend GrowthSpend `json:"spend,omitzero"`
 }
 
 // AtlassianIntegration connects a company's Atlassian Cloud organization, in
@@ -341,10 +242,9 @@ type AtlassianIntegration struct {
 // organization the engine does, with the credential the vendor member
 // references, and a seat names what is minted for it as provisioned values. At
 // Jira and Confluence someone else does, and each seat's credentials come
-// from Secrets its Seat references. At Meta Ads the engine makes every call itself.
-// A module says it of its own app.
-// +kubebuilder:validation:XValidation:rule="[has(self.jira), has(self.confluence), has(self.metaAds), has(self.atlassian), has(self.module)].filter(x, x).size() == 1",message="exactly one member (jira, confluence, metaAds, atlassian or module) must be set"
-// +kubebuilder:validation:XValidation:rule="has(self.jira) == has(oldSelf.jira) && has(self.confluence) == has(oldSelf.confluence) && has(self.metaAds) == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian) && has(self.module) == has(oldSelf.module)",message="an Integration's vendor cannot change; create another Integration"
+// from Secrets its Seat references. A module says it of its own app.
+// +kubebuilder:validation:XValidation:rule="[has(self.jira), has(self.confluence), has(self.atlassian), has(self.module)].filter(x, x).size() == 1",message="exactly one member (jira, confluence, atlassian or module) must be set"
+// +kubebuilder:validation:XValidation:rule="has(self.jira) == has(oldSelf.jira) && has(self.confluence) == has(oldSelf.confluence) && has(self.atlassian) == has(oldSelf.atlassian) && has(self.module) == has(oldSelf.module)",message="an Integration's vendor cannot change; create another Integration"
 type IntegrationSpec struct {
 	// companyRef names the Company this integration belongs to. Immutable.
 	// +required
@@ -358,10 +258,6 @@ type IntegrationSpec struct {
 	// confluence connects Confluence.
 	// +optional
 	Confluence ConfluenceIntegration `json:"confluence,omitzero"`
-
-	// metaAds connects a company's Meta ad accounts.
-	// +optional
-	MetaAds MetaAdsIntegration `json:"metaAds,omitzero"`
 
 	// atlassian connects an Atlassian Cloud organization.
 	// +optional
@@ -395,7 +291,7 @@ type IntegrationStatus struct {
 	// when the company is exposed and the vendor has one:
 	// <publicBaseURL>/webhooks/<vendor> for Jira and Confluence (a Data Center instance's; Confluence Cloud delivers to
 	// <webhookURL>/<event>, a hook the engine registers per event).
-	// Meta Ads and Atlassian have none.
+	// Atlassian has none.
 	// For a module it is <publicBaseURL>/webhooks/<connection>, where the app
 	// delivers if the module takes events at all; one that gives each agent an
 	// address of its own takes them at <webhookURL>/<handle>.
@@ -405,10 +301,11 @@ type IntegrationStatus struct {
 	WebhookURL string `json:"webhookURL,omitempty"`
 }
 
-// Integration connects a company to a vendor (Jira, Confluence, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
-// vendor's webhooks, and, where the engine creates the seats' accounts,
-// signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat
-// are on the Seat.
+// Integration connects a company to a vendor (Jira, Confluence or an Atlassian
+// organization) or to a module it installed: the company-wide settings, the
+// credentials that verify the vendor's webhooks, and, where the engine creates
+// the seats' accounts, the credential it does so with. Credentials that belong
+// to one seat are on the Seat.
 //
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status

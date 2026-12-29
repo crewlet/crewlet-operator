@@ -184,7 +184,7 @@ func workingStatus(s v1alpha1.WorkingStatus) string {
 func modulePermissionLevel(l v1alpha1.ModulePermissionLevel) string {
 	switch l {
 	case v1alpha1.ModulePermissionRead:
-		return levelRead
+		return "read"
 	case v1alpha1.ModulePermissionWrite:
 		return "write"
 	}
@@ -315,53 +315,13 @@ func seatCredentialKind(k v1alpha1.SeatCredentialKind) string {
 	return ""
 }
 
-// The level names of a Meta Ads seat in Crewlet.
-const (
-	levelRead       = "read"
-	levelOperate    = "operate"
-	levelAdminister = "administer"
-)
-
-// The identities a Meta Ads seat may name in Crewlet: whose identity at Meta
-// the engine's calls for the seat go as.
-const (
-	identityOwn     = "own"
-	identityCompany = "company"
-)
-
-// metaAdsLevel maps onto a seat's Meta Ads level. Unset maps to nothing,
-// which Crewlet reads as read.
-func metaAdsLevel(l v1alpha1.MetaAdsLevel) string {
-	switch l {
-	case v1alpha1.MetaAdsLevelRead:
-		return levelRead
-	case v1alpha1.MetaAdsLevelOperate:
-		return levelOperate
-	case v1alpha1.MetaAdsLevelAdminister:
-		return levelAdminister
-	}
-	return ""
-}
-
-// metaAdsIdentity maps onto a seat's Meta Ads identity. Unset maps to
-// nothing, which Crewlet reads as company.
-func metaAdsIdentity(i v1alpha1.MetaAdsIdentity) string {
-	switch i {
-	case v1alpha1.MetaAdsIdentityOwn:
-		return identityOwn
-	case v1alpha1.MetaAdsIdentityCompany:
-		return identityCompany
-	}
-	return ""
-}
-
 // moduleIdentity is whose account an agent works with at a module's app, "" for unset.
 func moduleIdentity(i v1alpha1.ModuleIdentity) string {
 	switch i {
 	case v1alpha1.ModuleIdentityOwn:
-		return identityOwn
+		return "own"
 	case v1alpha1.ModuleIdentityCompany:
-		return identityCompany
+		return "company"
 	}
 	return ""
 }
