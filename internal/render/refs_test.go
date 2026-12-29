@@ -322,17 +322,6 @@ func TestCompanyRefusesWhatItCannotRender(t *testing.T) {
 			},
 		},
 		{
-			// Crewlet compares addresses lower-cased, with the plus tag
-			// dropped (iam.NormalizeEmail).
-			name:   "two seats declare one email",
-			mutate: func(in *Input) { seat(in, seatAna).Spec.Email = "CTO+ops@nimbus.example" },
-			want: []refusal{
-				{KindSeat, seatAna, "spec.email", v1alpha1.ReasonConflict},
-				{KindSeat, seatCTO, "spec.email", v1alpha1.ReasonConflict},
-			},
-		},
-
-		{
 			name: "two seats claim one account at a connection",
 			mutate: func(in *Input) {
 				account := []v1alpha1.SeatModuleAccount{{Connection: sampleCloud, Account: "5b10ac8d82e05b22cc7d4ef5"}}
@@ -380,6 +369,17 @@ func TestCompanyLetsSeatsAndUnitsShareADisplayName(t *testing.T) {
 	unit(in, unitPlatform).Spec.DisplayName = "Engineering"
 	if _, err := Company(in); err != nil {
 		t.Fatalf("Company() refuses seats and units that share a display name: %v", err)
+	}
+}
+
+// TestCompanyLetsSeatsShareAnEmailAddress: the address is what a seat's commits
+// name as their author, and Crewlet finds no seat by it, so agents that commit as
+// one bot account have one between them.
+func TestCompanyLetsSeatsShareAnEmailAddress(t *testing.T) {
+	in := companyCaseNamed(t, sampleCompany).input(t)
+	seat(in, seatAna).Spec.Email = seat(in, seatCTO).Spec.Email
+	if _, err := Company(in); err != nil || seat(in, seatCTO).Spec.Email == "" {
+		t.Fatalf("Company() refuses seats that share an email address: %v", err)
 	}
 }
 
