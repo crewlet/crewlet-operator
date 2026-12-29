@@ -364,10 +364,10 @@ type SeatSpec struct {
 	// +kubebuilder:validation:Pattern=`^[^\p{Cc}\p{Zl}\p{Zp}]*[^\p{Cc}\p{Z}][^\p{Cc}\p{Zl}\p{Zp}]*$`
 	Title string `json:"title,omitempty"`
 
-	// email is the seat's email address. Crewlet's `email`. Each seat has its
-	// own: the engine finds a seat by its address, compared lower-cased and
-	// with any plus tag dropped, so a Seat whose address another Seat's
-	// matches that way is reported as a Conflict.
+	// email is the address the seat's commits name as their author, and an
+	// agent's CREWLET_AGENT_EMAIL. Crewlet's `email`. Several Seats may share
+	// one. Unset, a commit names the seat's handle at the company's identity
+	// domain.
 	// +optional
 	// +kubebuilder:validation:MinLength=3
 	// +kubebuilder:validation:MaxLength=254

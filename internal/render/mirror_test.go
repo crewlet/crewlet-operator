@@ -1665,6 +1665,12 @@ const (
 	// dataPodJoinSeconds says why what is asked beside such a row is not counted. So no
 	// window moves.
 	unreadRowRead = "v0.1.1-0.20261229144553-c3ff7fe8f092"
+	// collectorMarksRead is the engine of crewlet/crewlet#4302, whose collector marks
+	// the store that a company keeps its files in, and deletes nothing where another
+	// company did lately. The positions register holds one more small value a store for
+	// it, the marks this company left. Only the collector reads and writes it, an hour
+	// apart and never in a boot, so no window moves.
+	collectorMarksRead = "v0.1.1-0.20261229201816-5472b32f9272"
 	// everyLogAtOnceRead is the engine of crewlet/crewlet#4052, read on its branch
 	// (297ec35d05), where a member that wrongly knows no leader of a stream no longer
 	// answers for it, and one log's silence no longer holds the others up:
@@ -4939,8 +4945,8 @@ var mirrored = []mirror{
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, as where the company's files are is, and a key none matches is a " +
 			"small value; the nodes away, which a boot reads inside takeOver's bound alone, are more",
-		digest: "9242f7f2a56a300962f1fbb9600faf214b9a70696a799d5b8000cf106b6544f3",
-		read:   filesRecordRead,
+		digest: "54b8cf5111de5181251bbc75c67f8ef8f2b80b40f55ba02411e03b1488a923fe",
+		read:   collectorMarksRead,
 	},
 	{
 		file: settleGo, name: "runValue",

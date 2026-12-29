@@ -151,6 +151,8 @@ metadata:
 spec:
   companyRef:
     name: acme
+  # smith and welder commit as one bot account, so they share an address.
+  email: forge@acme.example
   unitRef:
     name: alloys
   manages:
@@ -163,6 +165,7 @@ metadata:
 spec:
   companyRef:
     name: acme
+  email: forge@acme.example
   unitRef:
     name: alloys
   placement:
