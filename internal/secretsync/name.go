@@ -126,36 +126,3 @@ func referenceHash(k secretref.Key) string {
 	sum := sha256.Sum256([]byte(k.Namespace + "\x00" + k.Name + "\x00" + k.Key))
 	return hashEncoding.EncodeToString(sum[:])[:hashLen]
 }
-
-// ProvisionedName returns the name of the engine secret-store entry that
-// holds the credential field the engine mints for the seat with handle at
-// vendor, and that the company document refers to as
-// ${ProvisionedName(vendor, field, handle)}.
-//
-// The engine seals every credential it mints for a seat under a name it
-// derives itself, and under no other: no document names where it goes. So the
-// name is the engine's, and this is a copy of its derivation (envref's
-// SealedName, which internal/render's mirror table fingerprints): the vendor,
-// the field and the handle joined by underscores and upper-cased, every
-// character the store's grammar refuses turned into an underscore rather than
-// dropped, so seats nova-1 and nova1 keep two entries. A name that differed
-// from the engine's by one character would point the seat at an entry nothing
-// ever fills. Every such name starts with the vendor's name, never Prefix, so
-// Owns refuses it and no Sync overwrites or collects what the engine minted
-// (ADR-0004).
-func ProvisionedName(vendor, field, handle string) string {
-	parts := []string{vendor, field}
-	if handle != "" {
-		parts = append(parts, handle)
-	}
-	var b strings.Builder
-	for _, r := range strings.ToUpper(strings.TrimSpace(strings.Join(parts, "_"))) {
-		switch {
-		case r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '_':
-			b.WriteRune(r)
-		default:
-			b.WriteRune('_')
-		}
-	}
-	return b.String()
-}

@@ -215,12 +215,10 @@ conditions. `kubectl get engineclasses` shows it.
 | | False | `PoolNotFound` | A Seat's `spec.placement.pool` is neither `data` nor one of its Company's `spec.topology.seatPools`. The seat is applied all the same, pinned to the label `crewlet.ai/undeclared-pool`, which no pod carries: it runs nowhere (`Ready=False`, `PoolNotFound`), or keeps running where it ran (`Applied=False`, `PlacementPending`), until the Company declares the pool or the Seat names another. Nothing else is held. |
 | | False | `HumanSeat` | A Schedule's `target.seatRef` names a Human seat, for whom the engine runs no turn, which holds the document. Name an Agent seat (a Schedule may target the person's unit with `fanOut: Each`). |
 | | False | `AgentSeat` | A module Integration's `approverRefs` names an Agent seat, which holds the document: only a person is asked to approve an agent's held acts. Name Human seats alone. |
-| | False | `NoProvisioner` | A Seat's `spec.sandbox.env` names a credential the engine mints at a vendor, and its company has no Integration of that vendor, so nothing mints the value: the seat's executor runs start without it. The seat is applied all the same, and gets the value once there is one. Give the value from a Secret, or connect the vendor ([Connecting integrations](integrations.md#who-creates-the-seats-accounts)). |
-| | False | `NotAnAccountID` | A person's Seat sets `contact.atlassianAccount` to something that is no Atlassian account id, such as an email address, while its company reaches Jira or Confluence on Atlassian Cloud, which names a person by account id alone: what the person does there reaches no seat, and an agent's mention of them names nobody. The message names each product on Cloud. The seat is applied all the same. Give the person's account id ([A person's accounts](integrations.md#a-persons-accounts)). |
 | | False | `ReferenceNotAllowed` | A string it renders into the document holds a `${NAME}` reference. The operator refuses every one it did not write, since in many fields the engine resolves one from its own secret store and environment ([What blocks a document](../concepts/company-document.md#what-blocks-a-document)). The message names the place in the document. Give a credential with a Secret reference; in a sandbox command, write a variable as `$NAME`, which the sandbox's shell expands. |
 | | False | `SecretNotFound` | A Secret or key it references is missing, where it does not let a tool server or a seat's executor run go without the value. |
 | | False | `SecretValueEmpty` | A value it gives a tool server or a seat's executor run is read from a Secret key that holds an empty value, under a key no `optionalKeys` lists, and it is the value the engine starts with (not one every seat replaces with its own). Crewlet starts no tool server with a value that resolves to nothing, so the server it is given to is not started, for the company or the seat ([A tool server does not start](#a-tool-server-does-not-start)); each of the seat's executor runs starts without it, which the engine logs as a gap of the run (`sandbox_env_unresolved`). The object is applied all the same, with a Warning event. Give the key a value, or list it in the `optionalKeys` the message names: the MCPServer's `spec.optionalKeys` for a server's own value, the Seat's `spec.sandbox.optionalKeys` or the step's for a run's ([A value a run may go without](harnesses.md#a-value-a-run-may-go-without)). A Seat's or a Unit's value for a tool server is the identity the seat's instance acts as, and the message offers no list for it. |
-| | False | `OptionalKeyUnused` | An MCPServer's `optionalKeys` names a key no value read from a Secret, or provisioned, is written under, not by its own `env` or `headers` nor by any Seat's or Unit's `spec.mcp` for it: none at all, or literal `value`s only, which the message names. It leaves nothing out, and Crewlet refuses it, which holds the document. Remove the entry, name the key it was meant for (a Stdio server's keys are compared as written, and the message names the spelling a key is written in), or read one of the literals from a Secret. Removing a Seat's value, or the Seat, can cause it. |
+| | False | `OptionalKeyUnused` | An MCPServer's `optionalKeys` names a key no value read from a Secret is written under, not by its own `env` or `headers` nor by any Seat's or Unit's `spec.mcp` for it: none at all, or literal `value`s only, which the message names. It leaves nothing out, and Crewlet refuses it, which holds the document. Remove the entry, name the key it was meant for (a Stdio server's keys are compared as written, and the message names the spelling a key is written in), or read one of the literals from a Secret. Removing a Seat's value, or the Seat, can cause it. |
 | | False | `SecretTooLarge` | A value it references is over 64 KiB. |
 | `Applied` | True | `InRevision` | It is in the revision the engine runs, which the message names; the condition's `observedGeneration` is the generation that revision holds. |
 | | False | `Invalid` | The engine refused its part of the document; the message is the engine's. One only the engine's dry run sees: a Seat's `tokenBudget` window below `turn_engine.executor_min_budget_tokens` ([Crewlet's default](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#budgets) unless the Company's `spec.engineConfig` sets `turn_engine`), the room an executor launch needs, so the seat would park as starved before its first run (the Company's own `tokenBudget` is refused on `ConfigApplied` the same way). Raise the ceiling, or lower the floor in `spec.engineConfig`. Another: a setup step's file a box the step reaches refuses, such as an absolute path in a seat whose executor runs `Direct` ([Where a seat's executor runs](harnesses.md#where-a-seats-executor-runs)). |
@@ -249,10 +247,9 @@ conditions. `kubectl get engineclasses` shows it.
 | | False | `PoolNotFound` | No engine pod holds the seat, and none can: its pool is not one the Company declares, so no pod carries the label it is pinned to (see `ResolvedRefs`). |
 | | False | `Suspended` | The Company is suspended. |
 | | Unknown | `EngineUnavailable` | The operator could not read the engine's fleet; the message says why, and the Company's `ConfigApplied` usually does too. `status.placement.node` is what the engine said last. |
-| `Healthy` (Integration) | True | `CheckPassed` | The engine reports the vendor connected. |
-| | False | `CheckFailed` | The engine's check against the vendor failed; the message carries why (a revoked token, a missing scope). |
+| `Healthy` (Integration) | True | `CheckPassed` | The engine reports the app connected. |
+| | False | `CheckFailed` | The engine's check against the app failed; the message carries why (a revoked token, a missing scope). |
 | | Unknown | `OperateReadFailed` | Under a class whose `accessToken` is `None`, the operator could not read the engine's status through the operate routes, so it does not say the last verdict still stands; the message names the route and the status it answered. |
-| | False | `NotExposed` | The Company has no public address, so no webhook can reach it: the class's webhooks mode is `None`. An Atlassian organization delivers no webhooks and never reports it. |
 
 ## The data pod is not ready
 
@@ -899,13 +896,13 @@ Webhooks reach the engine's public listener, port 8081 of the
 
 ## A tool server does not start
 
-An agent on Jira that is woken by its issues, runs its turns and never comments
-may have no tool server, or one it cannot sign in through. An `MCPServer`
+An agent that runs its turns and never calls a tool you gave it may have no tool
+server, or one it cannot sign in through. An `MCPServer`
 reports `Applied=True` once the engine runs the document that names it; whether
 its process starts is the engine's to see, at run time, and a server that does
 not start costs the seats its tools and nothing else. The engine logs each
 failure, with the last lines the server wrote, on the pod that started it. A
-server with `shared: false`, as each integration's server is, runs for each seat
+server with `shared: false` runs for each seat
 on the pod that holds the seat, which the Seat's `status.placement.node` names
 (unset while none does: [A seat runs nowhere](#a-seat-runs-nowhere)); a shared
 one runs on every engine pod:
@@ -932,37 +929,26 @@ API's [`GET /mcp-servers`](https://github.com/crewlet/crewlet/blob/main/docs/ref
   server's `env`.
 - **The server waits for a value, or is not started without it.** The
   engine starts a server, shared or a seat's, only once every value it is
-  started with from a Secret or a provisioning pass has one, its own `env`
+  started with from a Secret has one, its own `env`
   or `headers` and what the Seat, or its Unit, gives it in `spec.mcp`:
   handed an empty token, a vendor's server refuses to start, or starts and
-  acts as nobody. One the engine's own provisioning has yet to mint is
-  waited for (`mcp_server_awaiting_credential`, at info, and *Waiting for
-  credentials* on the engine's dashboard), and the server starts once the
-  value is sealed. Any other is `mcp_server_credential_missing`, an error
-  naming the variable, `K8S_…` for a Secret's key and `<VENDOR>_<FIELD>_<HANDLE>`
-  for a credential the engine mints
+  acts as nobody. It logs `mcp_server_credential_missing`, an error naming the
+  variable, `K8S_…` for a Secret's key
   ([Names in the engine's secret store](../concepts/credentials.md#names-in-the-engines-secret-store)):
-  a Secret key that holds an empty value, which the object that gives it
-  reports as `ResolvedRefs=False SecretValueEmpty`; a credential of a vendor
-  the company's Integration does not provision; or one its Integration
-  cannot mint until somebody acts,
-  such as by giving it a working administrator credential, which the line
-  says in the integration's own words. A setting the server can run
+  the key holds an empty value, which the object that gives it reports as
+  `ResolvedRefs=False SecretValueEmpty`. A setting the server can run
   without, rather than a seat's own credential, is listed in the MCPServer's
   `optionalKeys`, whichever object gives it, and left out instead
   ([A key that may go without its value](tool-servers.md#a-key-that-may-go-without-its-value)).
-  Once the value is there the server starts: at the next revision for a
-  Secret's, which the operator applies once it has pushed the new value
-  ([Rotating a credential](credentials.md#rotating-a-credential)), and as
-  soon as the engine has sealed a provisioned one. A running server whose
+  Once the value is there the server starts, at the next revision, which the
+  operator applies once it has pushed the new value
+  ([Rotating a credential](credentials.md#rotating-a-credential)). A running server whose
   credential stops resolving is stopped, its `mcp_server_retired` line
   naming the variable (Crewlet's
   [Shared vs per-role servers](https://github.com/crewlet/crewlet/blob/main/docs/guides/tools-and-mcp.md#shared-vs-per-role-servers)).
 - **`empty_env_vars` names a variable.** A `value` written empty, which
   the engine starts the server with: one written so on purpose needs
-  nothing, such as the Atlassian server's per-product proxy variables
-  beside a proxy auto-config
-  ([Jira and Confluence](tool-servers.md#jira-and-confluence)). A value
+  nothing. A value
   read from a Secret never arrives empty: it holds the server back, or is
   left out (above).
 - **The server started without a tool you expected.** Some servers offer a tool

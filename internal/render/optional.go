@@ -40,7 +40,7 @@ import (
 //     gives it (ReasonSecretValueEmpty): the engine says so only in its own
 //     log and dashboard.
 //   - An MCPServer's optionalKeys entry under which no value read from a
-//     Secret, or provisioned, is written, by the server or by a Seat's or a
+//     Secret is written, by the server or by a Seat's or a
 //     Unit's spec.mcp for it, every value there a literal or none at all, is
 //     refused here (ReasonOptionalKeyUnused), as Crewlet refuses it on every
 //     write (validateOptionalKeys): the key it was meant for stays required,
@@ -247,8 +247,7 @@ const fieldOptionalKeys = "spec.optionalKeys"
 // its keys (sameKey): Crewlet lays a unit's block under the direct agent
 // members' (inheritMCPEnv), and a seat's whole block over the server's
 // (resolveServer). A block for a server that does not reach its seat starts
-// nothing: Crewlet refuses the document that holds one, unless it reads the
-// block itself (a server named atlassian, jira or confluence).
+// nothing: Crewlet refuses the document that holds one.
 //
 // A seat's executor run, which every agent seat whose executor can launch
 // starts (ExecutorOf), is given the Company's setup steps, then the seat's,
@@ -359,34 +358,11 @@ func (r *renderer) limitOn(s *v1alpha1.MCPServer, seat *v1alpha1.Seat) (off, too
 }
 
 // reaches reports whether s reaches seat, an agent seat, as Crewlet's
-// MCPServer.Reach decides it, whether or not s is on.
-//
-// A per-seat server that declares seatCredentials reaches the seats that are
-// on at one of the integrations it reads a credential of
-// (spec.integrations.<lane>.enabled, Jira's and Confluence's for Atlassian),
-// the lanes Crewlet records on each seat (markAccessLanes). Any other server
-// reaches every agent seat when it sets no access, and otherwise a seat its
-// seatRefs names, else none its exceptSeatRefs names, else one in a Unit its
-// unitRefs names or beneath one, at any depth (Crewlet's placeSeats records
-// that chain on each seat).
-//
-// What the render cannot see is a per-seat server Crewlet recognises by its
-// command or address as reading a vendor's per-seat credential without
-// declaring seatCredentials (mcp-atlassian and the rest
-// of the engine's recognition table): Crewlet grants it by the
-// integration's lane too, and the render reads it by its access, as every
-// agent seat when it sets none. So for such a server it may count a seat's
-// instance Crewlet does not start and report an empty value nothing reads;
-// never the reverse, since the lane's seats are agent seats it reaches too.
-// One that sets access is refused by Crewlet, and the config reconciler
-// reports the refusal on the MCPServer.
+// MCPServer.Reach decides it, whether or not s is on: every agent seat when s
+// sets no access, and otherwise a seat its seatRefs names, else none its
+// exceptSeatRefs names, else one in a Unit its unitRefs names or beneath one,
+// at any depth (Crewlet's placeSeats records that chain on each seat).
 func (r *renderer) reaches(s *v1alpha1.MCPServer, seat *v1alpha1.Seat) bool {
-	shared := s.Spec.Shared == nil || *s.Spec.Shared
-	if !shared && len(s.Spec.SeatCredentials) > 0 {
-		return slices.ContainsFunc(s.Spec.SeatCredentials, func(c v1alpha1.MCPSeatCredential) bool {
-			return seatOnAt(seat, c.Kind)
-		})
-	}
 	a := s.Spec.Access
 	if a == nil {
 		return true
@@ -408,15 +384,6 @@ func (r *renderer) reaches(s *v1alpha1.MCPServer, seat *v1alpha1.Seat) bool {
 		seen[u.Name] = true
 	}
 	return false
-}
-
-// seatOnAt reports whether seat is on at any lane of kind's integration
-// (spec.integrations.<lane>.enabled true): Atlassian's lanes are Jira and
-// Confluence.
-func seatOnAt(seat *v1alpha1.Seat, kind v1alpha1.SeatCredentialKind) bool {
-	in := &seat.Spec.Integrations
-	on := func(enabled *bool) bool { return enabled != nil && *enabled }
-	return kind == v1alpha1.SeatCredentialAtlassian && (on(in.Jira.Enabled) || on(in.Confluence.Enabled))
 }
 
 // layer is one block of values a tool server is started with: its own, a
@@ -497,7 +464,7 @@ func sameKey(s *v1alpha1.MCPServer, a, b string) bool {
 }
 
 // mcpOptionalKeys is s's optionalKeys as the document writes them, sorted, and
-// refuses each entry no value a Secret or the engine supplies is written
+// refuses each entry no value a Secret supplies is written
 // under: not by s's own env or headers, nor by any Seat's or Unit's spec.mcp
 // for s. Crewlet refuses such an entry on every write, since it leaves
 // nothing out and the key it was meant for stays required.
@@ -505,8 +472,8 @@ func (r *renderer) mcpOptionalKeys(s *v1alpha1.MCPServer) []string {
 	if len(s.Spec.OptionalKeys) == 0 {
 		return nil
 	}
-	// referenced are, by listed key, whether a value read from a Secret or
-	// provisioned is written under it; literal, who writes a literal under
+	// referenced are, by listed key, whether a value read from a Secret
+	// is written under it; literal, who writes a literal under
 	// it; and written, every key written, as written, for a Stdio key the
 	// list spells in another case.
 	referenced, literal := map[string]bool{}, map[string][]string{}

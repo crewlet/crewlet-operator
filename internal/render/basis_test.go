@@ -29,31 +29,29 @@ import (
 // function itself, so that a rename fails to compile rather than leaving a
 // row of the table that no place answers.
 var (
-	fnCheckReferences   = nameOf(checkReferences)
-	fnProvidersDoc      = nameOf((*renderer).providersDoc)
-	fnProvider          = nameOf((*renderer).provider)
-	fnIntegrations      = nameOf((*renderer).integrations)
-	fnApprovers         = nameOf((*renderer).approvers)
-	fnBase              = nameOf((*renderer).base)
-	fnRoleConnections   = nameOf((*renderer).roleConnections)
-	fnAnswer            = nameOf((*renderer).answer)
-	fnMcpEnv            = nameOf((*renderer).mcpEnv)
-	fnMcpLimits         = nameOf((*renderer).mcpLimits)
-	fnMcpOptionalKeys   = nameOf((*renderer).mcpOptionalKeys)
-	fnMcpAccess         = nameOf((*renderer).mcpAccess)
-	fnHeaderSpellings   = nameOf((*renderer).headerSpellings)
-	fnValueNames        = nameOf((*renderer).valueNames)
-	fnSeatCredential    = nameOf((*renderer).seatCredential)
-	fnPlanTopology      = nameOf(planTopology)
-	fnCheckCapacity     = nameOf(checkCapacity)
-	fnOrg               = nameOf((*renderer).org)
-	fnConflict          = nameOf(conflict[*v1alpha1.Seat])
-	fnUnit              = nameOf((*renderer).unit)
-	fnRole              = nameOf((*renderer).role)
-	fnScheduleTargets   = nameOf((*renderer).scheduleTargets)
-	fnManages           = nameOf((*renderer).manages)
-	fnSeatPodProviders  = nameOf((*renderer).seatPodProviders)
-	fnAtlassianAccounts = nameOf((*renderer).atlassianAccounts)
+	fnCheckReferences  = nameOf(checkReferences)
+	fnProvidersDoc     = nameOf((*renderer).providersDoc)
+	fnProvider         = nameOf((*renderer).provider)
+	fnIntegrations     = nameOf((*renderer).integrations)
+	fnApprovers        = nameOf((*renderer).approvers)
+	fnBase             = nameOf((*renderer).base)
+	fnRoleConnections  = nameOf((*renderer).roleConnections)
+	fnAnswer           = nameOf((*renderer).answer)
+	fnMcpEnv           = nameOf((*renderer).mcpEnv)
+	fnMcpLimits        = nameOf((*renderer).mcpLimits)
+	fnMcpOptionalKeys  = nameOf((*renderer).mcpOptionalKeys)
+	fnMcpAccess        = nameOf((*renderer).mcpAccess)
+	fnHeaderSpellings  = nameOf((*renderer).headerSpellings)
+	fnValueNames       = nameOf((*renderer).valueNames)
+	fnPlanTopology     = nameOf(planTopology)
+	fnCheckCapacity    = nameOf(checkCapacity)
+	fnOrg              = nameOf((*renderer).org)
+	fnConflict         = nameOf(conflict[*v1alpha1.Seat])
+	fnUnit             = nameOf((*renderer).unit)
+	fnRole             = nameOf((*renderer).role)
+	fnScheduleTargets  = nameOf((*renderer).scheduleTargets)
+	fnManages          = nameOf((*renderer).manages)
+	fnSeatPodProviders = nameOf((*renderer).seatPodProviders)
 )
 
 // nameOf is the name a function of the package is declared under: the last
@@ -104,8 +102,6 @@ var findings = []struct {
 		"a seat's chain or the assistant's model naming no provider: no such LLMProvider, or a platform provider " +
 			"the Company does not use, which is the tenant's setting and not the class's policy"},
 	{site{fnIntegrations, HarmsBeyond, v1alpha1.ReasonConflict},
-		"one block per vendor: a new Integration would displace the running one"},
-	{site{fnIntegrations, HarmsBeyond, v1alpha1.ReasonConflict},
 		"one block per connection: a second Integration of the name would displace the running one"},
 	{site{fnIntegrations, HarmsBeyond, v1alpha1.ReasonConflict},
 		"a connection called what one of the engine's own integrations is would displace that one's block"},
@@ -127,14 +123,12 @@ var findings = []struct {
 		"a grant naming a seat the chart does not hold, granted or left out"},
 	{site{fnMcpAccess, EngineRefuses, v1alpha1.ReasonHumanSeat}, "a grant naming a person, who runs no tools"},
 	{site{fnMcpOptionalKeys, EngineRefuses, v1alpha1.ReasonOptionalKeyUnused},
-		"an optional key no value read from a Secret or provisioned is written under leaves nothing out"},
+		"an optional key no value read from a Secret is written under leaves nothing out"},
 	{site{fnHeaderSpellings, EngineRefuses, v1alpha1.ReasonConflict},
 		"a seat's header spelled unlike its unit's: the seat's instance would send either value"},
 	{site{fnValueNames, EngineRefuses, v1alpha1.ReasonConflict},
 		"a Stdio server's value from a seat or a unit named outside a variable's grammar: the process is started " +
 			"with it under that name"},
-	{site{fnSeatCredential, Reported, v1alpha1.ReasonNoProvisioner},
-		"the engine applies the reference; only the seat's own tool goes without it"},
 	{site{fnPlanTopology, ClassPolicy, v1alpha1.ReasonSeatPoolsNotAllowed}, "the class forbids seat pools"},
 	{site{fnPlanTopology, Reported, v1alpha1.ReasonPoolNotFound},
 		"the engine accepts any pin; only the seat runs nowhere"},
@@ -149,8 +143,6 @@ var findings = []struct {
 		"a Seat with no unit: moved or left out, its unit's members and lead change and a running seat retires"},
 	{site{fnConflict, EngineRefuses, v1alpha1.ReasonConflict},
 		"two seats with one identity: a handle, an email address or a contact account"},
-	{site{fnAtlassianAccounts, Reported, v1alpha1.ReasonNotAnAccountID},
-		"the engine registers any value; only the person goes unrecognized on Jira and Confluence Cloud"},
 	{site{fnUnit, HarmsBeyond, v1alpha1.ReasonRefNotFound},
 		"the engine runs the unit and every descendant inheriting its lead with no lead"},
 	{site{fnRole, HarmsBeyond, v1alpha1.ReasonRefNotFound},
@@ -428,29 +420,6 @@ func engineCases(t *testing.T) []engineCase {
 			in.Seats = append(in.Seats, *s)
 		}
 	}
-	// Every account of a contact, claimed by jane and her twin.
-	accounts := make([]engineCase, 0, len(contactAccounts))
-	for _, a := range contactAccounts {
-		const account = "jane-founder"
-		accounts = append(accounts, engineCase{
-			name: "two seats take one account: " + a.field, site: site{fnConflict, EngineRefuses, v1alpha1.ReasonConflict},
-			input: sampleCompany,
-			mutate: func(in *Input) {
-				setContact(&seat(in, seatJane).Spec.Contact, a.field, account)
-				twin(func(s *v1alpha1.Seat) { setContact(&s.Spec.Contact, a.field, account) })(in)
-			},
-			refused: "Seat/jane-2 spec.contact." + a.field,
-			write: func(t *testing.T, doc map[string]any) {
-				t.Helper()
-				role(t, doc, seatJane)["contact"] = map[string]any{a.key: account}
-				another(func(r map[string]any) {
-					r["handle"], r[keyName] = seatJane+"-2", janeTwo
-					r["contact"] = map[string]any{a.key: account}
-				})(t, doc)
-			},
-			at: keyName, says: a.key,
-		})
-	}
 	// optionalKeysAt is where the engine refuses the first optional key.
 	const optionalKeysAt = "optional_keys[0]"
 	// optionalKey writes key as the optional_keys of the tool server named.
@@ -486,7 +455,7 @@ func engineCases(t *testing.T) []engineCase {
 	linearAccess := func(access v1alpha1.MCPServerAccess) func(*Input) {
 		return func(in *Input) { toolServer(in, sampleLinear).Spec.Access = &access }
 	}
-	return append([]engineCase{
+	return []engineCase{
 		{
 			name: "an optional key nothing writes", site: site{fnMcpOptionalKeys, EngineRefuses, v1alpha1.ReasonOptionalKeyUnused},
 			input:   sampleCompany,
@@ -851,7 +820,7 @@ func engineCases(t *testing.T) []engineCase {
 			refused: "Schedule/platform-standup spec.target.unitRef.name",
 			noPlace: true,
 		},
-	}, accounts...)
+	}
 }
 
 // TestTheDocsStateTheBases holds the docs' account of what holds a company's

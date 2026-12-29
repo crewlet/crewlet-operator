@@ -20,11 +20,7 @@ import (
 // the run in, how the box reaches the seat's tools from there, and what of its
 // provider and of the pod a box is
 // given, which Crewlet reaches only when a seat launches a run, never on a
-// write or in an answer of its API; and which Atlassian deployment the company's Jira and
-// Confluence are on, and the identity each names a person by there, which
-// it reaches only when it connects to them and when a webhook arrives, and
-// against which the render reports a person's Atlassian account
-// (atlassianAccounts); and how a name says it holds a credential, which the
+// write or in an answer of its API; and how a name says it holds a credential, which the
 // tool-server API's refusal of a literal value copies and the engine never
 // applies to a tool server's values, taking any literal there; and whether
 // the address a data pod's engine is told is on loopback, and whether it is
@@ -69,15 +65,8 @@ const (
 	companyGo      = "internal/config/company.go"
 	limitsGo       = "internal/executorkeep/limits.go"
 
-	contactGo       = "internal/render/contact.go"
-	integrationsMd  = "docs/guides/integrations.md"
-	jiraClient      = "internal/jira/client.go"
-	confluenceGo    = "internal/confluence/client.go"
-	atlassianHostGo = "internal/atlassianhost/atlassianhost.go"
-	integrationsGo  = "internal/config/integrations.go"
-	atlassianRead   = "v0.1.1-0.20261012064104-c5d26af1f2b1"
-	cloudRuleRead   = "v0.1.1-0.20261012225007-e3313b767056"
-	addressRead     = "v0.1.1-0.20261012231821-14c93cab2ee6"
+	integrationsMd = "docs/guides/integrations.md"
+	integrationsGo = "internal/config/integrations.go"
 
 	credentialNameRead = "v0.1.1-0.20261012231821-14c93cab2ee6"
 
@@ -86,27 +75,13 @@ const (
 	// resolves to nothing is left out where the layer that wins lists its key
 	// in optional_keys, and holds a tool server back otherwise; a value a
 	// provisioning pass mints for the seat is waited for whatever the
-	// declaration says (refGap.hold). The render follows it: the
-	// NoProvisioner report says which gestures go without the value.
+	// declaration says (refGap.hold), and no document the operator renders
+	// asks for one.
 	optionalKeysRead = "v0.1.1-0.20261021054645-37bd6f2e0c50"
-	// seatAppTokenRead is crewlet#395's engine, read at the head of its branch
-	// before that change merged, which every mirror it moved was read again
-	// at. A seat whose GitHub App is installed is issued its installation
-	// token at use, as ${GITHUB_APP_TOKEN_<HANDLE>}, and only the seat's own
-	// resolution answers it: runEnvironment, sandboxMCP and seatSpecs read the
-	// seat's values through that resolution, resolveServer and refGap.hold
-	// take what is minted or issued for the seat as one set, and a value
-	// naming the token waits for the app's installation as a minted one waits
-	// for its seal. Every layer, every merge order and every optional_keys
-	// rule is as it was. The operator follows it by writing nothing: the API
-	// refuses every ${NAME} the operator did not write, and the render writes
-	// no ${GITHUB_APP_TOKEN_<HANDLE>}, so no value it renders is one the
-	// engine issues, and each copy below holds for every document it renders.
-	seatAppTokenRead = "v0.1.1-0.20261026223946-d58ab9ddf7af"
 	// toolCredentialsGo is where the engine decides what a value that
 	// resolves to nothing does to a tool server or an executor run.
 	toolCredentialsGo = "internal/engine/toolcredentials.go"
-	// renderCompanyGo is the render's NoProvisioner report.
+	// renderCompanyGo is the render of the company's own blocks.
 	renderCompanyGo = "internal/render/company.go"
 	// renderOptionalGo is the render's start values and its check of an
 	// MCPServer's optionalKeys against the company.
@@ -523,32 +498,6 @@ const (
 	//     did not answer from one it refused (crewlet/crewlet@387ed35c9).
 	tenLogsRead = "v0.1.1-0.20261102031859-ec453fd43cc8"
 
-	// chatLogRead is crewlet's main at abd826b859, where crewlet#142 merged
-	// Chatlet, the engine's own chat, as a ninth state log every data node
-	// runs, and crewlet#478 merged per-seat integration access. The chat log
-	// is one more in the register, so each step of the boot that reads the
-	// logs one at a time reads one more, as with the Dashboard Assistant's
-	// log before it: the join's listings of the trim floors, one more of them
-	// and one more row in each, and one more log's stats, and the admission's
-	// read of one more maintenance window. dataPodBootSeconds followed it,
-	// counted from dataPodStateLogs, to 1766 seconds before the object store,
-	// where eight logs had taken 1646. Every other boot step it moved reads
-	// what it read: the inbox relay became the live relay, one registration
-	// for every domain's announcements where it was one for the inbox's;
-	// armHistory builds no reader on a node without data, which registered
-	// nothing before either; armPresence times its moves; the join's refusal
-	// names its logs in words; startStateLog and a log's start hand the
-	// seat-claim gate a hook the apply loop calls; createKey marks a write
-	// that went out unanswered; and a boot's handshake, which replaced the
-	// call to admit, is admit alone in the normal mode every engine pod runs
-	// in. A launch now asks the turn's fence again of every refusal it meets,
-	// and classes a refusal of the configuration's, both after every decision
-	// the render copies; a Confluence webhook carries its body's source and
-	// author beside the actor it names as before; and seatCredentialFields
-	// reads one per-kind table that also holds the values only the engine
-	// reads, keeping the same fields a tool server may read.
-	chatLogRead = "v0.1.1-0.20261030170958-abd826b8591e"
-
 	// The engine files most of the bounds on a boot are read from, and the
 	// guide that quotes the windows they add up to.
 	jsprovisionGo     = "internal/jsprovision/jsprovision.go"
@@ -594,10 +543,6 @@ const (
 	// designs alone.
 	kindSummariesRead = "v0.1.1-0.20261224175518-c34d7b063d0e"
 
-	// seatAccessRead is the engine of per-seat integration access, which
-	// stores each seat's access at each vendor in the vendor's own terms
-	// and refuses a level outside the vendor's fixed set.
-	seatAccessRead = "v0.1.1-0.20261030031001-d520e92d60f7"
 	// entryRulesRead is crewlet#534's engine, read on crewlet's main where it
 	// merged (1ecc48d5ca), which holds an MCP server's name, tool prefix, url
 	// and value keys to what every client can use. sandboxMCP gives no box a
@@ -618,21 +563,13 @@ const (
 	// seat through one grant on its entry (ADR-0076). mcp_servers[].access
 	// absent reaches every agent seat, and written reaches the seats it names,
 	// a unit standing for every agent seat beneath it at any depth
-	// (placeSeats); a server reading a vendor's per-seat credential reaches
-	// the seats on at that integration's lane instead (markAccessLanes), and
-	// refuses access (MCPServer.Reach). Grants is Reach on a server that is on,
+	// (placeSeats). Grants is Reach on a server that is on,
 	// so a per-seat server starts a child for every agent seat it reaches,
 	// whether or not the seat holds an mcp_env block for it (seatSpecs, which
 	// asks Grants, is unchanged), and sandboxMCP gives a box only a server its
 	// seat is granted. The render follows it: markStarted starts a seat's
 	// instance and box by reaches, and the API's access renders the grant.
 	mcpAccessRead = "v0.1.1-0.20261102112847-60028e53a804"
-	// moduleLanesRead is crewlet/crewlet#3767's engine, read at its merge
-	// (0456a4a643), where a seat's lanes are Crewlet's own and then the
-	// connections of installed modules the seat names. The render writes none of
-	// those, and a server reading a vendor's per-seat credential is granted by
-	// Crewlet's own lanes alone, so whom the render finds it reaches still holds.
-	moduleLanesRead = "v0.1.1-0.20261227014222-0456a4a6430e"
 	// mcpAccessGo is where the engine decides whom a tool server reaches.
 	mcpAccessGo = "internal/config/mcpaccess.go"
 	// toolApprovalRead is crewlet/crewlet#591's engine, read on crewlet's main
@@ -1034,8 +971,6 @@ const (
 	// and give take and give back, are named by what they hold (memory, not
 	// data or space). What either does is unchanged, so no operator copy moves.
 	rebuildRoomFieldsRead = "v0.1.1-0.20261220212530-cd72c2ba7224"
-	// toolBindingGo is where the engine names the seat credential kinds.
-	toolBindingGo = "internal/config/toolbinding.go"
 	// growthCapsRead is the engine at 839759fe42 (crewlet/crewlet#1894), where the
 	// rules over a block's spending caps and the shapes of an amount and a
 	// currency were read.
@@ -1221,25 +1156,25 @@ const (
 	// kubeBoxName names every box pod box- and 12 lowercase hexadecimal
 	// digits, and the engine execs into a pod it reached by such a name alone.
 	boxExecRead = "v0.1.1-0.20261209064243-10adb8555a05"
-	// noDatadogRead is where Lanes, SeatCredentialKinds and seatFields lose
-	// Datadog, an installed module since, as Expo was before it, with the Seat
-	// and Integration fields that copied it; and where resolveServer hands a
-	// tool server its own values and the seat's alone.
-	noDatadogRead = "v0.1.1-0.20261227134900-21d3643a5297"
-	// noAWSRead is where Lanes loses AWS too, an installed module since, and
-	// seatSpecs and boxHolds the server whose requests the engine signed with
-	// a seat's session.
+	// noAWSRead is where seatSpecs and boxHolds lose the server whose requests
+	// the engine signed with a seat's session, AWS being an installed module
+	// since.
 	noAWSRead = "v0.1.1-0.20261228092245-a1fb5e4b70f2"
-	// noGitHubRead is where Lanes and SeatCredentialKinds lose GitHub, an
-	// installed module since, and seatFields the values of a seat's app.
+	// noGitHubRead is where no key of a tool server's values is one that GitHub's
+	// app fills, GitHub being an installed module since.
 	noGitHubRead = "v0.1.1-0.20261228100811-da81003f9646"
 	// noMetaAdsRead is where Lanes loses Meta Ads, an installed module since as
 	// Google Play, AdMob and AdSense are, and SeatScopeRequired asks
 	// scopeRequiredLanes alone.
 	noMetaAdsRead = "v0.1.1-0.20261228220520-7f6a1a1d4e2f"
-	// noGoogleCloudRead is where Lanes, SeatCredentialKinds, SeatFields and
-	// scopeRequiredLanes lose Google Cloud, an installed module since.
+	// noGoogleCloudRead is where Lanes and scopeRequiredLanes lose Google Cloud,
+	// an installed module since.
 	noGoogleCloudRead = "v0.1.1-0.20261229024346-fdb4e3ffd1b6"
+	// noAtlassianRead is where Lanes loses Jira and Confluence, products of an
+	// installed module since, and with them goes a tool server's value that is a
+	// seat's credential at a vendor: Reach grants every server by its access,
+	// and resolveServer lays a seat's block over the server's own values alone.
+	noAtlassianRead = "v0.1.1-0.20261229110121-614c885fd385"
 	// fleetSettingsRead is crewlet/crewlet#3988's engine, where an administrator of
 	// a company sets the streams' copies and the event age for all its nodes. A boot
 	// reads both before it makes its streams, under the ceiling that those are made
@@ -1833,17 +1768,6 @@ var addressCopies = []string{addressGo, companyTypesGo, engineClassGo, companyEx
 // so, and the guide that tells a platform when to acknowledge it.
 var signInPosture = []string{bootstrapGo, engineClassGo, "docs/guides/people.md"}
 
-// atlassianAccount is every operator file that copies which deployment the
-// company's Jira and Confluence are on, and what names a person there: the
-// render's report on a Seat's atlassianAccount, and the guide that tells a
-// person which value to give.
-var atlassianAccount = []string{contactGo, seatTypesGo, integrationsMd}
-
-// cloudIDGateway is every operator file that copies which gateway a cloud_id
-// is read through: those of atlassianAccount, to which a product named by
-// one is on Cloud, and the Integration API, which says whose gateway it is.
-var cloudIDGateway = append([]string{integrationTypesGo}, atlassianAccount...)
-
 // credentialNames is every operator file that copies how the engine reads a
 // credential's name: the API's rules that read one (the LLMProvider and
 // platform provider APIs' over a harness's sign-in, and the tool-server API's
@@ -2064,24 +1988,19 @@ var bootWindows = []string{
 // and its cells (TestContractEngineRefusesWhatItHolds), what it applies and
 // the catalogue every document writes (TestContractDirectCell), the sign-in a
 // provider's settings give it (test/crd's TestHarnessSignInFollowsTheEngine),
-// the deployment its validation reads a
-// Jira or Confluence address on (TestContractAtlassianDeploymentIsTheEngines),
-// and the lists TestExecutorHarnessesFollowTheEngineSource,
-// TestAtlassianDeploymentFollowsTheEngineSource and
+// and the lists TestExecutorHarnessesFollowTheEngineSource and
 // TestCredentialNameFollowsTheEngineSource read.
 //
 // Two decide what a value that resolves to nothing costs a seat:
 // runEnvironment, which lays a run's environment and leaves out a key the
 // layer that wins declares optional, and refGap.hold, which waits for a value
-// a provisioning pass mints for the seat whatever the declaration says. The
-// render's start values and its NoProvisioner report copy them; what a
-// tool server is started with is shown by a running engine instead
-// (TestContractAnOptionalKeyIsLeftOut). Which values each instance of a tool
+// the engine issues the seat whatever the declaration says. The render's start
+// values copy them; what a tool server is started with is shown by a running
+// engine instead (TestContractAnOptionalKeyIsLeftOut). Which values each instance of a tool
 // server is started with, which the render's StartValue.Started copies and the
-// config reconciler reports an empty value by, is decided by eight more:
+// config reconciler reports an empty value by, is decided by seven more:
 // startSharedServers, seatSpecs and Grants (which instances run, the company's
-// and the seats'), Reach with the seat facts it reads, placeSeats (the units a
-// seat sits in) and markAccessLanes (the integrations it is on at), which
+// and the seats'), Reach and placeSeats (the units a seat sits in), which
 // decide whom a server reaches, inheritMCPEnv (a unit's block under its
 // members') and sandboxMCP (an executor's box), which gives no box a server
 // not every tool of which runs at allow (MCPToolPolicy.AllowsEveryTool), a
@@ -2106,21 +2025,6 @@ var bootWindows = []string{
 // once its waits are over (launchGiven, launchValues). The rest are the direct cell's: where a direct box lives
 // (NewLocal, BoxRoot, DefaultBoxRoot, localOptions) and what of the pod's
 // environment it is given (childEnv, PassthroughEnv).
-//
-// The Atlassian ones are the chain from a company's Jira or Confluence block
-// to the deployment the engine's clients for it run on, which it shows only
-// when it connects: the address a client reads (jiraBaseURL,
-// confluenceBaseURL, ResolvedBaseURL, BaseURL, atlassianGatewayURL, Gateway),
-// the company's declaration (Declared) and the rule (DeploymentOf, Of and
-// what Of calls). Which declaration each of the engine's many constructions
-// of a client is handed is not read here: Crewlet's
-// TestEveryAtlassianClientIsGivenTheCompanysDeclaration requires every one to
-// name it, and its validation, which
-// TestContractAtlassianDeploymentIsTheEngines holds, reads an address by the
-// same rule with the same declaration. Nor is startConfluence, which reads
-// BaseURL over a copy of the block it resolves itself rather than through
-// confluenceBaseURL, since everything else it does would make every change to
-// its wiring a read.
 //
 // externalLoopback and the ExternalBase it reads are a decision the engine
 // shows without a run: `crewlet validate` refuses an optional second factor limit off loopback,
@@ -2529,8 +2433,8 @@ var mirrored = []mirror{
 			"whole, and logged, while the agent still needs something at it; and git's counted entries close up over " +
 			"one left out; and a host that git signs in to with one of those files is returned apart (gitHosts), " +
 			"with whom the commits there are by",
-		digest: "6e97404874109b0686d56a9ba7047842854101634ebb0f6e5727c3dd30ce99ce",
-		read:   boxGitRead,
+		digest: "c8d8216a6bc137f7104d496d14833f9f15420342b9ded181b11e41596d6900ae",
+		read:   noAtlassianRead,
 	},
 	{
 		file: toolCredentialsGo, name: "resolveServer",
@@ -2541,17 +2445,17 @@ var mirrored = []mirror{
 			"where the server's optional_keys lists its key, whichever layer wrote it, and holds the server back " +
 			"otherwise; and a url that resolves to nothing holds it back whatever optional_keys says (and, for a " +
 			"server signed in to with OAuth, which the operator does not render, its client secret too)",
-		digest: "4bbbc9ef6bbe9d2f83a692b07b352845e65dd8bb5dba034141922c77851fce31",
-		read:   noDatadogRead,
+		digest: "a1fa2b1c107a8e538c25b99a2ba6d7964605979a2b86eccdf46b29e27edeb8a2",
+		read:   noAtlassianRead,
 	},
 	{
 		file: toolCredentialsGo, name: "(*refGap).hold",
 		against: []string{renderCompanyGo, mcpServerTypesGo, seatTypesGo},
-		decides: "a value a provisioning pass mints or the engine issues for the seat holds a tool server back, and " +
-			"is logged as awaited where it is missing from an executor run, whatever optional_keys says, and a " +
-			"declared key's value that nothing mints or issues is left out",
-		digest: "1aa6cffd1765e774ef6b019ed89ebfefcd385c60a585307f017e631d33e369bd",
-		read:   seatAppTokenRead,
+		decides: "a value the engine issues the seat holds a tool server back, and is logged as awaited where it is " +
+			"missing from an executor run, whatever optional_keys says, and a declared key's value that it does " +
+			"not issue is left out",
+		digest: "80a1a232937673f2c748af54f7294a8b2292f386a117ec283cc086669fbb2020",
+		read:   noAtlassianRead,
 	},
 	{
 		file: engineMCPGo, name: "(*Engine).startSharedServers",
@@ -2582,12 +2486,11 @@ var mirrored = []mirror{
 	{
 		file: mcpAccessGo, name: "(*MCPServer).Reach",
 		against: []string{renderOptionalGo, configOptionalGo, mcpServerTypesGo, toolServersMd},
-		decides: "a server reading a vendor's per-seat credential reaches the agent seats on at a lane of that " +
-			"integration, and any other server every agent seat when it has no access, else a seat access.seats " +
-			"names, else none access.except names, else one in or beneath a unit access.units names; seats wins " +
-			"over except, and a person's seat is reached by nothing",
-		digest: "9f3dedc242744c73900474381223ea831e139004e724c0e9436c7995e5b2a5a3",
-		read:   mcpAccessRead,
+		decides: "a server reaches every agent seat when it has no access, else a seat access.seats names, else " +
+			"none access.except names, else one in or beneath a unit access.units names; seats wins over except, " +
+			"and a person's seat is reached by nothing",
+		digest: "21a66ccc22b5a580e325c1f63c28cb712dd88efc2fb81c0c49c2ca47da065439",
+		read:   noAtlassianRead,
 	},
 	{
 		file: orgGo, name: "(*Organization).placeSeats",
@@ -2596,14 +2499,6 @@ var mirrored = []mirror{
 			"a unit is matched against",
 		digest: "5eb18739035ebf9838d2fc3009bd01d0ea02384fbcf296c1686da494e35f3bb7",
 		read:   mcpAccessRead,
-	},
-	{
-		file: mcpAccessGo, name: "(*Company).markAccessLanes",
-		against: []string{renderOptionalGo, mcpServerTypesGo},
-		decides: "an agent seat's lanes are the integrations it is on at (roles[].integrations.<lane>.enabled true), " +
-			"which a server reading a vendor's per-seat credential is granted by",
-		digest: "a9ddb6885d604e916b88ca82115b62b93c9907696af986f198dd8ddbbe614595",
-		read:   moduleLanesRead,
 	},
 	{
 		file: orgGo, name: "(*Organization).inheritMCPEnv",
@@ -3226,158 +3121,6 @@ var mirrored = []mirror{
 			"and only with none under DefaultBoxRoot",
 		digest: "63f5a8ac99347ea69e69ca315d9199267b3433213b05f3a22e19f66b77f9e6b8",
 		read:   executorFinalRead,
-	},
-	{
-		file: jiraClient, name: "DeploymentOf",
-		against: atlassianAccount,
-		decides: "Jira is on Atlassian Cloud exactly where atlassianhost.Of answers Cloud for the address the engine " +
-			"reads it at and the deployment the company declared, and on Data Center otherwise",
-		digest: "9858f45393fbdab8d5148123b227c00ce57138335c7d96c680559c6835a4b9f8",
-		read:   cloudRuleRead,
-	},
-	{
-		file: confluenceGo, name: "DeploymentOf",
-		against: atlassianAccount,
-		decides: "Confluence is on Atlassian Cloud by the same rule as Jira, atlassianhost.Of, and on Data Center " +
-			"otherwise",
-		digest: "9858f45393fbdab8d5148123b227c00ce57138335c7d96c680559c6835a4b9f8",
-		read:   cloudRuleRead,
-	},
-	{
-		file: atlassianHostGo, name: "Of",
-		against: atlassianAccount,
-		decides: "an address whose written host is Atlassian Cloud's own (isCloudHost) is Cloud whatever was " +
-			"declared, any other is the deployment the company declared, and one that declared none is Data Center",
-		digest: "dcdecbbc5c58e3d21efa7bbb922c25e98648791aa4247fdd858776eeec891943",
-		read:   cloudRuleRead,
-	},
-	{
-		file: atlassianHostGo, name: "isCloudHost",
-		against: atlassianAccount,
-		decides: "a host is Atlassian Cloud's own when it is a site of one of its environments or one of their " +
-			"gateways",
-		digest: "91bd18d44e65e07521f8ffca43e6dac018e83c40115a75b693036339544a7fd3",
-		read:   cloudRuleRead,
-	},
-	{
-		file: atlassianHostGo, name: "isGatewayHost",
-		against: atlassianAccount,
-		decides: "a gateway is the host of one of the environments' gateways exactly, never a host under it",
-		digest:  "e8f3b84b85bfd1a5657b4919e1df1b9620660b0b9046ec8f4f203076e82171ac",
-		read:    cloudRuleRead,
-	},
-	{
-		file: atlassianHostGo, name: "environmentOfSite",
-		against: atlassianAccount,
-		decides: "a site is a host under one of an environment's site domains, the environments table " +
-			"TestAtlassianDeploymentFollowsTheEngineSource holds",
-		digest: "c5436ff0b1545a290a0fb137f50a67b7a279c57b920e670cda64594f991b4882",
-		read:   cloudRuleRead,
-	},
-	{
-		file: atlassianHostGo, name: "hostOf",
-		against: atlassianAccount,
-		decides: "an address holding no ${NAME}, as every url the API admits, has its host written, and is judged " +
-			"by that host",
-		digest: "da86eccfe7137e20f4234dfd73d909964f75f592a8a287c9bccf878eb4be9639",
-		read:   cloudRuleRead,
-	},
-	{
-		file: atlassianHostGo, name: "host",
-		against: atlassianAccount,
-		decides: "a host compares without case and without an absolute name's trailing dot, and an address that " +
-			"does not parse has none",
-		digest: "6d24b643eb1f8e30fd37f6d5ccb9d2b7e08fcdc02905a38167b965efde3c8b76",
-		read:   cloudRuleRead,
-	},
-	{
-		file: atlassianHostGo, name: "Gateway",
-		against: cloudIDGateway,
-		decides: "a cloud id is read through the gateway of its site's environment, Government Cloud's for a site " +
-			"under atlassian-us-gov-mod.net and the commercial Cloud's for any other, so always through one of " +
-			"the environments' gateways, and a product named by a cloud_id, given or discovered, is on Cloud",
-		digest: "bab4934fed37904531e5b3b8da88f62845d677bd2479d4ab11fb73bcfa507daf",
-		read:   cloudRuleRead,
-	},
-	{
-		file: integrationsGo, name: "atlassianGatewayURL",
-		against: cloudIDGateway,
-		decides: "a cloud_id's address is on the host of the gateway Gateway names for its site",
-		digest:  "45027e6bb99e10f82f436c16f02b6bbca826dae57f16214143c191ec997b5210",
-		read:    cloudRuleRead,
-	},
-	{
-		file: integrationsGo, name: "(*Jira).BaseURL",
-		against: cloudIDGateway,
-		decides: "Jira named by a cloud_id is read at its gateway address (atlassianGatewayURL), and by a url at " +
-			"the url",
-		digest: "3519295ac5e07dd3f0acf201cd9fab0bcef0aeb3769aa39e2de41f6538121b66",
-		read:   cloudRuleRead,
-	},
-	{
-		file: integrationsGo, name: "(*Confluence).BaseURL",
-		against: cloudIDGateway,
-		decides: "Confluence named by a cloud_id is read at its gateway address (atlassianGatewayURL), and by a " +
-			"url at the url",
-		digest: "9fe72f7427e9d3f6a889b230bc8842287ae0e02670a417f1d2dcbc3384c720a2",
-		read:   cloudRuleRead,
-	},
-	{
-		file: integrationsGo, name: "(*Jira).ResolvedBaseURL",
-		against: atlassianAccount,
-		decides: "Jira is read at BaseURL of its url, cloud_id and site_url, each with its ${NAME} references " +
-			"resolved and its spaces trimmed, which leaves the url the operator renders, holding none, as written",
-		digest: "3fe27899fa6491dbbaffb5cab77690c6fa62b8652f5243a94028255449c89db4",
-		read:   addressRead,
-	},
-	{
-		file: integrationsGo, name: "(*Confluence).ResolvedBaseURL",
-		against: atlassianAccount,
-		decides: "Confluence is read at BaseURL of its url, cloud_id and site_url, each with its ${NAME} " +
-			"references resolved and its spaces trimmed, which leaves the url the operator renders, holding none, " +
-			"as written",
-		digest: "cffc562ba4852ccb7345e3f8acba365220049656bd6347a2146c84121555c544",
-		read:   addressRead,
-	},
-	{
-		file: "internal/engine/jira.go", name: "jiraBaseURL",
-		against: atlassianAccount,
-		decides: "the engine derives Jira's deployment and builds its clients (startJira, rewireJira and the " +
-			"setup pass) at ResolvedBaseURL of the company's jira block",
-		digest: "f1c2e48505b4224df1b3ee4c3229e88491533e85bec1630c246938734cff4454",
-		read:   addressRead,
-	},
-	{
-		file: "internal/engine/integrations.go", name: "confluenceBaseURL",
-		against: atlassianAccount,
-		decides: "the setup pass, which registers Confluence's webhooks as its deployment has them, builds its " +
-			"client at ResolvedBaseURL of the company's confluence block",
-		digest: "699e7b7fcfebc0fe31da4309ff0151693c125c7802a70422e394301b7488b83f",
-		read:   addressRead,
-	},
-	{
-		file: integrationsGo, name: "(*Atlassian).Declared",
-		against: atlassianAccount,
-		decides: "a company whose integrations.atlassian names no deployment, as every document the operator " +
-			"renders, declares none (atlassianhost.Unknown), never the form's default of cloud",
-		digest: "c17c2425fd965b5664acc2bb1cf785dadededc0b80011c4b8579784d58b236fa",
-		read:   cloudRuleRead,
-	},
-	{
-		file: "internal/jira/payload.go", name: "personID",
-		against: atlassianAccount,
-		decides: "a Jira webhook names a person by accountId on Cloud and by name, the username, on Data Center, " +
-			"which is what a person's atlassian_account_id is matched against",
-		digest: "f3e78974748a84706859ffe74740d238a17a72477bda196106b7837d7e2f105f",
-		read:   atlassianRead,
-	},
-	{
-		file: "internal/confluence/parse.go", name: "(*Parser).base",
-		against: atlassianAccount,
-		decides: "a Confluence webhook names its actor by accountId on Cloud and by username, else the user key, on " +
-			"Data Center, which is what a person's atlassian_account_id is matched against",
-		digest: "8627214fb2abd0b1200a4878b6a61e474152251f2cb5c033fde198bdce89ac8a",
-		read:   chatLogRead,
 	},
 	{
 		file: profileFile, name: "IsCredentialName",
@@ -5285,28 +5028,10 @@ var mirrored = []mirror{
 	{
 		file: "internal/seataccess/seataccess.go", name: "Lanes",
 		against: []string{renderCompanyGo, seatTypesGo},
-		decides: "a seat holds per-seat access on the lanes jira, confluence and " +
-			"ssh; no Seat renders an ssh block, as v1alpha1 does not offer the SSH integration",
-		digest: "94eedae42d80d5959686f3e2298c8c792c08264d0f24eb71f0e918f69bd0243b",
-		read:   noGoogleCloudRead,
-	},
-	{
-		file: toolBindingGo, name: "SeatCredentialKinds",
-		against: []string{mcpServerTypesGo, renderEnumsGo, toolServersMd},
-		decides: "a tool server reads the seat credential of atlassian alone",
-		digest:  "f4708b0d8a0f553a60b582e99c606f59ca93f2f410666992a4238db94ecbc975",
-		read:    noGoogleCloudRead,
-	},
-	{
-		// An integration gaining a second value its tool reads moves this
-		// digest.
-		file: "internal/config/seatcredentialrules.go", name: "SeatFields",
-		against: []string{mcpServerTypesGo, commonTypesGo, renderEnumsGo, toolServersMd},
-		decides: "each integration's seat credential is one field, but an Atlassian account's two, TOKEN and EMAIL, " +
-			"the credential first and each one a tool server may read, so seat_credentials names a field for that " +
-			"one alone and a seat's box reads both as provisioned values",
-		digest: "d7ce2719eeca7d6d150dbe7629d98759b195e36b468ee0b9527de1e054ed1c62",
-		read:   noGoogleCloudRead,
+		decides: "a seat holds per-seat access at one of the engine's own integrations on the lane ssh alone; no " +
+			"Seat renders an ssh block, as v1alpha1 does not offer the SSH integration",
+		digest: "06de32ba668e4a64dd9b74c971756edb58c9313f08753ced7d048a64d72e8f9d",
+		read:   noAtlassianRead,
 	},
 	{
 		file: envrefGo, name: "NameGrammar",
@@ -5354,15 +5079,6 @@ var mirrored = []mirror{
 			"resolver, before it is decoded and validated, so every rule judges a string as expanded",
 		digest: "a026b3b1d2921b878942fd0fee1ba5a388d35f79db4455b359560166fc18212f",
 		read:   nodeSettingsRead,
-	},
-	{
-		file: "internal/envref/envref.go", name: "SealedName",
-		against: []string{"internal/secretsync/name.go", commonTypesGo, credentialsConceptMd},
-		decides: "the engine seals a credential it mints for a seat under the vendor, the field and the seat's " +
-			"handle joined by underscores and upper-cased, every character but letters, digits and underscores " +
-			"turned into an underscore, and under no other name, which secretsync.ProvisionedName copies",
-		digest: "9e2cc88e4ff0ae4dcd23a9f29b9e6c77350897bc292dc4350e616912b680a659",
-		read:   seatAccessRead,
 	},
 	{
 		file: roleAccessGo, name: "scopeRequiredLanes",

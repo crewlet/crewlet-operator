@@ -128,7 +128,7 @@ func fakeClient() *fake.ClientBuilder {
 
 // inputOf sorts objects into the input of a render.
 func inputOf(objects []client.Object) *render.Input {
-	in := &render.Input{StoreName: secretsync.StoreName, ProvisionedName: secretsync.ProvisionedName}
+	in := &render.Input{StoreName: secretsync.StoreName}
 	for _, obj := range objects {
 		switch o := obj.(type) {
 		case *crewletaiv1alpha1.EngineClass:

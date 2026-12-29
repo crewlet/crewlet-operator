@@ -151,7 +151,7 @@ func TestAMissingSecretIsReportedWhereItIsRequired(t *testing.T) {
 	ana := seat.obj.(*crewletaiv1alpha1.Seat)
 	ana.Spec.Sandbox = crewletaiv1alpha1.SeatSandbox{Env: []crewletaiv1alpha1.SeatEnvVar{{
 		Name:      optionalRegistry,
-		ValueFrom: crewletaiv1alpha1.SeatCredentialSource{SecretKeyRef: fromSecret(optionalSecret, optionalKey).SecretKeyRef},
+		ValueFrom: fromSecret(optionalSecret, optionalKey),
 	}}}
 	seat.refs = secretRefsOf(ana)
 	doc, err := render.Company(run.input())

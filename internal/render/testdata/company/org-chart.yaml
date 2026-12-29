@@ -69,8 +69,6 @@ roles:
     task: Audit last week's decisions.
   space: COS
 - availability: Mornings only
-  contact:
-    atlassian_account_id: 557058:f58131cb-b67d-43c7-b30d-6b58d40bd077
   email: wile@acme.example
   handle: wile
   kind: human

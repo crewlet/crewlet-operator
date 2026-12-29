@@ -107,7 +107,7 @@ func setupStepWithEnv(variables ...string) []v1.SandboxSetupStep {
 func seatSandboxEnv(variables ...string) []v1.SeatEnvVar {
 	env := make([]v1.SeatEnvVar, len(variables))
 	for i, name := range variables {
-		env[i] = v1.SeatEnvVar{Name: name, ValueFrom: seatFromSecret("coder-sandbox", "value")}
+		env[i] = v1.SeatEnvVar{Name: name, ValueFrom: fromSecret("coder-sandbox", "value")}
 	}
 	return env
 }
