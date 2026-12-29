@@ -1431,13 +1431,6 @@ const (
 	// backups there as free, for they go as it fills. That is one statfs as before
 	// and a directory read, and asks the network nothing, so no window moves.
 	ownBackupsRead = "v0.1.1-0.20261222215346-8910cef228ba"
-	// trimmedSinceRead is crewlet/crewlet#3147's engine, where the trim says when
-	// the newest record it removed was stored. Verifying a checkpoint of the
-	// usage log can also read that, the trim's row, and that is not the log
-	// started last, the one whose verification dataPodBootSeconds counts.
-	// A log's stats also say how old its first record is, from the one answer
-	// they read. So no window moves.
-	trimmedSinceRead = "v0.1.1-0.20261223001223-1f65816a4bd9"
 	// lateRowsRead is crewlet/crewlet#3154's engine, where a node that a peer's
 	// reanchor passed asks the donors whether they hold its newest records, in
 	// the ask and the answer a join had already. Before it asks, it reads off
@@ -1518,12 +1511,6 @@ const (
 	// older one, for each log re-anchored since. dataPodJoinSeconds says why it
 	// is not counted. So no window moves.
 	ownReanchorRead = "v0.1.1-0.20261223141025-8d3bed416954"
-	// usageGapRead is the engine of crewlet/crewlet#3485, where a node waits for usage
-	// days the trim removed. The join (replayable) takes what age may have removed from
-	// the instant beside each log's checkpoint, in the read of that row it made anyway,
-	// and asks no artefact to cover a usage record a newer one replaced. The floors it
-	// judges by are the ones it read already. So no window moves.
-	usageGapRead = "v0.1.1-0.20261225003614-136367f0dcdd"
 	// peopleToldRead is crewlet/crewlet#3320's engine, read at its merge
 	// (63a1988b16), where a person is told on their own devices what comes to
 	// wait on them. armPresence also starts every node's listener for who is
@@ -1664,14 +1651,6 @@ const (
 	// adds the log's word on each reference nothing answered for, as it had it before.
 	// What is expanded, from where and before what is the same.
 	nodeSettingsRead = "v0.1.1-0.20261226145457-6185052a936f"
-	// replacedDatabaseRead is crewlet/crewlet#3729's engine, read at its merge (5beb30b0d3),
-	// where a node whose database was replaced re-anchors a log. Whose generation counts
-	// still asks whether this node may go past each other node ahead (goneOn), which reads
-	// that node's row by its key and the log for its records. A lone data node has no other
-	// to ask about and returns before any of it, and a log's start hands the runner the
-	// question, which its loop asks, never the boot. Both calls lost an argument that was
-	// always 0. So no window moves.
-	replacedDatabaseRead = "v0.1.1-0.20261226210850-5beb30b0d37a"
 	// nodeLogRead is crewlet/crewlet#3876's engine, read at its merge (893f2014ef),
 	// where every node keeps a copy of its own log beside its store.
 	nodeLogRead = "v0.1.1-0.20261227131922-893f2014ef2b"
@@ -1730,6 +1709,23 @@ const (
 	//     only its rows hold (crewlet/crewlet#3510) by its own databases alone.
 	// So no boot window moves.
 	readFurtherRead = "v0.1.1-0.20261229040012-854dadfe119c"
+	// unreadRowRead is the engine of crewlet/crewlet#3904's first change, read on its
+	// branch (6b2b2edbd6), where a node starts beside a row of the fleet's positions that
+	// it can't read, which ended the start before:
+	//   - replayable lists the positions once, as it did, and takes the rows that read.
+	//     It still takes what age may have removed from the read of each log's
+	//     checkpoint it made anyway (crewlet/crewlet#3485).
+	//   - fleetGenerations asks a log more only beside a row that can't be read: its
+	//     stats, and who opened its generations. Whether this node may go past another
+	//     node ahead it asks as it did (crewlet/crewlet#3729), and a lone data node
+	//     has no other to ask about.
+	//   - A log's stats also say when its last record was stored, from the one answer
+	//     they read, as they say how old its first is (crewlet/crewlet#3147). Verifying
+	//     a checkpoint of the usage log can still read the trim's row too, and that is not
+	//     the log started last, the one whose verification dataPodBootSeconds counts.
+	// dataPodJoinSeconds says why what is asked beside such a row is not counted. So no
+	// window moves.
+	unreadRowRead = "v0.1.1-0.20261229085549-6b2b2edbd650"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3926,10 +3922,12 @@ var mirrored = []mirror{
 		file: "internal/engine/evicted.go", name: "(*stateLog).fleetGenerations",
 		against: bootWindows,
 		decides: "the join's generations are judged from the floors the join read, and read a log only where a row or " +
-			"a floor stands past this node's rows: its stats once, and whether it may go past each other node ahead. A " +
-			"lone data node has no other, and its own row is ahead only of a database older than its broker's store",
-		digest: "5ea5d68888d35cd724dc74460ffc386388473c3e9d97c9b2ce66a97f712cbaa5",
-		read:   replacedDatabaseRead,
+			"a floor stands past this node's rows, its stats once and whether it may go past each other node ahead, or " +
+			"where a row can't be read, its stats once and who opened its generations. A lone data node has no other, " +
+			"its own row is ahead only of a database older than its broker's store, and beside a row that can't be " +
+			"read it would not have started before",
+		digest: "351f34df1db0e46cf416da0bc7be05ef9d359b93c0a69729b68c2756c504d6a2",
+		read:   unreadRowRead,
 	},
 	{
 		file: "internal/engine/fleetbroker.go", name: "(*Engine).serveFleetBroker",
@@ -4082,11 +4080,11 @@ var mirrored = []mirror{
 	{
 		file: stateLogGo, name: "(*stateLog).replayable",
 		against: bootWindows,
-		decides: "the join lists the fleet's positions and reads every log's trim floor at once, then reads each " +
-			"log's stats and judges its floor, and what the trim removed, from that one read, and, where a log " +
+		decides: "the join lists the fleet's positions, goes by those that read, and reads every log's trim floor at " +
+			"once, then reads each log's stats and judges its floor, and what the trim removed, from that one read, and, where a log " +
 			"cannot replay, asks every log at once what the node's rows hold that it lost (undecided)",
-		digest: "119ff15365bf7766b772a0ffd9701f31bb801d8be0dec8b1154dc1dc957727a3",
-		read:   usageGapRead,
+		digest: "988e09cfcff14e08cdd6ddf56c6a9492caeb7206925d6ba6e20980030dad0d6d",
+		read:   unreadRowRead,
 	},
 	{
 		file: "internal/engine/adoptundecided.go", name: "askEveryLog",
@@ -4818,9 +4816,10 @@ var mirrored = []mirror{
 	{
 		file: domainLogGo, name: "(*DomainLog).Stats",
 		against: bootWindows,
-		decides: "a log's stats are one read of its state, its first record's age with it, on its caller's context",
-		digest:  "0758ac5061a405932edcd338ed2a22bc9e13287c73f29d4710ab150de517033d",
-		read:    trimmedSinceRead,
+		decides: "a log's stats are one read of its state, its first record's age and its last one's instant " +
+			"with it, on its caller's context",
+		digest: "463352ee6457e69094988e58fe5d7c538b069dcd4cff413eef2ab1dbf9d4ab18",
+		read:   unreadRowRead,
 	},
 	{
 		file: domainLogGo, name: "(*DomainLog).stateInfo",

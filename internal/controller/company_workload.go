@@ -211,7 +211,12 @@ const (
 	// is a second read of a log's stats, 30 s, for each log whose generation
 	// in the pod's own position row is past its database's (fleetGenerations):
 	// the row is in the broker's store, on the one volume the database is on,
-	// so a volume restored brings both back at one age.
+	// so a volume restored brings both back at one age. Nor is what the join
+	// asks each log beside a position row it can't read, the pod's own or one
+	// that a pod now gone left: the log's stats again and who opened its
+	// generations, 30 s each. Such a row is damaged or a newer engine's, and
+	// before Crewlet asked this, it ended every start, so a window that cuts
+	// one short takes nothing a pod had.
 	dataPodJoinSeconds = 45 + 5 + 30*dataPodStateLogs + 41
 	// dataPodBootSeconds is every bound the engine puts on a data pod's
 	// boot but its object store's, each step waiting after the one before
