@@ -293,12 +293,12 @@ the request term every client the engine builds is given (`RequestTerm` and
 `API.Client` in `internal/jsapi/jsapi.go`), where their caller set no
 deadline (`(*Leader).get`, `(*Leader).read`, `NewLeader`, `ask`,
 `askTimed`, the `askWith` both ask through, `page`, `sorted`,
-`(*Leader).subjectsPage`, `(*Leader).SubjectsSince` and the
-`(*Leader).Subjects` that calls it in `internal/jsapi`,
-`keysUnder` in `internal/coord/kv/walk.go`, `(*Queue).budget` in
-`internal/queue/jetstream/budget.go`). Each such leader read is of a bucket
-of small values, whose reader carries no arrival (`newLeaderReader` and
-`(*leaderReader).leaderFor` in `internal/coord/kv/walk.go`): a boot reads the one bucket declared large, the
+`(*Leader).subjectsPage`, `(*Leader).answerTo` and `(*Leader).Index` in
+`internal/jsapi`, `keysUnder` in `internal/coord/kv/walk.go`,
+`(*Queue).budget` in `internal/queue/jetstream/budget.go`). Each such leader
+read is of a bucket of small values, whose reader carries no arrival
+(`newLeaderReader` and `(*leaderReader).leaderFor` in
+`internal/coord/kv/walk.go`): a boot reads the one bucket declared large, the
 sandbox runs, only inside the coordination buckets' window, and there a
 run's standing alone wherever its record states one. A read of a state
 log's state is held to the thirty seconds of its timing's `Lookup`
@@ -395,23 +395,28 @@ fails the test though no mirrored declaration moved.
 The listing the windows count, the join's of the fleet's positions, is read
 down the same way, to the certified listing it is and to the functions that
 bound that listing's waits: the positions register's walk of one class
-(`(*FleetStore).eachPositionKey` in `internal/coord/kv/positions.go`, and
-`(*FleetStore).eachPositionPrefix` beside it, the walk under a prefix it
-hands the class to), a fleet bucket's filtered walk
-(`(*FleetStore).eachUnder` in `internal/coord/kv/fleet.go`,
-`eachEntryUnder` and `newLeaderReader` in `internal/coord/kv/walk.go`), and
-the pass a certified listing is, with its read back of a key the pass did
-not deliver live (`listUnder`, `beginPass`, `(*pass).walk`, `passOver`,
-`passIdle`, `passQuiet`, `(*pass).stop`, `certify`, `(*leaderReader).last`
-and `(*leaderReader).leaderFor` in the same file, `settledBucket.quiet` in
-`internal/coord/kv/settle.go` with the key classes it and `leaderFor` read
-there (`holding.of`, `holding.most`, the classes and each bucket's holding),
-and `(*Leader).Last` in `internal/jsapi`),
-and the watcher the pass reads, the bucket's own consumer
-(`settledBucket.Watch`, `settledBucket.watch`, `settledBucket.subscribe` and
-`(*bucketWatcher).Stop` in `internal/coord/kv/bucketwatch.go`, `MakeOwn` in
-`internal/jsprovision/hedge.go`, and `API.Push` in `internal/jsapi/jsapi.go`).
-So a request added below that listing fails it too.
+(`(*FleetStore).eachPositionKey` in `internal/coord/kv/positions.go`), a fleet
+bucket's filtered walk (`(*FleetStore).eachUnder` in
+`internal/coord/kv/fleet.go`, `eachEntryUnder`, `eachEntryUnderAny` and
+`newLeaderReader` in `internal/coord/kv/walk.go`), and the passes a certified
+listing makes, with its read by key of what the last did not deliver
+(`listUnder`, `answerUnder`, `passesMost`, `passesFor`, `indexUnder`,
+`certify`, `(*leaderReader).each`, `(*leaderReader).atOnce`,
+`(*leaderReader).gone`, `(*leaderReader).last`, `(*leaderReader).leaderFor`
+and `(*leaderReader).timed` in the same file, and `(*Leader).Last` in
+`internal/jsapi`). How many passes it makes rests on what the leader says of
+its group (`settled` in `internal/jsapi/listing.go`), and how long one takes
+on its consumer's create and on each wait for its next word
+(`settledBucket.passUnder` and `settledBucket.passOf` in
+`internal/coord/kv/leaderpass.go`; `(*Leader).IndexAndNewest`,
+`(*Leader).Newest`, `(*Leader).over`, `(*Leader).listen`, `(*Leader).pass`,
+`deliveries`, `beat`, `waited` and `passBeat` in
+`internal/jsapi/newest.go`; `OwnTerm` and `AskTerm` in
+`internal/jsprovision/jsprovision.go`; `passIdle` in `walk.go`; and
+`settledBucket.quietUnder` and `settledBucket.quiet` in
+`internal/coord/kv/settle.go` with the key classes `quiet` and `leaderFor`
+read there: `holding.of`, `holding.most`, the classes and each bucket's
+holding). So a request added below that listing fails it too.
 One bound is read against the operator's client of the engine's API: the
 most one value of the coordination store holds (`MaxValueBytes` in
 `internal/coord/values.go`), which bounds the largest company document the
@@ -687,7 +692,7 @@ and bumped in a `build(deps)` commit:
 | Muse Code (`MUSE_VERSION`, its SHA-256 per architecture) | the Dockerfile in `docs/guides/harnesses.md` | `https://api.meta.ai/muse-code/channels/muse-stable`, no older than the floor of Crewlet's Muse Code runner, named in Crewlet's [`docs/concepts/code-sandbox.md`](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#muse-code): it runs any newer release; the SHA-256s from that release's `manifest.json` |
 | Antigravity CLI (`AGY_BUILD`, its SHA-256 per architecture) | `images/antigravity-cli/Dockerfile` and its copy in `docs/guides/harnesses.md` | the release and build in the `url` of the manifest Google's installer (`https://antigravity.google/cli/install.sh`) reads, no older than the floor of Crewlet's Antigravity CLI runner, named in Crewlet's [`docs/concepts/code-sandbox.md`](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#antigravity-cli): it runs any newer release; each SHA-256 that of the tarball whose SHA-512 matches that manifest's |
 | Node.js and the Pi Coding Agent (`PI_CODING_AGENT_VERSION`) | the Dockerfile's Pi stage in `docs/guides/harnesses.md` | Docker Hub's `node:<version>-trixie-slim` of the newest LTS, by digest, on the engine image's Debian; `https://registry.npmjs.org/@earendil-works/pi-coding-agent/latest`, no older than the release Crewlet's pi profile is written for (`written_for` in its `internal/providers/llm/harness/harnessprofile/profiles.yaml`, 1.6 today) |
-| uv (`UV_IMAGE`), Python (`PYTHON_VERSION`), `mcp-atlassian` (`MCP_ATLASSIAN_VERSION`), and `RESOLVED_AT` | the Dockerfile in `docs/guides/tool-servers.md` | `ghcr.io/astral-sh/uv`, by digest; `https://pypi.org/pypi/<package>/json`; the newest Python of the minor version the comment at the pin holds it to, which the pinned uv must offer; `RESOLVED_AT` the day the versions were read |
+| uv (`UV_IMAGE`), Python (`PYTHON_VERSION`), `mcp-server-time` (`MCP_SERVER_TIME_VERSION`), and `RESOLVED_AT` | the Dockerfile in `docs/guides/tool-servers.md` | `ghcr.io/astral-sh/uv`, by digest; `https://pypi.org/pypi/<package>/json`; the newest Python of the minor version the comment at the pin holds it to, which the pinned uv must offer; `RESOLVED_AT` the day the versions were read |
 | the supported Kubernetes minors (1.37 and 1.36) | `README.md` (its badge and Requirements), `docs/guides/installing.md` and `CLAUDE.md`'s Versions; the newer is also the minor of `ENVTEST_K8S_VERSION`, of the pinned kind's default node image and of `kubernetesVersion` in `hack/crd-ref-docs/config.yaml`, the older the minor of `ENVTEST_K8S_PREVIOUS_VERSION` | the newest minor that both the pinned kind (its default node image) and `bin/setup-envtest list` offer, and the one before it ([ADR-0017](adr/0017-support-two-minors-of-kubernetes-and-the-engine-and-upgrade-one-at-a-time.md)), both moved once both offer the next; code, tests and docs kept only for the minor that drops out go with the move. A release names both minors in its notes ([RELEASING.md](RELEASING.md)) |
 
 No CI job builds the Dockerfiles in `docs/guides/` or `images/`: after moving

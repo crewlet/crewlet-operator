@@ -146,7 +146,7 @@ type MCPTools struct {
 // credential's name (harnessprofile.IsCredentialName), or when it is one of
 // the HTTP headers that carry one, Authorization, Proxy-Authorization and
 // Cookie; such a name takes valueFrom, never a literal. So GITHUB_TOKEN,
-// TAVILY_API_KEY and X-Api-Key come from Secrets, and JIRA_URL or
+// TAVILY_API_KEY and X-Api-Key come from Secrets, and WIKI_URL or
 // READ_ONLY_MODE may be written out. The rule keeps a credential
 // from being typed where a setting goes; a credential under a name that says
 // nothing (a URL with a password in it, say) is still yours to keep in a
@@ -202,61 +202,6 @@ type MCPHeader struct {
 	// header value, scheme included (for example "Bearer <token>").
 	// +optional
 	ValueFrom SecretValueSource `json:"valueFrom,omitzero"`
-}
-
-// SeatCredentialKind is an integration whose per-seat credential a tool
-// server can read. It maps onto Crewlet's seat_credentials[].kind (Atlassian
-// is `atlassian`).
-// +kubebuilder:validation:Enum=Atlassian
-type SeatCredentialKind string
-
-// The seat credential kinds.
-const (
-	SeatCredentialAtlassian SeatCredentialKind = "Atlassian"
-)
-
-// SeatCredentialField is which of a seat's credentials at an integration whose
-// account holds two: an Atlassian account's Token or Email. It maps onto
-// Crewlet's seat_credentials[].field (Token `TOKEN`, Email `EMAIL`).
-// +kubebuilder:validation:Enum=Token;Email
-type SeatCredentialField string
-
-// The seat credential fields.
-const (
-	SeatCredentialToken SeatCredentialField = "Token"
-	SeatCredentialEmail SeatCredentialField = "Email"
-)
-
-// MCPSeatCredential is one per-seat credential a tool server reads. It maps
-// onto one entry of Crewlet's seat_credentials. The value is the engine's to
-// give each seat's instance; nothing here names a credential.
-type MCPSeatCredential struct {
-	// kind is the integration whose seat credential the server reads.
-	// Crewlet's `kind`.
-	// +required
-	Kind SeatCredentialKind `json:"kind,omitempty"`
-
-	// field is which of the account's credentials: an Atlassian account's
-	// Token or Email. Unset is the integration's credential itself, an
-	// Atlassian account's Token. Crewlet's `field`.
-	// +optional
-	Field SeatCredentialField `json:"field,omitempty"`
-
-	// key is the variable (Stdio) or header (HTTP) the server reads it
-	// under, which the server's transport decides. Crewlet's `key`.
-	// +required
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=128
-	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9!#$%&'*+.^_|~-]+$`
-	Key string `json:"key,omitempty"`
-
-	// prefix is text the value follows, such as "Bearer " for an
-	// Authorization header. Crewlet's `prefix`.
-	// +optional
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=32
-	// +kubebuilder:validation:XValidation:rule="!self.matches('[$][{][A-Za-z_][A-Za-z0-9_]*[}]')",message="prefix may not hold a ${NAME} reference: the operator refuses every one it did not write, since in many fields the engine resolves one from its own secret store and environment, which hold credentials that are not this object's to name"
-	Prefix string `json:"prefix,omitempty"`
 }
 
 // MCPServerAccess is which agent seats a tool server reaches. It maps onto
@@ -442,9 +387,6 @@ type MCPOAuth struct {
 // +kubebuilder:validation:XValidation:rule="self.transport == 'HTTP' ? has(self.url) : !has(self.url)",message="url is required with transport HTTP and not allowed with Stdio"
 // +kubebuilder:validation:XValidation:rule="self.transport == 'HTTP' || !has(self.headers)",message="headers apply to transport HTTP only"
 // +kubebuilder:validation:XValidation:rule="self.transport != 'HTTP' || !has(self.optionalKeys) || self.optionalKeys.all(a, self.optionalKeys.exists_one(b, b.lowerAscii() == a.lowerAscii()))",message="optionalKeys names each header once: HTTP header names are case-insensitive, so its names must differ in more than case",fieldPath=".optionalKeys"
-// +kubebuilder:validation:XValidation:rule="!has(self.seatCredentials) || (has(self.shared) && !self.shared)",message="seatCredentials applies to a server with shared false: a shared server acts as no seat, so it reads no seat's credential",fieldPath=".seatCredentials"
-// +kubebuilder:validation:XValidation:rule="self.transport != 'HTTP' || !has(self.seatCredentials) || self.seatCredentials.all(a, self.seatCredentials.exists_one(b, b.key.lowerAscii() == a.key.lowerAscii()))",message="seatCredentials names each header once: HTTP header names are case-insensitive, so its keys must differ in more than case",fieldPath=".seatCredentials"
-// +kubebuilder:validation:XValidation:rule="!has(self.access) || !has(self.seatCredentials)",message="access does not apply to a server with seatCredentials: a server reading each agent's own vendor credential reaches the agent seats that are on at that vendor's integration (a Seat's spec.integrations.<vendor>.enabled), the one place that grant is made, so remove access and turn seats on or off there",fieldPath=".access"
 // +kubebuilder:validation:XValidation:rule="!has(self.oauth) || self.transport == 'HTTP'",message="oauth signs the company in to a remote server and applies to transport HTTP only: a Stdio server is launched with its credentials in env",fieldPath=".oauth"
 // +kubebuilder:validation:XValidation:rule="!has(self.oauth) || !has(self.shared) || self.shared",message="oauth is one sign-in for the whole company, and a server with shared false acts as each seat's own identity: give each seat its credential in a Seat's or a Unit's spec.mcp, or make the server shared",fieldPath=".oauth"
 // +kubebuilder:validation:XValidation:rule="!has(self.oauth) || !has(self.headers) || self.headers.all(h, h.name.lowerAscii() != 'authorization')",message="headers may not hold Authorization beside oauth: the OAuth sign-in sends the Authorization header with each request. Remove the header, or remove oauth to send it instead",fieldPath=".headers"
@@ -509,12 +451,7 @@ type MCPServerSpec struct {
 	// server reaches and grants nothing: Crewlet refuses a Seat's spec.mcp
 	// entry or spec.sandbox.mcpServerRefs entry for a server that does not
 	// reach the seat, and a Unit's spec.mcp entry for one that reaches none
-	// of the Unit's own agent seats, except an entry for a server named
-	// atlassian, jira or confluence, which Crewlet reads itself. A server with seatCredentials, or one Crewlet recognises
-	// by its command or address as reading a vendor's per-seat credential,
-	// reaches the agent seats that are on at that vendor's integration
-	// (spec.integrations.<vendor>.enabled) and takes no access. Crewlet's
-	// `access`.
+	// of the Unit's own agent seats. Crewlet's `access`.
 	// +optional
 	Access *MCPServerAccess `json:"access,omitempty"`
 
@@ -635,9 +572,8 @@ type MCPServerSpec struct {
 	// keeps the value it had in a revision the engine runs that requires it too
 	// until the document applies. A Seat's or a Unit's value for a key replaces
 	// the server's whole, so one that goes missing leaves the key out rather than
-	// handing the server's own value back; and a provisioned value an Integration
-	// mints for a seat is waited for whatever this says. Every entry must name a
-	// key at least one value read from a Secret, or provisioned, is written under,
+	// handing the server's own value back. Every entry must name a
+	// key at least one value read from a Secret is written under,
 	// here or in a Seat's or a Unit's spec.mcp for this server: one under which
 	// every value is a literal, which is never missing, or no value at all, leaves
 	// nothing out and holds the document (ResolvedRefs=False with
@@ -651,22 +587,6 @@ type MCPServerSpec struct {
 	// +kubebuilder:validation:items:MaxLength=128
 	// +kubebuilder:validation:items:Pattern=`^[A-Za-z0-9!#$%&'*+.^_|~-]+$`
 	OptionalKeys []string `json:"optionalKeys,omitempty"`
-
-	// seatCredentials declare which integration's per-seat credential the
-	// server reads, and under which variable (Stdio) or header (HTTP), so
-	// the engine gives each seat's instance that seat's own credential: the
-	// one it minted for the seat's account, or the one the Seat hands in
-	// for an integration it does not provision. Unset, a server the engine
-	// recognises by its command or address (mcp-atlassian, for one)
-	// reads what the engine knows it reads; a declaration replaces that. A shared server reads none. A server that reads one reaches the
-	// agent seats that are on at its integration
-	// (spec.integrations.<vendor>.enabled, where Jira and Confluence are
-	// Atlassian's) and takes no access. Crewlet's `seat_credentials`.
-	// +optional
-	// +listType=map
-	// +listMapKey=key
-	// +kubebuilder:validation:MaxItems=8
-	SeatCredentials []MCPSeatCredential `json:"seatCredentials,omitempty"`
 
 	// toolPrefix is put in front of each of the server's tool names, to keep
 	// them apart from another server's. Every harness puts a prefix of its

@@ -1,21 +1,19 @@
 # Connecting Integrations
 
-An Integration connects a company to one vendor: Jira, Confluence, or an
-Atlassian Cloud organization. It also connects a
-[module](#modules): an integration somebody published, which the company
+An Integration connects a company to an app through a [module](#modules): an
+integration somebody published, Crewlet or anybody else, which the company
 installs.
 
-Each renders one block of Crewlet's `integrations`, and a company has at
-most one per vendor, and any number of modules. Crewlet's SSH integration, through which agents reach the
+Each renders one connection under Crewlet's `integrations`, and a company has
+any number of them. Crewlet's SSH integration, through which agents reach the
 company's servers with certificates the engine signs, is not offered in
 v1alpha1: no Integration or Seat renders it, and `engineConfig` may not set
 `integrations`
-([Not offered in v1alpha1](../concepts/credentials.md#not-offered-in-v1alpha1)). This guide shows each vendor's object, the credentials
-it takes, what the seats bring of their own, where the engine wants to be
-told about the vendor, and how a person is tied to their account there.
-Crewlet's own pages
-([Integrations](https://github.com/crewlet/crewlet/blob/main/docs/index.md#integrations))
-describe what each integration does once connected.
+([Not offered in v1alpha1](../concepts/credentials.md#not-offered-in-v1alpha1)).
+This guide shows how a module is connected, what a seat brings of its own, where
+the app delivers its webhooks, and how a person is tied to their account there.
+What a module does once connected is on its own page
+([Crewlet's modules](https://github.com/crewlet/integrations)).
 
 Every credential is a Secret reference ([Supplying credentials](credentials.md));
 [Credential Positions](../concepts/credentials.md) lists every position and
@@ -46,251 +44,9 @@ private unless its creator says otherwise (`defaultChannelPrivate`). The engine'
 dry run refuses, on the Company, a connection that the company doesn't have, or
 one to an app that people don't talk on.
 
-An Integration connects the engine to the vendor. An agent acts at a module's
-app, its chat replies included, through the module's own tools, which are in its
-package. At Jira and Confluence it can also act through a tool server: an
-`MCPServer` its Seat gives its own credentials. Such a server is a program the
-engine starts in its own container, and Crewlet's image carries none of them:
-[Running Tool Servers](tool-servers.md) builds an engine image with each
-vendor's server and shows its `MCPServer`.
-
-## Who creates the seats' accounts
-
-The vendor says who creates each agent seat's account there, and so where the
-seat's credential comes from:
-
-| Vendor | The seats' accounts | A seat's credential |
-|---|---|---|
-| Atlassian Cloud organization | a service account each, made by the engine | minted by the engine into its own store, under a name it gives it for the seat |
-| Jira or Confluence without an Atlassian organization | made by someone else: a person, or a platform's own flow | a Secret its Seat references, the seat's alone |
-| A module | the module says it | the module says it ([Modules](#modules)) |
-
-Where the engine makes the accounts, it makes one for each seat that is on the
-vendor, at the access its Seat names, with the administrator credential the
-Integration references, and heals them on every reconcile pass.
-
-> **Caution: an administrator credential is readable by everything the company
-> runs.** The administrator token or key that an Integration references goes
-> into the company's secret store, which every engine pod of the company opens
-> (the data pod and each seat pod hold its keyring), and so does every process
-> that runs as the engine: its stdio MCP servers, a harness, the code a seat
-> runs. A seat steered by a prompt injection, or a compromised MCP package, is
-> then one step from administering the vendor. Give the provisioner the
-> narrowest credential it accepts: an Atlassian API key scoped to the
-> organization's user management. [Credential
-> Positions](../concepts/credentials.md) says where each one goes.
-
-Where the engine mints a seat's credential, it hands it to the vendor's tool
-server and its own tools itself, so a Seat names none of that vendor's, and
-Crewlet refuses one it names ([An agent's access](#an-agents-access)). A seat's
-executor runs get no tool server's environment. The credentials a
-[module](#modules) gives an agent's box, such as a git host's token, are not
-named: the engine puts them there itself while the seat is on, and a provisioned
-line under the same name is ignored for it and reported as an advisory ([An
-agent's own integration
-credentials](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#an-agents-own-integration-credentials)).
-One under a variable that the seat's harness signs in by, such as `GITHUB_TOKEN`
-for `Copilot`, is withheld from the box and reported as an advisory at the seat
-([Where a seat's executor runs](harnesses.md#where-a-seats-executor-runs)). Any
-other value they need, such as the Atlassian token a CLI in the box reads, is
-named in the seat's `spec.sandbox.env` as **provisioned**, by the vendor and the
-field:
-
-```yaml
-valueFrom:
-  provisioned: {vendor: Atlassian, field: Token}   # the engine's ATLASSIAN_TOKEN_<HANDLE>
-```
-
-While the company has no Integration of that vendor, nothing mints it: the seat
-is applied, its runs start without the value, and it reports `ResolvedRefs=False
-NoProvisioner` ([Credentials the engine
-provisions](../concepts/credentials.md#credentials-the-engine-provisions)).
-
-## An agent's access
-
-Each agent Seat says, per vendor, whether it is on there, what it may do,
-and where, in its `spec.integrations`. Each block renders to the role's
-block of the same vendor in Crewlet's `integrations`. Where the engine
-provisions the vendor it holds the vendor to the block on every reconcile
-pass: it creates the account, gives it the access, narrows it to the scope,
-and puts back a role or scope someone changed at the vendor, reporting that
-it did.
-
-```yaml
-spec:                       # Seat sre
-  integrations:
-    jira:
-      enabled: true
-      projectRole: "10101"                         # a role id from GET /rest/api/3/role
-      projects: [OPS]
-    confluence:
-      enabled: true
-      spaceRole: 8f3b6c1e-2d4a-4e5f-9a0b-1c2d3e4f5a6b
-      spaces: [ENG]
-```
-
-- **`enabled` is a stored setting, and every block states it.** A vendor with no
-  block is off for the seat, which is how a new agent starts. `false` turns the
-  seat off and keeps its account at the vendor: disabled where the vendor can
-  disable one, and on Jira and Confluence taken out of its project roles or
-  space access with its token narrowed, its product access kept. Its history
-  keeps its author and turning it back on needs nobody (but at a module whose
-  app only a person lets an agent into, such as Slack's). Removing the account
-  is a separate, confirmed action in the engine's dashboard, offered only while
-  the seat is off.
-- **Access is in the vendor's own terms.** Each field takes the identifier
-  the vendor's API takes, shown in the engine's dashboard under the vendor's
-  exact name:
-
-  | Vendor | Access | Scope |
-  |---|---|---|
-  | Jira | `projectRole`: a project role id of the site; what it may do is each project's permission scheme | `projects`, by key, among those a Unit's or a Seat's `spec.project` names |
-  | Confluence | `spaceRole`: a space role id, where the site has role-based access; `operations` (`read:space`, `create:page`) where it does not | `spaces`, by key, among those a Unit's or a Seat's `spec.space` names |
-
-  While a seat is on, its access is required: a Jira `projectRole` where the
-  seat lists `projects`, and a Confluence `spaceRole` or `operations` where it
-  lists `spaces` (with neither, the seat holds the product's access alone); a
-  scope outside the company's reach is refused by the engine's dry run,
-  `Invalid` on the Seat. A role read live
-  from the vendor (Jira's project roles, Confluence's space roles) is checked by
-  the engine on every pass, and one the vendor no longer has is reported, never
-  replaced by another.
-- **The Seat is where access changes.** Under the Company's `Enforce` policy the
-  engine's dashboard shows each agent's access read-only, like the rest of the
-  document ([Applying](../concepts/applying.md#enforce-the-default)), and its
-  "Keep the vendor's setting" and "Keep off" offers are changes to the Seat;
-  "Turn back on", which acts at the vendor, still runs. Whoever may write a Seat
-  grants any role it names, the administration ones included (Jira
-  Administrators, Confluence Admin, a module's administering levels), which the dashboard gates behind a fresh sign-in: hold the Seat to the same
-  review with RBAC.
-- **A credential is the engine's where the engine provisions the vendor, and the
-  seat's own Secret where it does not.** Under an Integration of an
-  Atlassian organization, the engine mints the seat's credential, seals it
-  under a name it gives it for the seat (such as `ATLASSIAN_TOKEN_SRE`), and
-  hands it to the vendor's per-seat tool server itself, under the variable or header the
-  server reads. The Seat names none, in `spec.mcp` or in `spec.integrations`,
-  and Crewlet refuses one it names there: the refusal comes from the engine's
-  dry run, `Invalid` on the Seat. For Jira and Confluence without an Atlassian
-  organization the seat's credential is a Secret its Seat references, in
-  `spec.integrations` or `spec.mcp`, and the Secret key is the seat's alone:
-  Crewlet refuses one another seat or an Integration names too. There `enabled`
-  turns the seat's own tools on and off, and the engine reports its access as
-  managed outside Crewlet.
-
-## Where webhooks arrive
-
-Most vendors deliver webhooks to the company's public address
-(`Company.status.endpoints.publicBaseURL`, see
-[Exposure](exposure.md)). Each Integration's `status.webhookURL` is the
-exact address its vendor delivers to, `<publicBaseURL>/webhooks/<vendor>`:
-
-| Vendor | Webhooks | Registered by |
-|---|---|---|
-| Jira | `status.webhookURL` | the engine, with the administrator token |
-| Confluence | `status.webhookURL` (Data Center), `status.webhookURL/<event>` (Cloud) | the engine, with the administrator token |
-| Atlassian | none: the organization is where accounts are made | — |
-| A module | `status.webhookURL`, `<publicBaseURL>/webhooks/<connection>`, and per agent, where the module gives each agent an app of its own, `<webhookURL>/<handle>` | the engine where the module registers its webhook; you otherwise |
-
-Without a public address an Integration whose vendor delivers webhooks
-reports `Healthy=False NotExposed`; the Atlassian organization needs none. The
-engine still registers the webhooks it registers, at the only address its
-public listener has then, `http://<company>-engine.<namespace>.svc:8081`: no
-vendor reaches it, and it names the company's Service and namespace to the
-vendor. Give the company a public address before an Integration holds the
-credentials the engine registers with.
-`Healthy` is otherwise the engine's own check of the vendor. Jira,
-Confluence and the Atlassian organization are one tool to the engine,
-`atlassian`, so their three Integrations report one verdict.
-
-## Jira and Confluence
-
-```yaml
-apiVersion: crewlet.ai/v1alpha1
-kind: Integration
-metadata:
-  name: jira
-spec:
-  companyRef: {name: acme}
-  jira:
-    url: https://jira.acme.example          # or cloudID, with siteURL
-    tokenSecretRef: {name: acme-jira, key: token}
-    webhookSecretRef: {name: acme-jira, key: webhookSecret}
----
-apiVersion: crewlet.ai/v1alpha1
-kind: Integration
-metadata:
-  name: confluence
-spec:
-  companyRef: {name: acme}
-  confluence:
-    url: https://wiki.acme.example
-    tokenSecretRef: {name: acme-confluence, key: token}
-    webhookSecretRef: {name: acme-confluence, key: webhookSecret}        # Data Center
-    webhookTokenSecretRef: {name: acme-confluence, key: webhookToken}    # Cloud
-```
-
-`tokenSecretRef` is an administrator account's API token (Cloud, with
-`email` for basic authentication) or personal access token (Data Center):
-the engine reads an issue's watchers with Jira's and searches with
-Confluence's for a seat that has no credential of its own. A Data Center
-instance signs deliveries with `webhookSecretRef`, which it then requires;
-Confluence Cloud signs nothing, so its hooks carry `webhookTokenSecretRef`,
-at least 26 random characters, in their address. The Company runs them as
-its tracker and knowledge base with `spec.tracker.backend: Jira` and
-`spec.knowledge.backend: Confluence`.
-
-A seat's Jira and Confluence identity is one Atlassian account: its token
-for the `MCPServer` named `atlassian`
-([`mcp-atlassian`](tool-servers.md#jira-and-confluence), in the engine
-image), or a product's own server, `jira` or `confluence`, under
-`JIRA_API_TOKEN`, `CONFLUENCE_API_TOKEN` or
-`ATLASSIAN_API_TOKEN` (a Data Center personal access token under
-`JIRA_PERSONAL_TOKEN` or `CONFLUENCE_PERSONAL_TOKEN`), with its address
-under `JIRA_USERNAME`, `CONFLUENCE_USERNAME` or `ATLASSIAN_EMAIL`. Without an
-Atlassian Integration those come from Secrets.
-
-A person is tied to their Atlassian account, on Jira and Confluence both, by
-their Seat's `contact.atlassianAccount`: their account id on Cloud, their
-username on Data Center ([A person's accounts](#a-persons-accounts)).
-
-## An Atlassian Cloud organization
-
-```yaml
-apiVersion: crewlet.ai/v1alpha1
-kind: Integration
-metadata:
-  name: atlassian
-spec:
-  companyRef: {name: acme}
-  atlassian:
-    orgID: 1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d     # from admin.atlassian.com
-    apiKeySecretRef: {name: acme-atlassian, key: apiKey}   # created without scopes
-```
-
-With the organization connected, the engine creates one service account for
-each agent seat that is on Jira or Confluence, grants it each product the
-seat is on, gives it the seat's project role in each of its Jira projects and
-its space role (or space permissions) in each of its Confluence spaces, and
-mints its token; it also discovers the sites, so the Jira and Confluence
-Integrations may leave `url` and `cloudID` out. The engine's own tracker and
-knowledge tools sign in as the seat with the token it sealed for it, so the
-Seat names no Atlassian credential:
-
-```yaml
-spec:                       # Seat lead
-  integrations:
-    jira:
-      enabled: true
-      projectRole: "10101"      # the site's Developers role
-      projects: [OPS]
-    confluence:
-      enabled: true
-      spaceRole: 8f3b6c1e-2d4a-4e5f-9a0b-1c2d3e4f5a6b
-      spaces: [ENG]
-```
-
-A Data Center deployment has no organization: leave this Integration out
-and give each seat its token from a Secret.
+An agent acts at a module's app, its chat replies included, through the
+module's own tools, which are in its package. For anything else an agent calls,
+an `MCPServer` names a tool server ([Running Tool Servers](tool-servers.md)).
 
 ## Modules
 
@@ -381,8 +137,8 @@ of the company's agents) or `secretKeyRef`.
 
 A connection is called after its module. For a second account at the same app,
 create a second Integration and give it a `module.connection` of its own; Seats
-name that. The name cannot change later. It may not be the name of one of the
-engine's own integrations, such as `jira`.
+name that. The name cannot change later. It may not be `ssh`, the name of the
+engine's own integration.
 
 Some modules have several products, which share the account that the module
 itself is connected to
@@ -443,6 +199,73 @@ new value into the Secret, it is handed over again.
 The operator hands over agents' credentials only under the `Enforce`
 management policy.
 
+### Whose credential an agent uses
+
+The module says how its agents sign in:
+
+- **With an account Crewlet makes.** The engine makes one for each agent that is
+  on, at the level and scope its Seat names, with the administrator credential
+  that the Integration references. It keeps the agent's credential itself, and
+  puts right on every reconcile pass what somebody changed at the app. The Seat
+  names no credential.
+- **With a credential the Seat gives**, as a `secretKeyRef` setting.
+- **With the company's**, where the module has no account for each agent, or
+  leaves the choice and the Seat's `identity` is `Company`.
+
+> **Caution: an administrator credential is readable by everything the company
+> runs.** The administrator token or key that an Integration references goes
+> into the company's secret store, which every engine pod of the company opens
+> (the data pod and each seat pod hold its keyring), and so does every process
+> that runs as the engine: its stdio MCP servers, a harness, the code a seat
+> runs. A seat steered by a prompt injection, or a compromised MCP package, is
+> then one step from administering the app. Give the Integration the narrowest
+> credential that the module accepts. [Credential
+> Positions](../concepts/credentials.md) says where each one goes.
+
+The credentials that a module gives an agent's box, such as a git host's token,
+are not named: the engine puts them there itself while the seat is on ([An
+agent's own integration
+credentials](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#an-agents-own-integration-credentials)).
+One under a variable that the seat's harness signs in by, such as `GITHUB_TOKEN`
+for `Copilot`, is withheld from the box and reported as an advisory at the seat
+([Where a seat's executor runs](harnesses.md#where-a-seats-executor-runs)).
+
+### An agent's access
+
+- **`enabled` is a stored setting, and every entry states it.** A connection
+  with no entry is off for the seat, which is how a new agent starts. `false`
+  turns the seat off and keeps its account at the app, so its history keeps its
+  author and turning it back on needs nobody (but at a module whose app only a
+  person lets an agent into, such as Slack's). Removing the account is a
+  separate, confirmed action in the engine's dashboard, offered only while the
+  seat is off.
+- **The Seat is where access changes.** Under the Company's `Enforce` policy the
+  engine's dashboard shows each agent's access read-only, like the rest of the
+  document ([Applying](../concepts/applying.md#enforce-the-default)), and its
+  "Keep the vendor's setting" and "Keep off" offers are changes to the Seat;
+  "Turn back on", which acts at the app, still runs. Whoever may write a Seat
+  grants any level it names, the administering ones included, which the
+  dashboard gates behind a fresh sign-in: hold the Seat to the same review with
+  RBAC.
+
+### Where webhooks arrive
+
+An app delivers its webhooks to the company's public address
+(`Company.status.endpoints.publicBaseURL`, see [Exposure](exposure.md)). Each
+Integration's `status.webhookURL` is the exact address:
+`<publicBaseURL>/webhooks/<connection>`, and `/<handle>` after it where the
+module gives each agent an app of its own. The engine registers it where the
+module does that; you do otherwise, as the module's page says.
+
+Without a public address `status.webhookURL` is empty and nothing arrives. The
+engine still registers the webhooks it registers, at the only address its public
+listener has then, `http://<company>-engine.<namespace>.svc:8081`: no app
+reaches it, and it names the company's Service and namespace to the app. Give
+the company a public address before an Integration holds the credentials the
+engine registers with.
+
+`Healthy` is the engine's own check of the connection.
+
 ### Slack
 
 Slack is such a module ([its
@@ -476,6 +299,56 @@ Slack lets only a person add an app to a workspace, so the engine's dashboard
 asks somebody to approve each agent's app once. Slack delivers to the company's
 public address, so the module needs one. A person's account there is their
 member ID, such as `U0123ABCD`.
+
+### Jira and Confluence
+
+Both are products of one module, Atlassian's ([its
+page](https://github.com/crewlet/integrations/tree/main/modules/atlassian#readme)),
+which works with Atlassian Cloud. The company connects its site once, and each
+product beside it. Each agent gets one service account for both, which the engine
+makes with the organization's API key, so no Seat names an Atlassian credential:
+
+```yaml
+apiVersion: crewlet.ai/v1alpha1
+kind: Integration
+metadata: {name: acme-atlassian}
+spec:
+  companyRef: {name: acme}
+  module:
+    name: atlassian
+    settings:
+      - {name: site, text: "https://acme.atlassian.net"}
+      - {name: org_id, text: 1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d}
+      - {name: org_key, secretKeyRef: {name: acme-atlassian, key: orgKey}}
+      - {name: email, text: ops@acme.example}
+      - {name: token, secretKeyRef: {name: acme-atlassian, key: token}}
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Integration
+metadata: {name: acme-jira}
+spec:
+  companyRef: {name: acme}
+  module:
+    name: atlassian
+    product: atlassian_jira
+    settings:
+      - {name: projects, list: [OPS, WEB]}
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Seat
+metadata: {name: lead}
+spec:
+  companyRef: {name: acme}
+  integrations:
+    modules:
+      - {connection: atlassian_jira, enabled: true, level: "10101", scope: [OPS]}
+```
+
+A `level` at Jira is the ID of one of the site's project roles, and at
+Confluence (`product: atlassian_confluence`) of one of its space roles. With
+`tracker: {backend: Module, connection: atlassian_jira}` the company's work is in
+Jira, and with `knowledge: {backend: Module, connection: atlassian_confluence}`
+its pages are in Confluence.
 
 ### Google Cloud
 
@@ -519,24 +392,20 @@ agent's box `gcloud` works as the agent.
 ## A person's accounts
 
 The engine creates no account for a person. A Human seat is tied to the person's
-own account on each surface by its `spec.contact`, which renders to the role's
-`contact` in Crewlet: agents mention the person there and message them directly,
-and what the person does there, a post, a comment or a review, reaches the
-engine as theirs. A Human seat takes one field for each chat surface or tool it
-is reached on, and needs none: a person who works only through the engine's
-dashboard has no account to name, and signs in on their seat through the
-engine's identity directory ([Bringing people in](people.md)). On a company whose
-chat is a [module](#modules)'s app, the engine warns of a Human
-seat with no account there (one of `accounts`), since a message addressed to it
-there reaches nobody; the operator records the warning as an `EngineWarnings`
-event on the Company. On Chatlet, the engine's own
-chat in its dashboard, every Human seat is reached without a contact. The
-fields:
+own account at each app by its `spec.contact.accounts`, which renders to the
+role's `contact` in Crewlet: agents mention the person there and message them
+directly, and what the person does there, a post, a comment or a review, reaches
+the engine as theirs. A Human seat needs none: a person who works only through
+the engine's dashboard has no account to name, and signs in on their seat through
+the engine's identity directory ([Bringing people in](people.md)). On a company
+whose chat is a [module](#modules)'s app, the engine warns of a Human seat with
+no account there (one of `accounts`), since a message addressed to it there
+reaches nobody; the operator records the warning as an `EngineWarnings` event on
+the Company. On Chatlet, the engine's own chat in its dashboard, every Human seat
+is reached without a contact.
 
-| Field | Surface | The value | Where to find it |
-|---|---|---|---|
-| `atlassianAccount` | Jira and Confluence | on Atlassian Cloud, the account id, such as `557058:f58131cb-b67d-43c7-b30d-6b58d40bd077` or `5b10ac8d82e05b22cc7d4ef5`, never the email address; on Data Center, the username, such as `jane.doe` | on Cloud, the `accountId` of Jira's `GET /rest/api/3/myself` called as the person, or of `GET /rest/api/3/user/search?query=<email address>`; on Data Center, the `name` of Jira's `GET /rest/api/2/myself`, or the `username` of Confluence's `GET /rest/api/user/current` |
-| `accounts` | each app connected through a [module](#modules) | a `connection`, by its name, and the person's `account` there | the module's page says what its app calls one |
+Each of the `accounts` names a `connection` and the person's `account` there,
+which the module's page says how to find:
 
 ```yaml
 apiVersion: crewlet.ai/v1alpha1
@@ -548,53 +417,14 @@ spec:
   kind: Human
   displayName: Jane Founder
   contact:
-    atlassianAccount: 557058:f58131cb-b67d-43c7-b30d-6b58d40bd077
     accounts:
       - {connection: pager, account: P-1042}
+      - {connection: atlassian, account: "557058:f58131cb-b67d-43c7-b30d-6b58d40bd077"}
 ```
 
 What an account at a module's app looks like is the module's to say, so the
 engine's dry run checks it, and refuses any at an app whose module knows nobody
 by an account: `Invalid` on the Seat.
-
-An Atlassian account takes any value of up to 255 characters without
-whitespace or `${`, since a Data Center username may hold almost any
-character, and it is checked against the deployment the company reaches
-Jira and Confluence on, which the operator reads as Crewlet does, by
-[one rule for both products](https://github.com/crewlet/crewlet/blob/main/docs/integrations/jira.md#configuration).
-A product connected by `cloudID`, or by neither, on the sites the Atlassian
-organization discovers, is on Cloud, and so is one whose `url` is on a host
-of Atlassian's own Clouds: a site under `atlassian.net` or `jira.com`, or
-under Atlassian Government Cloud's `atlassian-us-gov-mod.net`, or the API
-gateway itself, `api.atlassian.com` or `api.atlassian-us-gov-mod.com`. Any
-other `url` is a Data Center instance, other hosts under `atlassian.com`
-among them: no customer's site is served there.
-
-Where either product is on Cloud, which names a person by account id alone,
-a value that is no account id, such as an email address, is applied and
-reported on the Seat as `ResolvedRefs=False` with the reason
-`NotAnAccountID`, naming the products on Cloud. Jira and Confluence share
-the one value, so a company with one product on Cloud and the other on Data
-Center reaches the person on only one of them.
-
-Crewlet places a host that is not Atlassian's own by the deployment a
-company declares in `integrations.atlassian.deployment`, which the operator
-does not render. So Crewlet reads a site of
-[Atlassian Isolated Cloud](https://support.atlassian.com/organization-administration/docs/ip-addresses-and-domains-for-atlassian-cloud-products/),
-which is served at the customer's own base domain, as a Data Center
-instance. For such a site:
-
-- the product needs its `webhookSecretRef`, which Crewlet requires of a Data
-  Center instance;
-- Jira is spoken to over `/rest/api/2`, which Jira Cloud serves too, rather
-  than `/rest/api/3`;
-- Confluence's webhook is registered as on Data Center, one hook for every
-  event, signed with that secret. Confluence Cloud signs no delivery and
-  names no event in one, so no Confluence event reaches the company. Give
-  Confluence's `url` with its `/wiki`, which Crewlet adds only to a site on a
-  host it recognises;
-- a person's `atlassianAccount` is not reported as `NotAnAccountID`,
-  although the site names people by account id alone.
 
 One account belongs to one person: a Seat claiming an account another Seat of
 the company claims reports `Accepted=False` with the reason `Conflict`, naming
@@ -608,5 +438,5 @@ describes what Crewlet does with each account.
 ## See also
 
 - [Supplying Credentials](credentials.md) — writing and rotating each Secret
-- [Exposure and Network Policy](exposure.md) — the public address vendors deliver to
+- [Exposure and Network Policy](exposure.md) — the public address apps deliver to
 - [Crewlet's integrations](https://github.com/crewlet/crewlet/blob/main/docs/index.md#integrations) — what each one does once connected

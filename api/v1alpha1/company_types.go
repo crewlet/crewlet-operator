@@ -6,17 +6,15 @@ import (
 )
 
 // TrackerBackend is which work tracker a company runs. It maps onto Crewlet's
-// tracker.backend (Worklet is `worklet`, Jira is `jira`, None is `none`, and
-// Module is the name of a connection).
-// +kubebuilder:validation:Enum=Worklet;Jira;Module;None
+// tracker.backend (Worklet is `worklet`, None is `none`, and Module is the
+// name of a connection).
+// +kubebuilder:validation:Enum=Worklet;Module;None
 type TrackerBackend string
 
 // The tracker backends.
 const (
 	// TrackerWorklet is Worklet, the engine's own tracker.
 	TrackerWorklet TrackerBackend = "Worklet"
-	// TrackerJira is Jira, connected by the company's Jira Integration.
-	TrackerJira TrackerBackend = "Jira"
 	// TrackerModule is the app of an Integration with a module that keeps
 	// work, which connection names.
 	TrackerModule TrackerBackend = "Module"
@@ -47,18 +45,15 @@ type TrackerSettings struct {
 }
 
 // KnowledgeBackend is which knowledge base a company runs. It maps onto
-// Crewlet's knowledge.backend (Doclet is `doclet`, Confluence is
-// `confluence`, None is `none`, and Module is the name of a connection).
-// +kubebuilder:validation:Enum=Doclet;Confluence;Module;None
+// Crewlet's knowledge.backend (Doclet is `doclet`, None is `none`, and Module is
+// the name of a connection).
+// +kubebuilder:validation:Enum=Doclet;Module;None
 type KnowledgeBackend string
 
 // The knowledge backends.
 const (
 	// KnowledgeDoclet is Doclet, the engine's own knowledge base.
 	KnowledgeDoclet KnowledgeBackend = "Doclet"
-	// KnowledgeConfluence is Confluence, connected by the company's
-	// Confluence Integration.
-	KnowledgeConfluence KnowledgeBackend = "Confluence"
 	// KnowledgeModule is the app of an Integration with a module that keeps
 	// pages, which connection names.
 	KnowledgeModule KnowledgeBackend = "Module"
@@ -2076,8 +2071,8 @@ type CompanyEndpoints struct {
 	// from the class's webhooks.hostname, or under webhooks.mode APIHost
 	// https://<webhooksHost>, which stays when the API's host moves. It
 	// reaches the engine's public
-	// listener, and every vendor route is a path under it, such as
-	// /webhooks/forge for an Atlassian Forge relay. Unset while the class's
+	// listener, and every connection's route is a path under it,
+	// /webhooks/<connection>. Unset while the class's
 	// webhooks.mode is None, which exposes nothing, and under External
 	// before the Company states its address: the engine is then told the
 	// listener's address inside the cluster, http://<company>-engine.

@@ -195,29 +195,32 @@ const (
 	// cut short.
 	dataPodStateLogs = 14
 	// dataPodJoinSeconds is the join's reads of where the fleet stands: a
-	// listing of the nodes' positions (45 s: 40 for a listing, whose key
-	// index is one page of the bucket's subjects at 5 s, read before its
-	// watch's consumer is asked for, once and for 30 s on a lone member
-	// (jsprovision.MakeOwn, at AskTerm), then a 5 s idle pass, with nothing
-	// waiting for that consumer's removal; and 5 to read back its one row),
-	// every log's trim floor, each the one read of its key and all of them
-	// at once (5 s, readFloors), each log's stats at 30 s, and, when the node
-	// needs a donor's snapshot, what its rows hold that a log may have lost,
-	// every log asked at once and all of them inside 41 s (undecided,
-	// statelog.WeighBudget), however much one is asked. Holding the
-	// offered snapshots against the logs, 41 s for all of them, is not
-	// counted: a company has one data pod, and a node answers for a snapshot
-	// only once its own join is over, so its boot has no offer to weigh. Nor
-	// is a second read of a log's stats, 30 s, for each log whose generation
-	// in the pod's own position row is past its database's (fleetGenerations):
-	// the row is in the broker's store, on the one volume the database is on,
-	// so a volume restored brings both back at one age. Nor is what the join
-	// asks each log beside a position row it can't read, the pod's own or one
-	// that a pod now gone left: the log's stats again and who opened its
-	// generations, 30 s each. Such a row is damaged or a newer engine's, and
-	// before Crewlet asked this, it ended every start, so a window that cuts
-	// one short takes nothing a pod had.
-	dataPodJoinSeconds = 45 + 5 + 30*dataPodStateLogs + 41
+	// listing of the nodes' positions (140 s: three passes at most, the
+	// engine's passesMost, each 45 s: 5 for its key index, one page of the
+	// bucket's subjects, 30 for its consumer, asked for once on a lone member
+	// (jsprovision.OwnTerm, at AskTerm), and 5 for each next word from it, of
+	// which a listing of one row waits for two, the row and what shows that the
+	// copy is whole, the bucket's newest message or a heartbeat; and 5 more to
+	// read that row by its key, where no pass came to its end. That a row its
+	// pass missed is gone takes an index more, which is not counted: only the
+	// pod itself writes that row), every log's trim floor, each
+	// the one read of its key and all of them at once (5 s, readFloors), each
+	// log's stats at 30 s, and, when the node needs a donor's snapshot, what
+	// its rows hold that a log may have lost, every log asked at once and all
+	// of them inside 41 s (undecided, statelog.WeighBudget), however much one
+	// is asked. Holding the offered snapshots against the logs, 41 s for all
+	// of them, is not counted: a company has one data pod, and a node answers
+	// for a snapshot only once its own join is over, so its boot has no offer
+	// to weigh. Nor is a second read of a log's stats, 30 s, for each log
+	// whose generation in the pod's own position row is past its database's
+	// (fleetGenerations): the row is in the broker's store, on the one volume
+	// the database is on, so a volume restored brings both back at one age.
+	// Nor is what the join asks each log beside a position row it can't read,
+	// the pod's own or one that a pod now gone left: the log's stats again
+	// and who opened its generations, 30 s each. Such a row is damaged or a
+	// newer engine's, and before Crewlet asked this, it ended every start, so
+	// a window that cuts one short takes nothing a pod had.
+	dataPodJoinSeconds = 3*(5+30+2*5) + 5 + 5 + 30*dataPodStateLogs + 41
 	// dataPodBootSeconds is every bound the engine puts on a data pod's
 	// boot but its object store's, each step waiting after the one before
 	// it on the boot's one goroutine, read from Crewlet's source (the
@@ -271,14 +274,16 @@ const (
 	//     30 s), created (soloBudget, 30 s), read back where the create went
 	//     unanswered, and its facts read (ReadBack, 5 s, each). The broker's
 	//     room is read in the engine's own process, which asks nothing;
-	//   - the join (dataPodJoinSeconds, 511 s);
+	//   - the join (dataPodJoinSeconds, 606 s);
 	//   - 5: the window for a donor's offer, when the node is behind;
 	//   - 191: each state log's consumer (soloSequenceBudget, 120 s) and the
 	//     two reads that verify the last one's checkpoint past that window,
 	//     of the log's state (30 s) and of its record (41 s). The usage log
 	//     can ask for two more, the oldest record since and what the trim
 	//     removed, but it is not started last;
-	//   - 1: the 25 ms polls of the library lock and the listeners.
+	//   - 1: the 25 ms polls of the library lock and the listeners, and the
+	//     tenth of a second a pass waits past its index for the subject of the
+	//     bucket's newest message.
 	// Those counts are the topology's: one data node, dataPodStateLogs logs.
 	// A log's stats, and the read of its state that verifies its checkpoint,
 	// are counted at 30 s: the engine asks such a read again while the broker

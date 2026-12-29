@@ -154,8 +154,8 @@ var signInEnv = map[v1.Harness][]string{
 // Crewlet puts on a data pod's boot, and startupFloorS3 the least with files in
 // S3, whose bucket every boot probes (internal/controller's dataPodBootWindow).
 const (
-	startupFloor   = 1848
-	startupFloorS3 = 1988
+	startupFloor   = 1943
+	startupFloorS3 = 2083
 )
 
 // msgStartupFloorS3 is the API's refusal of a window under startupFloorS3.
@@ -228,7 +228,6 @@ const (
 	msgChatlet                     = "chatlet applies to backend Chatlet only"
 	msgChatRetention               = "messageRetentionDays must be 0, which keeps messages for ever, or 30 to 3650"
 	msgDuplicate                   = "Duplicate value"
-	msgAccessSeatCredentials       = "access does not apply to a server with seatCredentials"
 	msgAccessSeatBoth              = "a Seat is both granted in seatRefs and left out in exceptSeatRefs"
 	msgThreeReplicas               = "Unsupported value: 3"
 	msgStorageFloor                = "size must be at least 11Gi"
@@ -249,20 +248,15 @@ const (
 	msgHumanForbidden              = "a Human seat is never run by the engine"
 	msgLimitHoldsNothing           = "a limit holds something back"
 	msgLimitTurnsOn                = "a limit cannot turn a server on"
-	msgAtlassianAccount            = "spec.contact.atlassianAccount in body should match"
-	msgAtlassianReference          = "atlassianAccount may not hold ${"
 	msgStdioCommand                = "command is required with transport Stdio and not allowed with HTTP"
 	msgStdioOnly                   = "args and env apply to transport Stdio only"
 	msgHTTPURL                     = "url is required with transport HTTP and not allowed with Stdio"
-	msgOneVendor                   = "exactly one member (jira, confluence, " +
-		"atlassian or module) " +
-		"must be set"
-	msgCompanyRefFrozen = "companyRef is immutable"
-	msgVendorFrozen     = "an Integration's vendor cannot change"
-	msgPauseDetails     = "pauseReason and stopRunning describe a pause: they apply only while paused is true"
-	msgPoolName         = `should match '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'`
-	msgPoolsAllowedOnly = "allowPerSeat, maxPods and defaults apply to policy Allowed only"
-	msgPoolsCapped      = "a class that allows seat pools caps them: set maxPods, the most seat pods one company may run"
+	msgCompanyRefFrozen            = "companyRef is immutable"
+	msgPauseDetails                = "pauseReason and stopRunning describe a pause: they apply only while paused is true"
+	msgPoolName                    = `should match '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'`
+	msgPoolsAllowedOnly            = "allowPerSeat, maxPods and defaults apply to policy Allowed only"
+	msgPoolsCapped                 = "a class that allows seat pools caps them: set maxPods, " +
+		"the most seat pods one company may run"
 	// msgScratchFloor is a seat pod's floor, and msgDataScratchFloor the data
 	// pods' own, said of what they keep there rather than of a seat pod's
 	// native library. Both name the room every executor session Crewlet keeps
@@ -288,11 +282,6 @@ func secretKey(name, key string) v1.SecretKeyReference {
 
 func fromSecret(name, key string) v1.SecretValueSource {
 	return v1.SecretValueSource{SecretKeyRef: secretKey(name, key)}
-}
-
-// seatFromSecret is a seat's sandbox credential read from a Secret key.
-func seatFromSecret(name, key string) v1.SeatCredentialSource {
-	return v1.SeatCredentialSource{SecretKeyRef: secretKey(name, key)}
 }
 
 // engineClass is the smallest valid EngineClass. It is cluster-scoped, so the
@@ -363,13 +352,14 @@ func mcpServer(namespace, name string) *v1.MCPServer {
 
 // moduleIntegration is the smallest valid Integration: a module with defaults.
 func moduleIntegration(namespace, name string) *v1.Integration {
-	i := &v1.Integration{
+	return &v1.Integration{
 		Namespace: namespace,
 		Name:      name,
-		Spec:      v1.IntegrationSpec{CompanyRef: companyRef()},
+		Spec: v1.IntegrationSpec{
+			CompanyRef: companyRef(),
+			Module:     v1.ModuleIntegration{Name: modulePager},
+		},
 	}
-	moduleMember(&i.Spec)
-	return i
 }
 
 // unitSchedule is the smallest valid Schedule: a unit's, which each of its
@@ -404,10 +394,10 @@ const (
 )
 
 // Settings of tool servers the cases write out as literal values: an address
-// mcp-atlassian reads, and a header GitHub's remote server reads its toolsets
+// a wiki's server reads, and a header GitHub's remote server reads its toolsets
 // from.
 const (
-	envJiraURL     = "JIRA_URL"
+	envWikiURL     = "WIKI_URL"
 	headerToolsets = "X-MCP-Toolsets"
 )
 
