@@ -304,7 +304,7 @@ func TestCompanyValidation(t *testing.T) {
 			name: "a chatlet block on a module's chat is refused",
 			mutate: func(c *v1.Company) {
 				c.Spec.Chat = v1.ChatSettings{
-					Backend: v1.ChatModule, Connection: "lounge",
+					Backend: v1.ChatModule, Connection: moduleLounge,
 					Chatlet: v1.ChatletSettings{DefaultChannelPrivate: new(true)},
 				}
 			},
