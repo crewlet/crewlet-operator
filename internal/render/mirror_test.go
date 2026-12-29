@@ -4038,7 +4038,7 @@ var mirrored = []mirror{
 		decides: "the state logs read their ceilings, are provisioned under one sequence ceiling, which the node's " +
 			"record of the fields its build reads shares, joined, and started under another, which the read of how " +
 			"far the node had read each log shares",
-		digest: "528ac7e88d6d6b595887aded855f586b61a8212e6c16a85965815555e6d69b18",
+		digest: "39b99cabd4742c6e1e95959421f6a15ccd2bb282794c36b1ea3e02b9419f74a3",
 		read:   readFurtherRead,
 	},
 	{
