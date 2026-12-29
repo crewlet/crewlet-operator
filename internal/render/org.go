@@ -61,7 +61,6 @@ func (r *renderer) org() ([]roleDoc, []unitDoc) {
 	r.duplicateSeats()
 	r.headerSpellings()
 	r.valueNames()
-	r.atlassianAccounts()
 	r.scheduleTargets()
 	t := tree{children: children, members: members}
 	return r.roles(Path{keyRoles}, rootSeats), r.unitList(Path{keyUnits}, roots, t)
@@ -91,14 +90,6 @@ func (r *renderer) duplicateSeats() {
 				"The engine finds a seat by its address and only the first of these would be found, so give each Seat "+
 				"its own spec.email", g.key, others)
 		})
-	}
-	for _, a := range contactAccounts {
-		for _, g := range groupBy(seats, func(s *v1alpha1.Seat) string { return a.claim(&s.Spec.Contact) }) {
-			conflict(&r.errs, KindSeat, g, "spec.contact."+a.field, func(others string) string {
-				return fmt.Sprintf("claims the account %q, as %s does. An inbound message reaches only one of the seats "+
-					"that claim an account, so give each Seat its own", g.key, others)
-			})
-		}
 	}
 	for _, name := range contactConnections(seats) {
 		for _, g := range groupBy(seats, func(s *v1alpha1.Seat) string { return moduleClaim(&s.Spec.Contact, name) }) {
@@ -350,7 +341,7 @@ func (r *renderer) role(at Path, s *v1alpha1.Seat) roleDoc {
 			doc.Sandbox.MCP.Servers = append(doc.Sandbox.MCP.Servers, ref.Name)
 		}
 	}
-	doc.Integrations = r.roleIntegrations(s)
+	doc.Integrations = roleIntegrationsDoc{Connections: r.roleConnections(s)}
 	doc.Schedules = r.schedules(at, r.seatSchedules[s.Name])
 	return doc
 }
@@ -421,7 +412,7 @@ func (r *renderer) schedules(owner Path, schedules []*v1alpha1.Schedule) []sched
 }
 
 // seatEnv renders the environment of a seat's executor runs, sb's env, each
-// variable from a Secret or provisioned.
+// variable from a Secret.
 func (r *renderer) seatEnv(s *v1alpha1.Seat, sb *v1alpha1.SeatSandbox) map[string]string {
 	if len(sb.Env) == 0 {
 		return nil
@@ -429,135 +420,11 @@ func (r *renderer) seatEnv(s *v1alpha1.Seat, sb *v1alpha1.SeatSandbox) map[strin
 	out := make(map[string]string, len(sb.Env))
 	for i, e := range sb.Env {
 		field := fmt.Sprintf("spec.sandbox.env[%d].valueFrom", i)
-		out[e.Name] = r.seatCredential(s, field, e.ValueFrom, &startUse{
+		out[e.Name] = r.startSecret(&startUse{
 			object: ObjectRef{Kind: KindSeat, Name: s.Name}, field: field, name: e.Name,
 			optional: slices.Contains(sb.OptionalKeys, e.Name),
 			list:     ObjectRef{Kind: KindSeat, Name: s.Name}, listField: "spec.sandbox.optionalKeys",
-		})
-	}
-	return out
-}
-
-// roleIntegrations renders a Seat's blocks of Crewlet's role integrations.
-// A block is written whenever the Seat sets it, off ones included, since
-// enabled is the stored setting the engine acts on: an absent block is a seat
-// the vendor has never been turned on for, and an off one keeps its account at
-// the vendor and its access for when it is turned back on.
-func (r *renderer) roleIntegrations(s *v1alpha1.Seat) roleIntegrationsDoc {
-	in := &s.Spec.Integrations
-	var doc roleIntegrationsDoc
-	if sl := &in.Slack; sl.Enabled != nil {
-		doc.Slack = &roleSlackDoc{
-			Enabled:       *sl.Enabled,
-			BotToken:      r.secret(sl.CredentialsSecretRef.Name, v1alpha1.SlackBotTokenKey),
-			SigningSecret: r.secret(sl.CredentialsSecretRef.Name, v1alpha1.SlackSigningSecretKey),
-		}
-	}
-	if g := &in.GitHub; g.Enabled != nil {
-		doc.GitHub = &roleGitHubDoc{
-			Enabled:     *g.Enabled,
-			Permissions: gitHubPermissions(&g.Permissions),
-			Repos:       g.Repos,
-		}
-		if app := g.App; app.ID != 0 {
-			doc.GitHub.AppID = app.ID
-			doc.GitHub.AppSlug = app.Slug
-			doc.GitHub.InstallationID = app.InstallationID
-			doc.GitHub.PrivateKey = r.secret(app.CredentialsSecretRef.Name, v1alpha1.GitHubAppPrivateKeyKey)
-			doc.GitHub.WebhookSecret = r.secret(app.CredentialsSecretRef.Name, v1alpha1.GitHubAppWebhookSecretKey)
-		}
-	}
-	if g := &in.GitLab; g.Enabled != nil {
-		doc.GitLab = &roleGitLabDoc{
-			Enabled:      *g.Enabled,
-			AccessLevel:  gitLabAccessLevel(g.AccessLevel),
-			MemberRoleID: g.MemberRoleID,
-			Projects:     g.Projects,
-		}
-	}
-	if j := &in.Jira; j.Enabled != nil {
-		doc.Jira = &roleJiraDoc{Enabled: *j.Enabled, ProjectRole: j.ProjectRole, Projects: j.Projects}
-	}
-	if c := &in.Confluence; c.Enabled != nil {
-		doc.Confluence = &roleConfluenceDoc{
-			Enabled: *c.Enabled, SpaceRole: c.SpaceRole, Operations: c.Operations, Spaces: c.Spaces,
-		}
-	}
-	if d := &in.DigitalOcean; d.Enabled != nil {
-		doc.DigitalOcean = &roleDigitalOceanDoc{Enabled: *d.Enabled, Level: digitaloceanLevel(d.Level)}
-	}
-	if sc := &in.Scaleway; sc.Enabled != nil {
-		doc.Scaleway = &roleScalewayDoc{Enabled: *sc.Enabled, Level: scalewayLevel(sc.Level), Projects: sc.Projects}
-	}
-	if a := &in.AWS; a.Enabled != nil {
-		doc.AWS = &roleAWSDoc{Enabled: *a.Enabled, Level: awsLevel(a.Level)}
-	}
-	if g := &in.GoogleCloud; g.Enabled != nil {
-		doc.GoogleCloud = &roleGoogleCloudDoc{
-			Enabled: *g.Enabled, Level: googleCloudLevel(g.Level), Projects: g.Projects,
-		}
-	}
-	if g := &in.GoogleAnalytics; g.Enabled != nil {
-		doc.GoogleAnalytics = &roleGoogleAnalyticsDoc{
-			Enabled: *g.Enabled, Level: googleAnalyticsLevel(g.Level), Role: googleAnalyticsRole(g.Role),
-			Properties: g.Properties,
-		}
-	}
-	if a := &in.AdMob; a.Enabled != nil {
-		doc.AdMob = &roleAdMobDoc{Enabled: *a.Enabled, Level: adMobLevel(a.Level), Accounts: a.Accounts}
-	}
-	if a := &in.AdSense; a.Enabled != nil {
-		doc.AdSense = &roleAdSenseDoc{Enabled: *a.Enabled, Level: adSenseLevel(a.Level), Accounts: a.Accounts}
-	}
-	if a := &in.AppStoreConnect; a.Enabled != nil {
-		doc.AppStoreConnect = &roleAppStoreConnectDoc{
-			Enabled: *a.Enabled, Level: appStoreConnectLevel(a.Level), Apps: a.Apps,
-			TeamResources: a.TeamResources != nil && *a.TeamResources,
-		}
-	}
-	if a := &in.AppleAds; a.Enabled != nil {
-		doc.AppleAds = &roleAppleAdsDoc{Enabled: *a.Enabled, Level: appleAdsLevel(a.Level), AdAccounts: a.AdAccounts}
-	}
-	if m := &in.MetaAds; m.Enabled != nil {
-		doc.MetaAds = &roleMetaAdsDoc{
-			Enabled: *m.Enabled, Level: metaAdsLevel(m.Level), AdAccounts: m.AdAccounts,
-			BusinessResources: m.BusinessResources != nil && *m.BusinessResources,
-			Identity:          metaAdsIdentity(m.Identity),
-		}
-	}
-	if g := &in.GoogleAds; g.Enabled != nil {
-		doc.GoogleAds = &roleGoogleAdsDoc{Enabled: *g.Enabled, Level: googleAdsLevel(g.Level), Customers: g.Customers}
-	}
-	if sc := &in.SearchConsole; sc.Enabled != nil {
-		doc.SearchConsole = &roleSearchConsoleDoc{Enabled: *sc.Enabled, Level: searchConsoleLevel(sc.Level), Sites: sc.Sites}
-	}
-	if gp := &in.GooglePlay; gp.Enabled != nil {
-		doc.GooglePlay = &roleGooglePlayDoc{Enabled: *gp.Enabled, Level: googlePlayLevel(gp.Level), Apps: gp.Apps}
-	}
-	doc.Connections = r.roleConnections(s)
-	return doc
-}
-
-// gitHubPermissions renders a seat's GitHub App permissions as the map of
-// GitHub's permission keys Crewlet stores, leaving out every permission the
-// seat holds none of, which is GitHub's No access.
-func gitHubPermissions(p *v1alpha1.GitHubPermissions) map[string]string {
-	out := map[string]string{}
-	for key, level := range map[string]v1alpha1.GitHubPermission{
-		"contents":      p.Contents,
-		"issues":        p.Issues,
-		"pull_requests": p.PullRequests,
-		"checks":        p.Checks,
-		"actions":       p.Actions,
-		"deployments":   p.Deployments,
-		"workflows":     p.Workflows,
-	} {
-		if level != "" {
-			out[key] = gitHubPermission(level)
-		}
-	}
-	if len(out) == 0 {
-		return nil
+		}, e.ValueFrom.SecretKeyRef)
 	}
 	return out
 }

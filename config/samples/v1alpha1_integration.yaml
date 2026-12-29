@@ -1,56 +1,22 @@
-# Slack, GitHub and GitLab for Nimbus. Slack needs no company-wide
-# credential: each seat brings its own app. GitHub's company-wide webhook
-# route is verified with the secret in nimbus-github under webhookSecret, and
-# the engine registers that webhook on the organization with the token under
-# orgToken. GitLab's accounts are the engine's to make (provisioning Engine):
-# with the group owner's token in nimbus-gitlab-admin it creates a service
-# account for each agent seat that is on GitLab (see the Seat ana), at the
-# role the Seat names, and registers the webhook, signed with the signing
-# token in nimbus-gitlab.
+# Google Cloud for Nimbus: a module the Company installs (spec.modules), which
+# this Integration connects. It makes each agent that is on it a service account
+# of its own in the identity project, and hands no key to anyone.
+# docs/guides/integrations.md, "Modules", shows other apps, such as Slack.
 apiVersion: crewlet.ai/v1alpha1
 kind: Integration
 metadata:
-  name: slack
+  name: google-cloud
 spec:
   companyRef:
     name: nimbus
-  slack:
-    typingStatus: Addressed
----
-apiVersion: crewlet.ai/v1alpha1
-kind: Integration
-metadata:
-  name: github
-spec:
-  companyRef:
-    name: nimbus
-  github:
-    webhookSecretRef:
-      name: nimbus-github
-      key: webhookSecret
-    tokenSecretRef:
-      name: nimbus-github
-      key: orgToken
-    provisioning:
-      org: nimbus-hq
-      orgWebhook: Auto
----
-apiVersion: crewlet.ai/v1alpha1
-kind: Integration
-metadata:
-  name: gitlab
-spec:
-  companyRef:
-    name: nimbus
-  provisioning: Engine
-  gitlab:
-    url: https://gitlab.nimbus.example
-    signingSecretRef:
-      name: nimbus-gitlab
-      key: signingSecret
-    engineProvisioning:
-      group: nimbus-hq
-      adminTokenSecretRef:
-        name: nimbus-gitlab-admin
-        key: token
-      groupWebhook: Auto
+  module:
+    name: google_cloud
+    settings:
+      - name: identity_project
+        text: nimbus-crewlet-id
+      - name: projects
+        list:
+          - nimbus-staging
+      # The engine's Google Cloud card (Company › Integrations) then shows a
+      # script for Cloud Shell. Add the last line it prints as the setting
+      # provider. Until then no agent has an account, and the engine says so.

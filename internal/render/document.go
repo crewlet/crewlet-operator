@@ -78,14 +78,21 @@ type issueReportsDoc struct {
 }
 
 type chatDoc struct {
-	Backend string      `json:"backend,omitempty"`
-	Chatlet *chatletDoc `json:"chatlet,omitempty"`
+	Backend       string           `json:"backend,omitempty"`
+	TypingStatus  string           `json:"typing_status,omitempty"`
+	StatusPhrases statusPhrasesDoc `json:"status_phrases,omitzero"`
+	Chatlet       *chatletDoc      `json:"chatlet,omitempty"`
+}
+
+type statusPhrasesDoc struct {
+	Execute []string `json:"execute,omitempty"`
+	Review  []string `json:"review,omitempty"`
+	Default []string `json:"default,omitempty"`
 }
 
 type chatletDoc struct {
 	MessageRetentionDays  *int32 `json:"message_retention_days,omitempty"`
 	DefaultChannelPrivate *bool  `json:"default_channel_private,omitempty"`
-	TypingStatus          string `json:"typing_status,omitempty"`
 }
 
 type tokenBudgetDoc struct {
@@ -128,6 +135,7 @@ type llmProviderDoc struct {
 	MaxConcurrent  int32             `json:"max_concurrent,omitempty"`
 	Effort         string            `json:"effort,omitempty"`
 	Workflows      bool              `json:"workflows,omitempty"`
+	AutoMode       *bool             `json:"auto_mode,omitempty"`
 	Env            map[string]string `json:"env,omitempty"`
 	Auth           llmAuthDoc        `json:"auth,omitzero"`
 	Overrides      *llmOverridesDoc  `json:"overrides,omitempty"`
@@ -179,185 +187,9 @@ type setupStepDoc struct {
 }
 
 type integrationsDoc struct {
-	// Slack is a pointer because an empty block is meaningful to Crewlet:
-	// `slack: {}` turns Slack on with nothing overridden.
-	Slack                *slackDoc           `json:"slack,omitempty"`
-	GitHub               *githubDoc          `json:"github,omitempty"`
-	GitLab               *gitlabDoc          `json:"gitlab,omitempty"`
-	Jira                 *jiraDoc            `json:"jira,omitempty"`
-	Confluence           *confluenceDoc      `json:"confluence,omitempty"`
-	DigitalOcean         *digitaloceanDoc    `json:"digitalocean,omitempty"`
-	Scaleway             *scalewayDoc        `json:"scaleway,omitempty"`
-	AWS                  *awsDoc             `json:"aws,omitempty"`
-	GoogleCloud          *googleCloudDoc     `json:"google_cloud,omitempty"`
-	GoogleAnalytics      *googleAnalyticsDoc `json:"google_analytics,omitempty"`
-	AdMob                *adMobDoc           `json:"admob,omitempty"`
-	AdSense              *adSenseDoc         `json:"adsense,omitempty"`
-	AppStoreConnect      *appStoreConnectDoc `json:"app_store_connect,omitempty"`
-	AppleAds             *appleAdsDoc        `json:"apple_ads,omitempty"`
-	MetaAds              *metaAdsDoc         `json:"meta_ads,omitempty"`
-	GoogleAds            *googleAdsDoc       `json:"google_ads,omitempty"`
-	SearchConsole        *searchConsoleDoc   `json:"search_console,omitempty"`
-	GooglePlay           *googlePlayDoc      `json:"google_play,omitempty"`
-	Atlassian            *atlassianDoc       `json:"atlassian,omitempty"`
-	CheckIntervalSeconds int32               `json:"check_interval_seconds,omitempty"`
+	CheckIntervalSeconds int32 `json:"check_interval_seconds,omitempty"`
 	// Connections are the connected modules, by the connection's name.
 	Connections map[string]connectionDoc `json:"-"`
-}
-
-type gitlabDoc struct {
-	Enabled       bool                   `json:"enabled"`
-	URL           string                 `json:"url"`
-	SigningSecret string                 `json:"signing_secret"`
-	Token         string                 `json:"token,omitempty"`
-	WebhookName   string                 `json:"webhook_name,omitempty"`
-	Provisioning  *gitlabProvisioningDoc `json:"provisioning,omitempty"`
-}
-
-type gitlabProvisioningDoc struct {
-	Group          string   `json:"group"`
-	AdminToken     string   `json:"admin_token"`
-	Mode           string   `json:"mode,omitempty"`
-	UsernamePrefix string   `json:"username_prefix,omitempty"`
-	Projects       []string `json:"projects,omitempty"`
-	GroupWebhook   string   `json:"group_webhook,omitempty"`
-}
-
-type jiraDoc struct {
-	URL           string `json:"url,omitempty"`
-	CloudID       string `json:"cloud_id,omitempty"`
-	SiteURL       string `json:"site_url,omitempty"`
-	Email         string `json:"email,omitempty"`
-	Token         string `json:"token"`
-	WebhookSecret string `json:"webhook_secret,omitempty"`
-	WebhookName   string `json:"webhook_name,omitempty"`
-}
-
-type confluenceDoc struct {
-	URL           string `json:"url,omitempty"`
-	CloudID       string `json:"cloud_id,omitempty"`
-	SiteURL       string `json:"site_url,omitempty"`
-	Email         string `json:"email,omitempty"`
-	Token         string `json:"token"`
-	WebhookSecret string `json:"webhook_secret,omitempty"`
-	WebhookToken  string `json:"webhook_token,omitempty"`
-}
-
-// atlasTokenDoc is the atlas's own credential at a vendor whose company half
-// holds none: DigitalOcean's `atlas` block.
-type atlasTokenDoc struct {
-	Token string `json:"token"`
-}
-
-type digitaloceanDoc struct {
-	Enabled      bool                        `json:"enabled"`
-	Provisioning digitaloceanProvisioningDoc `json:"provisioning"`
-	Atlas        *atlasTokenDoc              `json:"atlas,omitempty"`
-}
-
-type digitaloceanProvisioningDoc struct {
-	Team string `json:"team"`
-}
-
-type scalewayDoc struct {
-	Enabled      bool                    `json:"enabled"`
-	Provisioning scalewayProvisioningDoc `json:"provisioning"`
-	Atlas        bool                    `json:"atlas,omitempty"`
-}
-
-type scalewayProvisioningDoc struct {
-	OrganizationID string `json:"organization_id"`
-	AccessKey      string `json:"access_key"`
-	SecretKey      string `json:"secret_key"`
-}
-
-type awsDoc struct {
-	Enabled      bool               `json:"enabled"`
-	Provisioning awsProvisioningDoc `json:"provisioning"`
-}
-
-type awsProvisioningDoc struct {
-	Slug                 string   `json:"slug"`
-	HomeRegion           string   `json:"home_region"`
-	Regions              []string `json:"regions,omitempty"`
-	IAMRead              bool     `json:"iam_read,omitempty"`
-	AtlasRead            bool     `json:"atlas_read,omitempty"`
-	CertificateAuthority string   `json:"certificate_authority"`
-	Connection           string   `json:"connection,omitempty"`
-}
-
-type googleCloudDoc struct {
-	Enabled      bool                       `json:"enabled"`
-	Provisioning googleCloudProvisioningDoc `json:"provisioning"`
-	SignInClient *googleOAuthClientDoc      `json:"sign_in_client,omitempty"`
-}
-
-type googleCloudProvisioningDoc struct {
-	IdentityProject string `json:"identity_project"`
-	Provider        string `json:"provider,omitempty"`
-	AtlasRead       bool   `json:"atlas_read,omitempty"`
-	FederationKey   string `json:"federation_key"`
-}
-
-// googleAnalyticsDoc holds no credential: the seats sign in as the growth
-// identities the Google Cloud connection makes them.
-type googleAnalyticsDoc struct {
-	Enabled    bool                  `json:"enabled"`
-	Properties []string              `json:"properties,omitempty"`
-	OAuth      *googleOAuthClientDoc `json:"oauth,omitempty"`
-	Approvers  []string              `json:"approvers,omitempty"`
-}
-
-// adMobDoc never holds the grant a person signs in with, which the engine
-// seals itself: its one credential is its own OAuth client's secret, where
-// it does not sign in as google_cloud's sign_in_client.
-type adMobDoc struct {
-	Enabled   bool                  `json:"enabled"`
-	OAuth     *googleOAuthClientDoc `json:"oauth,omitempty"`
-	Accounts  []string              `json:"accounts,omitempty"`
-	Approvers []string              `json:"approvers,omitempty"`
-}
-
-// adSenseDoc is adMobDoc's shape: the grant stays in the engine, and its
-// OAuth client may be AdMob's own, secret and all.
-type adSenseDoc struct {
-	Enabled   bool                  `json:"enabled"`
-	OAuth     *googleOAuthClientDoc `json:"oauth,omitempty"`
-	Accounts  []string              `json:"accounts,omitempty"`
-	Approvers []string              `json:"approvers,omitempty"`
-}
-
-type googleOAuthClientDoc struct {
-	ClientID     string `json:"client_id"`
-	ClientSecret string `json:"client_secret"`
-}
-
-type appStoreConnectDoc struct {
-	Enabled     bool                              `json:"enabled"`
-	Approvers   []string                          `json:"approvers,omitempty"`
-	Connections map[string]appStoreConnectTeamDoc `json:"connections"`
-}
-
-type appStoreConnectTeamDoc struct {
-	IssuerID string `json:"issuer_id"`
-}
-
-// appleAdsDoc holds each API user's private key as a reference, the one
-// credential position of the block: no seat holds a key or a token.
-type appleAdsDoc struct {
-	Enabled     bool                             `json:"enabled"`
-	Approvers   []string                         `json:"approvers,omitempty"`
-	AdAccounts  []string                         `json:"ad_accounts,omitempty"`
-	Connections map[string]appleAdsConnectionDoc `json:"connections"`
-	Spend       *growthSpendDoc                  `json:"spend,omitempty"`
-}
-
-type appleAdsConnectionDoc struct {
-	OrgID      string `json:"org_id,omitempty"`
-	ClientID   string `json:"client_id"`
-	TeamID     string `json:"team_id"`
-	KeyID      string `json:"key_id"`
-	PrivateKey string `json:"private_key"`
 }
 
 type growthSpendDoc struct {
@@ -369,85 +201,6 @@ type growthCapDoc struct {
 	Currency  string `json:"currency,omitempty"`
 	PerChange string `json:"per_change,omitempty"`
 	Daily     string `json:"daily,omitempty"`
-}
-
-// metaAdsDoc holds the app secret and the system user's tokens as
-// references, the block's credential positions: no seat holds a token.
-type metaAdsDoc struct {
-	Enabled              bool            `json:"enabled"`
-	Approvers            []string        `json:"approvers,omitempty"`
-	AppID                string          `json:"app_id"`
-	AppSecret            string          `json:"app_secret"`
-	ReadToken            string          `json:"read_token"`
-	OperateToken         string          `json:"operate_token,omitempty"`
-	AdminToken           string          `json:"admin_token,omitempty"`
-	AdminSystemUserToken string          `json:"admin_system_user_token,omitempty"`
-	BusinessID           string          `json:"business_id,omitempty"`
-	AdAccounts           []string        `json:"ad_accounts,omitempty"`
-	Spend                *growthSpendDoc `json:"spend,omitempty"`
-}
-
-// googleAdsDoc holds no credential: the seats sign in as the growth
-// identities the Google Cloud connection makes them.
-type googleAdsDoc struct {
-	Enabled   bool                   `json:"enabled"`
-	Customers []googleAdsCustomerDoc `json:"customers,omitempty"`
-	Approvers []string               `json:"approvers,omitempty"`
-	Spend     *growthSpendDoc        `json:"spend,omitempty"`
-}
-
-type googleAdsCustomerDoc struct {
-	ID      string `json:"id"`
-	Manager string `json:"manager,omitempty"`
-}
-
-// searchConsoleDoc holds no credential: the seats sign in as the growth
-// identities the Google Cloud connection makes them.
-type searchConsoleDoc struct {
-	Enabled   bool     `json:"enabled"`
-	Sites     []string `json:"sites,omitempty"`
-	Approvers []string `json:"approvers,omitempty"`
-}
-
-// googlePlayDoc holds no credential: the seats sign in as the growth
-// identities the Google Cloud connection makes them.
-type googlePlayDoc struct {
-	Enabled           bool                  `json:"enabled"`
-	Apps              []string              `json:"apps,omitempty"`
-	DeveloperAccounts []string              `json:"developer_accounts,omitempty"`
-	ReportsBuckets    []string              `json:"reports_buckets,omitempty"`
-	OAuth             *googleOAuthClientDoc `json:"oauth,omitempty"`
-	Approvers         []string              `json:"approvers,omitempty"`
-}
-
-type atlassianDoc struct {
-	OrgID  string `json:"org_id"`
-	APIKey string `json:"api_key"`
-}
-
-type slackDoc struct {
-	TypingStatus  string           `json:"typing_status,omitempty"`
-	StatusPhrases statusPhrasesDoc `json:"status_phrases,omitzero"`
-}
-
-type statusPhrasesDoc struct {
-	Execute []string `json:"execute,omitempty"`
-	Review  []string `json:"review,omitempty"`
-	Default []string `json:"default,omitempty"`
-}
-
-type githubDoc struct {
-	Enabled       bool                   `json:"enabled"`
-	URL           string                 `json:"url,omitempty"`
-	WebhookSecret string                 `json:"webhook_secret"`
-	Token         string                 `json:"token,omitempty"`
-	Provisioning  *githubProvisioningDoc `json:"provisioning,omitempty"`
-}
-
-type githubProvisioningDoc struct {
-	Org        string   `json:"org,omitempty"`
-	Repos      []string `json:"repos,omitempty"`
-	OrgWebhook string   `json:"org_webhook,omitempty"`
 }
 
 type mcpServerDoc struct {
@@ -465,7 +218,6 @@ type mcpServerDoc struct {
 	OAuth                 *mcpOAuthDoc                  `json:"oauth,omitempty"`
 	OptionalKeys          []string                      `json:"optional_keys,omitempty"`
 	ToolPrefix            string                        `json:"tool_prefix,omitempty"`
-	SeatCredentials       []seatCredentialDoc           `json:"seat_credentials,omitempty"`
 	ToolAnnotations       map[string]toolAnnotationsDoc `json:"tool_annotations,omitempty"`
 	Tools                 *toolsDoc                     `json:"tools,omitempty"`
 	StartupTimeoutSeconds int32                         `json:"startup_timeout_seconds,omitempty"`
@@ -493,16 +245,6 @@ type mcpOAuthDoc struct {
 	ClientID     string   `json:"client_id,omitempty"`
 	ClientSecret string   `json:"client_secret,omitempty"`
 	Scopes       []string `json:"scopes,omitempty"`
-}
-
-// seatCredentialDoc is one per-seat credential a server reads. Its as is left
-// out: Crewlet takes the server's transport's, which is the only value it
-// accepts.
-type seatCredentialDoc struct {
-	Kind   string `json:"kind"`
-	Field  string `json:"field,omitempty"`
-	Key    string `json:"key"`
-	Prefix string `json:"prefix,omitempty"`
 }
 
 // toolsDoc is the level each tool of a server runs at, levels keyed by the
@@ -617,145 +359,9 @@ type placementDoc struct {
 }
 
 // roleIntegrationsDoc is a seat's blocks of Crewlet's role integrations.
-// Each block carries enabled whatever it says, since Crewlet requires it in
-// every block: a block is a stored setting, never inferred from what else the
-// seat holds.
 type roleIntegrationsDoc struct {
-	Slack           *roleSlackDoc           `json:"slack,omitempty"`
-	GitHub          *roleGitHubDoc          `json:"github,omitempty"`
-	GitLab          *roleGitLabDoc          `json:"gitlab,omitempty"`
-	Jira            *roleJiraDoc            `json:"jira,omitempty"`
-	Confluence      *roleConfluenceDoc      `json:"confluence,omitempty"`
-	DigitalOcean    *roleDigitalOceanDoc    `json:"digitalocean,omitempty"`
-	Scaleway        *roleScalewayDoc        `json:"scaleway,omitempty"`
-	AWS             *roleAWSDoc             `json:"aws,omitempty"`
-	GoogleCloud     *roleGoogleCloudDoc     `json:"google_cloud,omitempty"`
-	GoogleAnalytics *roleGoogleAnalyticsDoc `json:"google_analytics,omitempty"`
-	AdMob           *roleAdMobDoc           `json:"admob,omitempty"`
-	AdSense         *roleAdSenseDoc         `json:"adsense,omitempty"`
-	AppStoreConnect *roleAppStoreConnectDoc `json:"app_store_connect,omitempty"`
-	AppleAds        *roleAppleAdsDoc        `json:"apple_ads,omitempty"`
-	MetaAds         *roleMetaAdsDoc         `json:"meta_ads,omitempty"`
-	GoogleAds       *roleGoogleAdsDoc       `json:"google_ads,omitempty"`
-	SearchConsole   *roleSearchConsoleDoc   `json:"search_console,omitempty"`
-	GooglePlay      *roleGooglePlayDoc      `json:"google_play,omitempty"`
-	// Connections are the seat's part in the connected modules.
+	// Connections are the seat's part in the connected modules. Each carries
+	// enabled whatever it says: a block is a stored setting, never inferred
+	// from what else the seat holds.
 	Connections map[string]roleConnectionDoc `json:"-"`
-}
-
-type roleSlackDoc struct {
-	Enabled       bool   `json:"enabled"`
-	BotToken      string `json:"bot_token"`
-	SigningSecret string `json:"signing_secret"`
-}
-
-type roleGitHubDoc struct {
-	Enabled        bool              `json:"enabled"`
-	Permissions    map[string]string `json:"permissions,omitempty"`
-	Repos          []string          `json:"repos,omitempty"`
-	AppID          int64             `json:"app_id,omitempty"`
-	AppSlug        string            `json:"app_slug,omitempty"`
-	InstallationID int64             `json:"installation_id,omitempty"`
-	PrivateKey     string            `json:"private_key,omitempty"`
-	WebhookSecret  string            `json:"webhook_secret,omitempty"`
-}
-
-type roleGitLabDoc struct {
-	Enabled      bool     `json:"enabled"`
-	AccessLevel  int32    `json:"access_level,omitempty"`
-	MemberRoleID int64    `json:"member_role_id,omitempty"`
-	Projects     []string `json:"projects,omitempty"`
-}
-
-type roleJiraDoc struct {
-	Enabled     bool     `json:"enabled"`
-	ProjectRole string   `json:"project_role,omitempty"`
-	Projects    []string `json:"projects,omitempty"`
-}
-
-type roleConfluenceDoc struct {
-	Enabled    bool     `json:"enabled"`
-	SpaceRole  string   `json:"space_role,omitempty"`
-	Operations []string `json:"operations,omitempty"`
-	Spaces     []string `json:"spaces,omitempty"`
-}
-
-type roleDigitalOceanDoc struct {
-	Enabled bool   `json:"enabled"`
-	Level   string `json:"level,omitempty"`
-}
-
-type roleScalewayDoc struct {
-	Enabled  bool     `json:"enabled"`
-	Level    string   `json:"level,omitempty"`
-	Projects []string `json:"projects,omitempty"`
-}
-
-type roleAWSDoc struct {
-	Enabled bool   `json:"enabled"`
-	Level   string `json:"level,omitempty"`
-}
-
-type roleGoogleCloudDoc struct {
-	Enabled  bool     `json:"enabled"`
-	Level    string   `json:"level,omitempty"`
-	Projects []string `json:"projects,omitempty"`
-}
-
-type roleGoogleAnalyticsDoc struct {
-	Enabled    bool     `json:"enabled"`
-	Level      string   `json:"level,omitempty"`
-	Role       string   `json:"role,omitempty"`
-	Properties []string `json:"properties,omitempty"`
-}
-
-type roleAdMobDoc struct {
-	Enabled  bool     `json:"enabled"`
-	Level    string   `json:"level,omitempty"`
-	Accounts []string `json:"accounts,omitempty"`
-}
-
-type roleAdSenseDoc struct {
-	Enabled  bool     `json:"enabled"`
-	Level    string   `json:"level,omitempty"`
-	Accounts []string `json:"accounts,omitempty"`
-}
-
-type roleAppStoreConnectDoc struct {
-	Enabled       bool     `json:"enabled"`
-	Level         string   `json:"level,omitempty"`
-	Apps          []string `json:"apps,omitempty"`
-	TeamResources bool     `json:"team_resources,omitempty"`
-}
-
-type roleAppleAdsDoc struct {
-	Enabled    bool     `json:"enabled"`
-	Level      string   `json:"level,omitempty"`
-	AdAccounts []string `json:"ad_accounts,omitempty"`
-}
-
-type roleMetaAdsDoc struct {
-	Enabled           bool     `json:"enabled"`
-	Level             string   `json:"level,omitempty"`
-	AdAccounts        []string `json:"ad_accounts,omitempty"`
-	BusinessResources bool     `json:"business_resources,omitempty"`
-	Identity          string   `json:"identity,omitempty"`
-}
-
-type roleGoogleAdsDoc struct {
-	Enabled   bool     `json:"enabled"`
-	Level     string   `json:"level,omitempty"`
-	Customers []string `json:"customers,omitempty"`
-}
-
-type roleSearchConsoleDoc struct {
-	Enabled bool     `json:"enabled"`
-	Level   string   `json:"level,omitempty"`
-	Sites   []string `json:"sites,omitempty"`
-}
-
-type roleGooglePlayDoc struct {
-	Enabled bool     `json:"enabled"`
-	Level   string   `json:"level,omitempty"`
-	Apps    []string `json:"apps,omitempty"`
 }

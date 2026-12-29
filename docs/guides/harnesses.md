@@ -121,10 +121,12 @@ new release into each seat's home on the data volume, over 300 MB a copy that
 nothing runs: the engine runs the `claude` on its `PATH`.
 
 > **Keep the managed settings to that switch.** Every `claude` the image
-> starts reads them, a seat's executor run on the pod included, and Crewlet
-> starts that run with `--permission-mode bypassPermissions`: a policy there
-> that disables the mode (`permissions.disableBypassPermissionsMode`), or
-> that narrows the run's tools, breaks every executor run on the pod.
+> starts reads them, a seat's executor run on the pod included. A policy there
+> that narrows the run's tools breaks every executor run on the pod. One that
+> disables auto mode (`disableAutoMode`) leaves the runs unreviewed, and one
+> that disables bypass (`permissions.disableBypassPermissionsMode`) breaks each
+> run outside auto mode, which starts with `--permission-mode
+> bypassPermissions`.
 
 Build it from the engine image,
 
@@ -250,16 +252,14 @@ spec:
 
 ### OpenCode
 
-Crewlet drives OpenCode 2.3.2 or newer, npm's `@opencode/cli`: a box on an
-older release ends its run at once, naming the release, and a session
-continues in a box whose release is no older than the one that wrote it.
-npm's `opencode-ai` is OpenCode 1.x and rejects the `--standalone` every
-command of Crewlet's
-profile carries, so on it every call fails. The package's install script
-puts the binary of one of its platform packages in place, a self-contained
-program that needs no Node.js. This Dockerfile takes that binary straight
-from the platform package and checks it against the integrity npm's registry
-records, as the Slack server's is ([Building the image](tool-servers.md#building-the-image)):
+Crewlet drives OpenCode 2.3.2 or newer, npm's `@opencode/cli`: a box on an older
+release ends its run at once, naming the release, and a session continues in a
+box whose release is no older than the one that wrote it. npm's `opencode-ai` is
+OpenCode 1.x and rejects the `--standalone` every command of Crewlet's profile
+carries, so on it every call fails. The package's install script puts the binary
+of one of its platform packages in place, a self-contained program that needs no
+Node.js. This Dockerfile takes that binary straight from the platform package
+and checks it against the integrity npm's registry records:
 
 ```dockerfile
 # The engine image you run, by digest.
@@ -1510,18 +1510,18 @@ box is on, and the providers a launch falls back to.
 
 A seat whose own `spec.sandbox` signs Claude Code in, with
 `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or a
-platform switch (`CLAUDE_CODE_USE_BEDROCK` and the rest above) in its `env` or its setup steps' or the Company's
-setup steps' `env`, runs its Claude Code executor on that sign-in alone, with
-the provider's model: Crewlet hands the run none of the
-provider's sign-in then, its token, its key or a sign-in in its `env`, since
-Claude Code ranks its sign-ins by name, and a provider's key beside the
-seat's plan token would win. The rest of the provider's `env`, a gateway's
+platform switch (`CLAUDE_CODE_USE_BEDROCK` and the rest above) in its `env` or
+its setup steps' or the Company's setup steps' `env`, runs its Claude Code
+executor on that sign-in alone, with the provider's model: Crewlet hands the run
+none of the provider's sign-in then, its token, its key or a sign-in in its
+`env`, since Claude Code ranks its sign-ins by name, and a provider's key beside
+the seat's plan token would win. The rest of the provider's `env`, a gateway's
 address among it, still reaches the run. A seat that signs Copilot in, with
 `COPILOT_GITHUB_TOKEN`, `GH_TOKEN` or `GITHUB_TOKEN` from a Secret, runs its
-Copilot executor the same way. A GitHub Integration's `GITHUB_TOKEN`, which
-the engine gives a box for the agent's `git` and `gh`, never signs Copilot
-in: the engine withholds it from a Copilot box, and the agent's tools read the
-token from the Integration's file instead.
+Copilot executor the same way. A `GITHUB_TOKEN` or `GH_TOKEN` that a
+[module](integrations.md#modules) gives an agent's box for its tools never signs
+Copilot in: the engine withholds the variable from a Copilot box, and `git`
+still signs in with the module's token.
 
 **Its bounds.** Two fields bound a provider's harness in the engine's pod, in
 every phase but the executor's, and since a run of the harness asks the model many
@@ -1570,6 +1570,15 @@ the Company (`ConfigApplied` False), while the engine keeps the revision it
 runs. Crewlet's
 [models guide](https://github.com/crewlet/crewlet/blob/main/docs/concepts/llm-backends.md#workflows)
 says what a run with workflows on is charged and how its cap holds.
+
+On `ClaudeCode` the seats' executor runs on the provider work in the harness's
+own auto mode: before a step that reaches past the run's checkout, a model of
+the vendor's reads the conversation and refuses a step that nobody asked for or
+allowed. `autoMode: false` turns it off, and renders as the entry's
+`auto_mode`: a run then takes every step unasked, its box being what bounds it.
+The API refuses `autoMode: true` on every other harness, as Crewlet does.
+Crewlet's [models guide](https://github.com/crewlet/crewlet/blob/main/docs/concepts/llm-backends.md#auto-mode)
+says whose words count and what a run does where nothing can review it.
 
 An executor run is bounded by neither: it is never stopped on a clock, and
 its rounds are uncapped unless the Seat's `spec.sandbox.maxTurns`, else the
@@ -1634,48 +1643,42 @@ spec:                       # Company nimbus
         optionalKeys: [.npmrc]
 ```
 
-Under a listed key, such a value is left out: the variable is not set, or
-the file not written, and the run starts without it. A missing Secret or key
-there holds nothing back, and the object that gives the value names it in its
-`ResolvedRefs=True` message, with the list that lets it go: the Seat for its
-own `spec.sandbox` and steps, and the Company, which has no `ResolvedRefs`,
-in its `SecretsSynced` message for its own steps. Once the Secret is back,
-the operator pushes its value and applies the document again. When it is
-deleted, the operator, under the `Enforce` policy, takes the value out of the
-engine's secret store and has the engine read the store again, by applying
-the next document or, while that one is held, by activating the revision the
-engine runs again, so no run starts with a deleted Secret's value. A revision
-the engine runs that reads the key as required, as one from before the key
-was listed does, or whose reading the operator does not know, keeps the value
-instead, until no engine pod runs, or would start on, such a revision, the
-new revision activating once with it and then again without it. A pod that
-refused the next document keeps running the revision before it, which keeps
-the value while it does; only a data pod starts on that revision again if it
-restarts, while a seat pod starts on nothing and tries the fleet's revision
-again, and a pod that runs no company and would start on none holds nothing
-back. A pod whose revision the operator cannot learn keeps every value, as a
-data pod does while it is down or cut off from the engine's fleet
-([Applying a document](../concepts/applying.md#what-one-reconcile-does)). A
-Secret key also read where it is required holds the document instead, and
-keeps its value in a revision the engine runs that requires it too until the
-next one applies. The layers of a run's environment are laid in order, the
-Company's steps, then the Seat's, then `spec.sandbox.env`, a later one
-winning a variable, and the list beside the value that wins is the one that
-counts for it; a step's files are its own. A provisioned value an
-Integration mints for the seat is never left out quietly, whatever the list
-says: until it is minted, each run starts without it, and Crewlet logs it as
-awaited (`sandbox_env_unresolved`, at info). One nothing mints, while no
-Integration of the company has `provisioning: Engine`, is left out (Crewlet's
-[Credentials and the run environment](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#credentials-and-the-run-environment)).
+Under a listed key, such a value is left out: the variable is not set, or the
+file not written, and the run starts without it. A missing Secret or key there
+holds nothing back, and the object that gives the value names it in its
+`ResolvedRefs=True` message, with the list that lets it go: the Seat for its own
+`spec.sandbox` and steps, and the Company, which has no `ResolvedRefs`, in its
+`SecretsSynced` message for its own steps. Once the Secret is back, the operator
+pushes its value and applies the document again. When it is deleted, the
+operator, under the `Enforce` policy, takes the value out of the engine's secret
+store and has the engine read the store again, by applying the next document or,
+while that one is held, by activating the revision the engine runs again, so no
+run starts with a deleted Secret's value. A revision the engine runs that reads
+the key as required, as one from before the key was listed does, or whose
+reading the operator does not know, keeps the value instead, until no engine pod
+runs, or would start on, such a revision, the new revision activating once with
+it and then again without it. A pod that refused the next document keeps running
+the revision before it, which keeps the value while it does; only a data pod
+starts on that revision again if it restarts, while a seat pod starts on nothing
+and tries the fleet's revision again, and a pod that runs no company and would
+start on none holds nothing back. A pod whose revision the operator cannot learn
+keeps every value, as a data pod does while it is down or cut off from the
+engine's fleet ([Applying a
+document](../concepts/applying.md#what-one-reconcile-does)). A Secret key also
+read where it is required holds the document instead, and keeps its value in a
+revision the engine runs that requires it too until the next one applies. The
+layers of a run's environment are laid in order, the Company's steps, then the
+Seat's, then `spec.sandbox.env`, a later one winning a variable, and the list
+beside the value that wins is the one that counts for it; a step's files are its
+own (Crewlet's [Credentials and the run
+environment](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#credentials-and-the-run-environment)).
 
 The API refuses an entry naming no variable or path of its own block. A
 Secret key that holds an empty value under a key nothing lists does not hold
 the document, since Crewlet applies the seat and starts each run without the
 value: the object that gives the value reports `ResolvedRefs=False
 SecretValueEmpty`, with a Warning event, or the Company's `SecretsSynced` for
-its own steps, as the Seat does a provisioned value nothing mints
-(`NoProvisioner`). Either is reported only where it is the value a run is
-given: a step's variable the Seat's own `env` replaces is none.
+its own steps. It is reported only where it is the value a run is given: a step's variable the Seat's own `env` replaces is none.
 
 A run that goes without the sign-in the seat declares starts signed in to no
 model, not on the provider's, unless `optionalKeys` lists it and the seat sets
@@ -1762,19 +1765,22 @@ spec:
 A seat keeps its harness's own web tools. Ask Crewlet (configured under
 `spec.assistant`) does not: it reads the company only through the signed-in
 person's own requests, so Crewlet runs the provider `spec.assistant.model`
-names with no tool of its own (no shell, no file reader, no tool server but
-the engine's own, which serves the person's Ask Crewlet tools) and with its
-web tools off, whatever the provider's `webTools` says. Any provider of a
-harness Crewlet can run that way may be Ask Crewlet's model, one the company's
-seats run on included, and those seats keep their own web tools. Today that is
-`ClaudeCode` or `Pi`: `Codex` keeps a shell its read-only sandbox only
-confines, `OpenCode`'s deny-all policy has not been measured to take its tools
-away, and no other harness has a measured way to turn its web tools off, so a
-provider of any of them is refused for Ask Crewlet though it may still run a
-seat. The model may also name a fleet (`kind: LLMFleet`), each of whose
+names with its web tools off, whatever the provider's `webTools` says, and,
+outside a box, with no tool of its own (no shell, no file reader, no tool
+server but the engine's own, which serves the person's Ask Crewlet tools). Any
+provider of a harness Crewlet can run that way may be Ask Crewlet's model, one
+the company's seats run on included, and those seats keep their own web tools.
+Today that is `ClaudeCode` or `Pi`: `Codex` keeps a shell its read-only sandbox
+only confines, `OpenCode`'s deny-all policy has not been measured to take its
+tools away, and no other harness has a measured way to turn its web tools off,
+so a provider of any of them is refused for Ask Crewlet though it may still run
+a seat. The model may also name a fleet (`kind: LLMFleet`), each of whose
 members is held to the same rule. Ask Crewlet runs its model in the engine's
-pod, as a seat's phases but the executor run. Ask Crewlet is off until the
-model is set:
+pod, as a seat's phases but the executor run. Where the class sets `boxPods`
+each answer has a box pod of its own instead, closed to the network, with the
+harness's own shell and files
+([Box Pods](../reference/box-pods.md#guards-the-operator-owns)). Ask Crewlet is
+off until the model is set:
 
 ```yaml
 apiVersion: crewlet.ai/v1alpha1
@@ -1853,13 +1859,14 @@ search. Crewlet's
 [Ask Crewlet guide](https://github.com/crewlet/crewlet/blob/main/docs/guides/assistant.md#web-research)
 describes both.
 
-Ask Crewlet has no shell, files or browser of its own, so a task that needs
-scripts, generated files or hours of steps is one it proposes for one of the
-company's agent seats, which the person approves like any other change; the
-seat then does the work in its own box, with its own tools and budget. The
-images a person attaches to a question reach the model where its harness
-takes them: `ClaudeCode` does, `Pi` does not, and Ask Crewlet on `Pi` takes
-no image.
+Ask Crewlet has no browser, its box reaches no network and is gone with the
+answer, and without box pods it has no shell or files either. So a task that
+needs the company's code, generated files to keep or hours of steps is one it
+proposes for one of the company's agent seats, which the person approves like
+any other change; the seat then does the work in its own box, with its own
+tools and budget. The images a person attaches to a question reach the model
+where its harness takes them: `ClaudeCode` does, `Pi` does not, and Ask Crewlet
+on `Pi` takes no image.
 
 ## What v1alpha1 does not offer
 

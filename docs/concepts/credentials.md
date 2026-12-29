@@ -112,40 +112,9 @@ has a field that fills it with a reference.
 | `units[].mcp_env.*.*` | `Unit.spec.mcp[].env[].valueFrom.secretKeyRef` | one `SecretKeyReference` per variable or header |
 | `roles[].mcp_env.*.*` | `Seat.spec.mcp[].env[].valueFrom.secretKeyRef` | one `SecretKeyReference` per variable or header |
 | `roles[].sandbox.env.*` | `Seat.spec.sandbox.env[].valueFrom.secretKeyRef` | one `SecretKeyReference` per variable |
-| `roles[].sandbox.env.*`, under the vendor's Integration with provisioning Engine | `Seat.spec.sandbox.env[].valueFrom.provisioned` | `ProvisionedCredential`: no Secret; the engine mints the value into its own store |
 | `roles[].sandbox.setup[].files.*` | `Seat.spec.sandbox.setup[].files[].valueFrom.secretKeyRef` | one `SecretKeyReference` per file |
 | `roles[].sandbox.setup[].env.*` | `Seat.spec.sandbox.setup[].env[].valueFrom.secretKeyRef` | one `SecretKeyReference` per variable |
-| `roles[].integrations.slack.bot_token` | `Seat.spec.integrations.slack.credentialsSecretRef` | `SecretReference`, key `botToken` (`SlackBotTokenKey`) |
-| `roles[].integrations.slack.signing_secret` | `Seat.spec.integrations.slack.credentialsSecretRef` | `SecretReference`, key `signingSecret` (`SlackSigningSecretKey`) |
-| `roles[].integrations.github.private_key` | `Seat.spec.integrations.github.app.credentialsSecretRef` | `SecretReference`, key `privateKey` (`GitHubAppPrivateKeyKey`) |
-| `roles[].integrations.github.webhook_secret` | `Seat.spec.integrations.github.app.credentialsSecretRef` | `SecretReference`, key `webhookSecret` (`GitHubAppWebhookSecretKey`) |
-| `integrations.github.webhook_secret` | `Integration.spec.github.webhookSecretRef` | `SecretKeyReference` |
-| `integrations.github.token` | `Integration.spec.github.tokenSecretRef` | `SecretKeyReference` |
-| `integrations.gitlab.signing_secret` | `Integration.spec.gitlab.signingSecretRef` | `SecretKeyReference` |
-| `integrations.gitlab.token` | `Integration.spec.gitlab.tokenSecretRef` | `SecretKeyReference` |
-| `integrations.gitlab.provisioning.admin_token` | `Integration.spec.gitlab.engineProvisioning.adminTokenSecretRef` | `SecretKeyReference` |
-| `integrations.jira.token` | `Integration.spec.jira.tokenSecretRef` | `SecretKeyReference` |
-| `integrations.jira.webhook_secret` | `Integration.spec.jira.webhookSecretRef` | `SecretKeyReference` |
-| `integrations.confluence.token` | `Integration.spec.confluence.tokenSecretRef` | `SecretKeyReference` |
-| `integrations.confluence.webhook_secret` | `Integration.spec.confluence.webhookSecretRef` | `SecretKeyReference` |
-| `integrations.confluence.webhook_token` | `Integration.spec.confluence.webhookTokenSecretRef` | `SecretKeyReference` |
-| `integrations.digitalocean.atlas.token` | `Integration.spec.digitalocean.atlasTokenSecretRef` | `SecretKeyReference` |
-| `integrations.scaleway.provisioning.secret_key` | `Integration.spec.scaleway.secretKeySecretRef` | `SecretKeyReference` |
-| `integrations.aws.provisioning.certificate_authority` | `Integration.spec.aws.certificateAuthoritySecretRef` | `SecretKeyReference` |
-| `integrations.google_cloud.provisioning.federation_key` | `Integration.spec.googleCloud.federationKeySecretRef` | `SecretKeyReference` |
-| `integrations.google_cloud.sign_in_client.client_secret` | `Integration.spec.googleCloud.signInClient.clientSecretRef` | `SecretKeyReference` |
-| `integrations.admob.oauth.client_secret` | `Integration.spec.admob.oauth.clientSecretRef` | `SecretKeyReference` |
-| `integrations.adsense.oauth.client_secret` | `Integration.spec.adsense.oauth.clientSecretRef` | `SecretKeyReference` |
-| `integrations.google_analytics.oauth.client_secret` | `Integration.spec.googleAnalytics.oauth.clientSecretRef` | `SecretKeyReference` |
-| `integrations.google_play.oauth.client_secret` | `Integration.spec.googlePlay.oauth.clientSecretRef` | `SecretKeyReference` |
 | `integrations.*.settings.*` | `Integration.spec.module.settings[].secretKeyRef` | one `SecretKeyReference` per setting |
-| `integrations.apple_ads.connections.*.private_key` | `Integration.spec.appleAds.connections[].privateKeySecretRef` | `SecretKeyReference` |
-| `integrations.meta_ads.app_secret` | `Integration.spec.metaAds.appSecretSecretRef` | `SecretKeyReference` |
-| `integrations.meta_ads.read_token` | `Integration.spec.metaAds.readTokenSecretRef` | `SecretKeyReference` |
-| `integrations.meta_ads.operate_token` | `Integration.spec.metaAds.operateTokenSecretRef` | `SecretKeyReference` |
-| `integrations.meta_ads.admin_token` | `Integration.spec.metaAds.adminTokenSecretRef` | `SecretKeyReference` |
-| `integrations.meta_ads.admin_system_user_token` | `Integration.spec.metaAds.adminSystemUserTokenSecretRef` | `SecretKeyReference` |
-| `integrations.atlassian.api_key` | `Integration.spec.atlassian.apiKeySecretRef` | `SecretKeyReference` |
 
 A tool server's `env` and `headers` and the values of a Unit's or a Seat's
 `spec.mcp` also take a setting that is no credential (a feature flag a tool
@@ -180,78 +149,8 @@ and send that to the app.
 | Crewlet position | Why it is not offered |
 |---|---|
 | `providers.sandbox.local.runtime_env.*` | Crewlet's `container` cell, the one this environment is for, is not offered: every seat's executor runs in Crewlet's `direct` cell, on the engine pod that holds the seat, or in its `kubernetes` cell where the class sets `spec.boxPods`, and `spec.engineConfig` may not set `providers`. |
-| `integrations.slack.app_config_token` | The operator's Slack seats are apps made outside the engine, whose credentials each Seat hands in from a Secret (`Seat.spec.integrations.slack.credentialsSecretRef`); the engine creating each agent's app, which this token is for, is not offered. |
 | `integrations.ssh.provisioning.certificate_authority`, `integrations.ssh.provisioning.next_certificate_authority` | Crewlet's SSH integration, whose certificate authority this is, is not offered: no Integration renders `integrations.ssh` and no Seat an SSH block, and `spec.engineConfig` may not set `integrations`, so no company document holds an `ssh` block. |
 | `code.checks.env.*`, `code.repos[].mirror_from.credential`, `code.repos[].mirror_to.credential`, `code.repos[].import.credential` | Gitlet, the engine's own git host, is not offered: no pod the operator runs has the `gitlet` role or the cache that serves a company's repositories, and `spec.engineConfig` may not set `code`, so no company document holds a `code` block. |
-
----
-
-## Credentials the engine provisions
-
-An `Integration` with `provisioning: Engine` (GitLab, DigitalOcean, Scaleway,
-Google Cloud and an Atlassian organization) has the engine create the
-account of each agent seat that is on the vendor (its Seat's
-`spec.integrations`), with the administrator credential the Integration
-references, and mint the account's credential itself. At Scaleway the account
-is an IAM application whose
-API key is two values, a `SecretKey` and
-the `AccessKey` that names it. At
-DigitalOcean, where no API creates a token, a person creates the seat's
-personal access token and pastes it on the dashboard, and the engine proves its
-scopes, seals it, and revokes it itself when the seat is turned off, so the
-Integration references no credential. At AWS the account is the seat's own IAM
-role, which the engine makes with the certificate authority the Integration
-references; the seat's session is issued whenever a run or a tool needs it and
-never sealed, so there is nothing for a Seat to name. At Google Cloud the
-account is a service account, and the engine seals no credential for it: it
-issues the account's access token at use, for an hour, as
-`GOOGLE_CLOUD_ACCESS_TOKEN_<HANDLE>`, and writes it into the seat's box as a
-file the Google Cloud CLI reads, so no Seat names it. That value never exists
-in a Secret, and no document says where it goes: the engine seals it under a
-name it derives for the seat, `<VENDOR>_<FIELD>_<HANDLE>` (see
-[below](#names-in-the-engines-secret-store)), and hands it to the vendor's tool
-server and its own tools itself, under the variable or header each reads. So a
-seat on a vendor the engine provisions names no credential of that vendor, in
-`spec.mcp` or in `spec.integrations`, and Crewlet refuses one there: the
-refusal comes from the engine's dry run, `Invalid` on the Seat.
-
-A seat's executor runs get no tool server's environment. The credentials an
-integration's own CLIs read in the box (GitLab's and DigitalOcean's token,
-Scaleway's key, GitHub's app token) are not named: the engine puts them in an
-agent's box itself while the seat is on, and a provisioned line under the same
-name is ignored for it and reported as an advisory ([An agent's own integration
-credentials](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#an-agents-own-integration-credentials)).
-Any other value they need, such as the Atlassian token a CLI in the box reads,
-is named in the seat's `spec.sandbox.env` as **provisioned**, by the vendor and
-the field:
-
-```yaml
-spec:
-  sandbox:
-    env:
-      - name: JIRA_API_TOKEN
-        valueFrom:
-          provisioned:
-            vendor: Atlassian   # GitLab Token, Atlassian Token or Email, DigitalOcean Token, Scaleway SecretKey or AccessKey
-            field: Token
-```
-
-It renders as a reference to the engine's own entry for it,
-`${ATLASSIAN_TOKEN_<HANDLE>}`, which the engine fills, heals on every reconcile
-pass and rotates; the operator never writes or deletes it. While the company
-has no Integration of the vendor with `provisioning: Engine`, nothing mints the
-value: the seat is applied with the reference all the same, its executor runs
-start without it, and the Seat reports `ResolvedRefs=False` with reason
-`NoProvisioner` (which holds nothing else back).
-
-Under `provisioning: External`, the default, the Integration holds no
-administrator credential, the engine creates nothing at the vendor, and every
-seat's credential is a Secret its Seat references, in `spec.integrations` or
-`spec.mcp`. That Secret key is the seat's alone: Crewlet refuses a variable
-another seat or a company block names too, which is how one seat's
-credential could reach another's account.
-[Integrations](../guides/integrations.md) says, vendor by vendor, where a
-seat's credential goes.
 
 ---
 
@@ -415,21 +314,6 @@ rotating a Secret rewrites an entry rather than replacing it.
 > Where the running configuration lets the key go, its value is deleted
 > whatever the next configuration reads of it
 > ([Applying a document](applying.md#what-one-reconcile-does)).
-
-A seat's provisioned credential has an entry the engine names, fills and
-heals, and the operator never writes or deletes:
-
-```
-<VENDOR>_<FIELD>_<HANDLE>
-```
-
-The vendor, the field and the seat's handle are upper-cased and joined by
-underscores, every character but letters, digits and underscores turned into
-an underscore: GitLab's token for the seat `sre-lead` is
-`GITLAB_TOKEN_SRE_LEAD`. The engine seals the credential under that name and
-no other, and a seat keeps its handle for life, so the entry is the same
-across every render, reconcile and restart of the operator. It never starts
-with `K8S_`, so the operator never takes it for one of its own.
 
 The engine's listing carries names, never values, so to know which values
 changed the operator keeps a fingerprint of each value it wrote, in a Secret

@@ -224,10 +224,10 @@ func TestDiffLeavesOutASettingTheEngineRedacts(t *testing.T) {
 	const rendered = `name: Acme
 mission: Ship it.
 mcp_servers:
-- name: slack
+- name: wiki
   transport: stdio
-  command: slack-mcp-server
-  env: {SLACK_MCP_ADD_MESSAGE_TOOL: "true", SLACK_MCP_LOG: ""}
+  command: wiki-mcp
+  env: {WIKI_MCP_ADD_PAGE_TOOL: "true", WIKI_MCP_LOG: ""}
 - name: github
   transport: http
   url: https://api.githubcopilot.com/mcp/
@@ -237,32 +237,32 @@ roles:
   handle: ana
   kind: agent
   mcp_env:
-    slack:
-      SLACK_MCP_XOXB_TOKEN: ${K8S_ANA_SLACK_BOT_TOKEN_AAAAAAAAAAAA}
-      SLACK_MCP_CHANNELS_CACHE: /home/crewlet/.cache/slack-mcp-server/ana-channels.json
+    wiki:
+      WIKI_MCP_TOKEN: ${K8S_ANA_WIKI_TOKEN_AAAAAAAAAAAA}
+      WIKI_MCP_CACHE_FILE: /home/crewlet/.cache/wiki-mcp/ana.json
 units:
 - id: eng
   name: Engineering
   mcp_env:
-    gitlab: {GITLAB_HOST: gitlab.example.com}
+    search: {SEARCH_URL: "https://search.example.com"}
 `
 	served := func(change func(string) string) string {
 		return change(`name: Acme
 mission: Ship it.
 mcp_servers:
-- {name: slack, transport: stdio, command: slack-mcp-server,
-   env: {SLACK_MCP_ADD_MESSAGE_TOOL: __redacted__, SLACK_MCP_LOG: ""}}
+- {name: wiki, transport: stdio, command: wiki-mcp,
+   env: {WIKI_MCP_ADD_PAGE_TOOL: __redacted__, WIKI_MCP_LOG: ""}}
 - {name: github, transport: http, url: "https://api.githubcopilot.com/mcp/", headers: {X-MCP-Toolsets: __redacted__}}
 roles:
 - name: Ana
   handle: ana
   kind: agent
   mcp_env:
-    slack:
-      SLACK_MCP_XOXB_TOKEN: ${K8S_ANA_SLACK_BOT_TOKEN_AAAAAAAAAAAA}
-      SLACK_MCP_CHANNELS_CACHE: __redacted__
+    wiki:
+      WIKI_MCP_TOKEN: ${K8S_ANA_WIKI_TOKEN_AAAAAAAAAAAA}
+      WIKI_MCP_CACHE_FILE: __redacted__
 units:
-- {id: eng, name: Engineering, mcp_env: {gitlab: {GITLAB_HOST: __redacted__}}}
+- {id: eng, name: Engineering, mcp_env: {search: {SEARCH_URL: __redacted__}}}
 `)
 	}
 	same := func(doc string) string { return doc }
@@ -275,16 +275,16 @@ units:
 		{
 			name: "a literal credential written over a seat's reference",
 			active: served(func(doc string) string {
-				return strings.Replace(doc, "${K8S_ANA_SLACK_BOT_TOKEN_AAAAAAAAAAAA}", "__redacted__", 1)
+				return strings.Replace(doc, "${K8S_ANA_WIKI_TOKEN_AAAAAAAAAAAA}", "__redacted__", 1)
 			}),
-			want: []string{"roles[0].mcp_env.slack.SLACK_MCP_XOXB_TOKEN"},
+			want: []string{"roles[0].mcp_env.wiki.WIKI_MCP_TOKEN"},
 		},
 		{
 			name: "a setting replaced by a reference",
 			active: served(func(doc string) string {
-				return strings.Replace(doc, "SLACK_MCP_CHANNELS_CACHE: __redacted__", "SLACK_MCP_CHANNELS_CACHE: ${CACHE}", 1)
+				return strings.Replace(doc, "WIKI_MCP_CACHE_FILE: __redacted__", "WIKI_MCP_CACHE_FILE: ${CACHE}", 1)
 			}),
-			want: []string{"roles[0].mcp_env.slack.SLACK_MCP_CHANNELS_CACHE"},
+			want: []string{"roles[0].mcp_env.wiki.WIKI_MCP_CACHE_FILE"},
 		},
 		{
 			name: "a redacted value where no setting is rendered",
@@ -296,9 +296,9 @@ units:
 		{
 			name: "a setting removed",
 			active: served(func(doc string) string {
-				return strings.Replace(doc, "{GITLAB_HOST: __redacted__}", "{}", 1)
+				return strings.Replace(doc, "{SEARCH_URL: __redacted__}", "{}", 1)
 			}),
-			want: []string{"units[0].mcp_env.gitlab.GITLAB_HOST"},
+			want: []string{"units[0].mcp_env.search.SEARCH_URL"},
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -328,7 +328,8 @@ func TestDiffContract(t *testing.T) {
 }
 
 // addModules gives the engine e every module in's company installs, as a file,
-// and the company the digests e has them under.
+// and the company the digests e has them under. A module's products are the
+// files in the folder of its name.
 func addModules(t *testing.T, e *enginetest.Engine, in *Input) {
 	t.Helper()
 	for i := range in.Company.Spec.Modules {
@@ -337,7 +338,18 @@ func addModules(t *testing.T, e *enginetest.Engine, in *Input) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		m.Digest = e.AddModule(t, definition)
+		files, err := filepath.Glob(filepath.Join("testdata", "modules", m.Name, "*.yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		products := map[string][]byte{}
+		for _, file := range files {
+			product := strings.TrimSuffix(filepath.Base(file), ".yaml")
+			if products[product], err = os.ReadFile(filepath.Clean(file)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		m.Source, m.Digest = "", e.AddModule(t, definition, products)
 	}
 }
 
@@ -371,11 +383,14 @@ func roundTrips(t *testing.T, in *Input) {
 // the edit and that the document attributes it to the Seat.
 func TestDiffFindsAnEditMadeThroughTheEngine(t *testing.T) {
 	t.Parallel()
-	doc, err := Company(companyCaseNamed(t, sampleCompany).input(t))
+	e := enginetest.Start(t)
+	in := companyCaseNamed(t, sampleCompany).input(t)
+	addModules(t, e, in)
+	doc, err := Company(in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := enginetest.Start(t).Client()
+	client := e.Client()
 	first := applyAndRead(t, client, engine.ApplyRequest{Document: doc.YAML, Summary: contractSummary, CreateOnly: true})
 
 	edited := bytes.Replace(first.Document, []byte(`"goal":"Keep CI green and deploys boring."`), []byte(`"goal":"Ship faster."`), 1)

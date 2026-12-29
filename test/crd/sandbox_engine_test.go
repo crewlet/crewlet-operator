@@ -222,11 +222,10 @@ func sandboxCompany(steps []v1.SandboxSetupStep, sandbox *v1.SeatSandbox) *rende
 // their own.
 func probeCompany() *render.Input {
 	in := &render.Input{
-		Company:         company("probe", companyName),
-		Class:           engineClass("", "basic"),
-		LLMProviders:    []v1.LLMProvider{*llmProvider("probe", providerName)},
-		StoreName:       secretsync.StoreName,
-		ProvisionedName: secretsync.ProvisionedName,
+		Company:      company("probe", companyName),
+		Class:        engineClass("", "basic"),
+		LLMProviders: []v1.LLMProvider{*llmProvider("probe", providerName)},
+		StoreName:    secretsync.StoreName,
 	}
 	in.Company.UID = types.UID("00000000-0000-4000-8000-000000000002")
 	in.Company.Spec.EngineClassName = "basic"
@@ -237,7 +236,6 @@ func probeCompany() *render.Input {
 	// has nothing to say about the chart.
 	founder := seat("probe", "founder")
 	founder.Spec.Kind = v1.SeatKindHuman
-	founder.Spec.Contact = v1.SeatContact{GitHubLogin: "probe-founder"}
 	in.Seats = []v1.Seat{*coder, *founder}
 	return in
 }
@@ -250,7 +248,7 @@ type validateProblem struct {
 
 // validateProblems renders in and hands the document to `crewlet validate`,
 // with every Secret key it references set to a value, as the secret sync sets
-// it, and every provisioned credential minted, and returns what it refuses.
+// it, and returns what it refuses.
 func validateProblems(t *testing.T, in *render.Input) []validateProblem {
 	t.Helper()
 	doc, err := render.Company(in)
@@ -261,8 +259,8 @@ func validateProblems(t *testing.T, in *render.Input) []validateProblem {
 }
 
 // validateDocument hands document, doc's YAML or an edit of it, to `crewlet
-// validate`, with every Secret key doc references set to a value and every
-// provisioned credential minted, and returns what it refuses.
+// validate`, with every Secret key doc references set to a value, and returns
+// what it refuses.
 func validateDocument(t *testing.T, doc *render.Document, document []byte) []validateProblem {
 	t.Helper()
 	problems, _ := validateVerdict(t, doc, document)
@@ -283,9 +281,6 @@ func validateVerdict(t *testing.T, doc *render.Document, document []byte) (probl
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir}
 	for _, k := range doc.Refs {
 		cmd.Env = append(cmd.Env, secretsync.StoreName(k)+"=probe-"+k.Name+"-"+k.Key)
-	}
-	for _, name := range doc.Provisioned {
-		cmd.Env = append(cmd.Env, name+"=minted-"+name)
 	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

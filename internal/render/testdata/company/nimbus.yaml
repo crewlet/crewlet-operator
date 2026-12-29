@@ -1,21 +1,11 @@
+chat:
+  typing_status: addressed
 integrations:
-  github:
-    enabled: true
-    provisioning:
-      org: nimbus-hq
-      org_webhook: auto
-    token: ${K8S_NIMBUS_GITHUB_ORG_TOKEN_O4ARELY4DZXZ}
-    webhook_secret: ${K8S_NIMBUS_GITHUB_WEBHOOK_SECRET_H2I5AHRDL2VE}
-  gitlab:
-    enabled: true
-    provisioning:
-      admin_token: ${K8S_NIMBUS_GITLAB_ADMIN_TOKEN_XJYIJLJITPA4}
-      group: nimbus-hq
-      group_webhook: auto
-    signing_secret: ${K8S_NIMBUS_GITLAB_SIGNING_SECRET_XPR7PPZHAEFF}
-    url: https://gitlab.nimbus.example
-  slack:
-    typing_status: addressed
+  google_cloud:
+    settings:
+      identity_project: nimbus-crewlet-id
+      projects:
+      - nimbus-staging
 knowledge:
   backend: doclet
 mcp_servers:
@@ -27,24 +17,17 @@ mcp_servers:
     default: allow
   transport: http
   url: https://api.githubcopilot.com/mcp/
-- args:
-  - mcp
-  - serve
-  command: glab
-  env:
-    GITLAB_HOST: gitlab.nimbus.example
-    GLAB_CHECK_UPDATE: "false"
-    GLAB_SEND_TELEMETRY: "false"
-    GLAB_SHOW_WHATS_NEW: "false"
-  name: gitlab
-  shared: false
-  transport: stdio
 - name: linear
   request_timeout_seconds: 60
   shared: false
   transport: http
   url: https://mcp.linear.app/mcp
 mission: Turn any hardware into cloud-native infrastructure.
+modules:
+  google_cloud:
+    digest: sha256:f5cb81cc2f4a5d07993ce087403ab6204cb3fd06e78702f82e4ea94f07b8695e
+    source: ghcr.io/crewlet/integrations/google_cloud
+    version: 0.10.0
 name: Nimbus
 policies:
 - Communicate decisions in writing.
@@ -82,10 +65,6 @@ providers:
       - .npmrc
 roles:
 - availability: CET business hours
-  contact:
-    github_login: jane-founder
-    gitlab_username: jane-founder
-    slack_user_id: U0FOUNDER
   goal: Own Nimbus's direction and make the final call on what ships.
   handle: jane
   kind: human
@@ -117,28 +96,11 @@ units:
       goal: Keep CI green and deploys boring.
       handle: ana
       integrations:
-        github:
-          app_id: 1234567
-          app_slug: nimbus-ana
+        google_cloud:
           enabled: true
-          installation_id: 89012345
-          permissions:
-            actions: read
-            checks: read
-            contents: read
-            issues: write
-            pull_requests: write
-          private_key: ${K8S_ANA_GITHUB_APP_PRIVATE_KEY_JSUSQ7FYDCSN}
-          repos:
-          - nimbus-hq/nimbuscore
-          webhook_secret: ${K8S_ANA_GITHUB_APP_WEBHOOK_SECRET_DE4RFGLQA4OW}
-        gitlab:
-          access_level: 30
-          enabled: true
-        slack:
-          bot_token: ${K8S_ANA_SLACK_BOT_TOKEN_HGFIPUYDX4KF}
-          enabled: true
-          signing_secret: ${K8S_ANA_SLACK_SIGNING_SECRET_YMDA6WMUYTHW}
+          level: operator
+          scope:
+          - nimbus-staging
       kind: agent
       llm:
         default:
@@ -146,6 +108,8 @@ units:
         review:
         - platform-claude
       mcp_env:
+        github:
+          Authorization: ${K8S_ANA_GITHUB_AUTHORIZATION_TWHVOQBEQ7JM}
         linear:
           Authorization: ${K8S_ANA_LINEAR_AUTHORIZATION_Q4I32AL6KNJQ}
       name: Ana
@@ -183,11 +147,6 @@ units:
   - email: cto@nimbus.example
     goal: Own Nimbus's technical architecture and engineering execution.
     handle: cto
-    integrations:
-      slack:
-        bot_token: ${K8S_CTO_SLACK_BOT_TOKEN_EOG5NAYJ7TBU}
-        enabled: true
-        signing_secret: ${K8S_CTO_SLACK_SIGNING_SECRET_N3SILNAKL2CL}
     kind: agent
     llm:
       default:

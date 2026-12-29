@@ -1454,6 +1454,18 @@ func TestPlatformLLMProviders(t *testing.T) {
 			want: msgWorkflows,
 		},
 		{
+			name:   "a platform provider in auto mode is accepted",
+			mutate: platform(func(p *v1.PlatformLLMProvider) { p.AutoMode = new(true) }),
+		},
+		{
+			name: "a platform provider in the auto mode of a harness Crewlet turns none on for is refused",
+			mutate: platform(func(p *v1.PlatformLLMProvider) {
+				p.Harness = v1.HarnessGrok
+				p.AutoMode = new(true)
+			}),
+			want: msgAutoMode,
+		},
+		{
 			name:   "a platform provider named default is refused",
 			mutate: platform(func(p *v1.PlatformLLMProvider) { p.Name = "default" }),
 			want:   "a platform provider may not be named default",
@@ -1605,7 +1617,7 @@ func TestPlatformLLMProviders(t *testing.T) {
 				p.Harness = v1.HarnessCopilot
 				p.Model = modelCopilot
 				p.Auth = v1.PlatformLLMProviderAuth{Mode: v1.HarnessAuthEnv}
-				p.Env = []v1.NamespacedSecretEnvVar{envFrom("GITHUB_TOKEN")}
+				p.Env = []v1.NamespacedSecretEnvVar{envFrom(envGitHubToken)}
 			}),
 		},
 		{

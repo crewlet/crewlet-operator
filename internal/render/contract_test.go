@@ -123,7 +123,7 @@ func TestContractOfflineFetchesNoModule(t *testing.T) {
 }
 
 // advisoryNoUnitChannel is Crewlet's advisory on a company on Chatlet, the
-// chat of one that declares no Slack, whose units name no
+// chat of one that connects no other, whose units name no
 // channel (config.channelAdvisories): each channel a unit names is a room
 // whose members follow the org chart, so with none no team has a room until
 // somebody opens one by hand. It is said at the first unit's channel.
@@ -879,7 +879,7 @@ func TestContractWebhookPrefixIsThePublicListeners(t *testing.T) {
 	e, _ := startDataPodWithPublic(t, bootstrapCases()[0].input(t))
 	deliver := func(base string) (int, string) {
 		t.Helper()
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, base+WebhookPrefix+"gitlab", strings.NewReader("{}"))
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, base+WebhookPrefix+connectionPager, strings.NewReader("{}"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -895,10 +895,10 @@ func TestContractWebhookPrefixIsThePublicListeners(t *testing.T) {
 		return resp.StatusCode, string(body)
 	}
 	if status, body := deliver(fmt.Sprintf("http://127.0.0.1:%d", e.Ports.Extra[0])); status == http.StatusNotFound {
-		t.Errorf("POST %sgitlab on the public listener = %d %s, want a webhook route that judges the delivery", WebhookPrefix, status, body)
+		t.Errorf("POST %spager on the public listener = %d %s, want a webhook route that judges the delivery", WebhookPrefix, status, body)
 	}
 	if status, body := deliver(e.URL); status != http.StatusNotFound {
-		t.Errorf("POST %sgitlab on the API port = %d %s, want 404: the public listener alone serves it", WebhookPrefix, status, body)
+		t.Errorf("POST %spager on the API port = %d %s, want 404: the public listener alone serves it", WebhookPrefix, status, body)
 	}
 }
 
@@ -1466,59 +1466,6 @@ func TestContractIssuerSignInReachesTheEngine(t *testing.T) {
 	}
 }
 
-// TestContractVendorURLsAreReadAsWritten ties the API's rules on the vendor
-// addresses an Integration names to Crewlet's (config.hasHTTPScheme), which
-// reads a scheme as written: each address refused with its scheme in upper
-// case, so the API refusing HTTPS:// on the Integration refuses nothing the
-// engine would apply.
-func TestContractVendorURLsAreReadAsWritten(t *testing.T) {
-	tierA, err := Bootstrap(bootstrapCases()[0].input(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	config := write(t, "crewlet.yaml", tierA.YAML)
-	// The case names each Integration after its vendor.
-	for _, c := range []struct {
-		integration, path string
-		set               func(*v1alpha1.IntegrationSpec)
-	}{
-		{VendorGitHub, "integrations.github.url", func(s *v1alpha1.IntegrationSpec) { s.GitHub.URL = "HTTPS://github.example.com" }},
-		{VendorGitLab, "integrations.gitlab.url", func(s *v1alpha1.IntegrationSpec) { s.GitLab.URL = "HTTPS://gitlab.example.com" }},
-		{VendorJira, "integrations.jira.url", func(s *v1alpha1.IntegrationSpec) { s.Jira.URL = "HTTP://jira.example.com" }},
-		{VendorJira, "integrations.jira.site_url", func(s *v1alpha1.IntegrationSpec) { s.Jira.SiteURL = "HTTPS://jira.example.com" }},
-		{VendorConfluence, "integrations.confluence.url", func(s *v1alpha1.IntegrationSpec) { s.Confluence.URL = "HTTPS://wiki.example.com" }},
-		{VendorConfluence, "integrations.confluence.site_url", func(s *v1alpha1.IntegrationSpec) { s.Confluence.SiteURL = "HTTPS://wiki.example.com" }},
-	} {
-		t.Run(c.path, func(t *testing.T) {
-			in := companyCaseNamed(t, "secret-positions").input(t)
-			i := slices.IndexFunc(in.Integrations, func(i v1alpha1.Integration) bool { return i.Name == c.integration })
-			if i < 0 {
-				t.Fatalf("the case has no Integration named %s", c.integration)
-			}
-			c.set(&in.Integrations[i].Spec)
-			doc, err := Company(in)
-			if err != nil {
-				t.Fatal(err)
-			}
-			env := bootstrapEnv(tierA)
-			for _, k := range doc.Refs {
-				env[secretsync.StoreName(k)] = dummyCredential(k)
-			}
-			for _, name := range doc.Provisioned {
-				env[name] = "minted-" + name
-			}
-			got, stdout, stderr, _ := verdict(t, env, "-config", config, "-company", write(t, "company.yaml", doc.YAML))
-			refused := slices.ContainsFunc(got.Problems, func(raw json.RawMessage) bool {
-				var p struct{ Path, Message string }
-				return json.Unmarshal(raw, &p) == nil && p.Path == c.path && strings.Contains(p.Message, "must start with http:// or https://")
-			})
-			if got.Valid || !refused {
-				t.Errorf("crewlet validate did not refuse %s for its upper-case scheme:\n%s\n%s", c.path, stdout, stderr)
-			}
-		})
-	}
-}
-
 // TestContractSeatPoolsCompany validates the document of a company that
 // places seats in every kind of pool with the Tier A of its data pod, which
 // listens for the seat pods: the pins are labels the engine accepts beside
@@ -1615,17 +1562,19 @@ func TestContractCompany(t *testing.T) {
 	config := write(t, "crewlet.yaml", tierA.YAML)
 	for _, c := range companyCases() {
 		t.Run(c.name, func(t *testing.T) {
-			doc, err := Company(c.input(t))
+			in := c.input(t)
+			// With a source, the engine would fetch the module's package
+			// from its registry.
+			for i := range in.Company.Spec.Modules {
+				in.Company.Spec.Modules[i].Source = ""
+			}
+			doc, err := Company(in)
 			if err != nil {
 				t.Fatal(err)
 			}
 			env := bootstrapEnv(tierA)
 			for _, k := range doc.Refs {
 				env[secretsync.StoreName(k)] = dummyCredential(k)
-			}
-			// What the engine's provisioning mints, once it has.
-			for _, name := range doc.Provisioned {
-				env[name] = "minted-" + name
 			}
 			validate(t, env, c.advisories, "-config", config, "-company", write(t, "company.yaml", doc.YAML))
 		})
@@ -1901,7 +1850,7 @@ func TestContractGettingStarted(t *testing.T) {
 	for _, k := range doc.Refs {
 		env[secretsync.StoreName(k)] = dummyCredential(k)
 	}
-	// The guide's company declares no vendor chat, so it runs on Chatlet,
+	// The guide's company names no other chat, so it runs on Chatlet,
 	// where its reader's Human seat is reached in the dashboard and its unit
 	// names the channel of its team's room. Crewlet says only what it says of
 	// any chart of agents: none holds the health grant, which a Seat does not
@@ -1912,64 +1861,47 @@ func TestContractGettingStarted(t *testing.T) {
 
 // TestContractContactAdvisoryFollowsTheChatSurface holds what the Seat API
 // and the guides say of a Human seat with no chat account to the engine: on a
-// company that talks on Slack, here through its Slack Integration, Crewlet
-// warns at the seat's contact of a Human seat that names no Slack account, a
-// GitHub login not counting, since it says nothing of whether a Slack mention
-// reaches the person; and it says nothing of one that names its Slack member
-// id. On Chatlet it warns of neither, which TestContractGettingStarted
-// holds.
+// company that talks on a module's chat Crewlet warns of a Human seat that
+// names no account there, and says nothing of one that names its account. A node judges it, which has the module: a file
+// is no chat to crewlet validate. On Chatlet it warns of neither, which
+// TestContractGettingStarted holds.
 func TestContractContactAdvisoryFollowsTheChatSurface(t *testing.T) {
-	tierA, err := Bootstrap(bootstrapCases()[0].input(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	config := write(t, "crewlet.yaml", tierA.YAML)
 	for _, c := range []struct {
 		name    string
 		contact v1alpha1.SeatContact
 		warns   bool
 	}{
-		{name: "a GitHub login alone", contact: v1alpha1.SeatContact{GitHubLogin: "jane-doe"}, warns: true},
-		{name: "a Slack member id", contact: v1alpha1.SeatContact{SlackUserID: "U0JANEDOE", GitHubLogin: "jane-doe"}},
+		{name: "no account", warns: true},
+		{name: "an account in the chat", contact: v1alpha1.SeatContact{
+			Accounts: []v1alpha1.SeatModuleAccount{{Connection: "lounge", Account: "M-2077"}},
+		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			in := companyCaseNamed(t, caseSlack).input(t)
-			person := v1alpha1.Seat{
+			in := companyCaseNamed(t, caseChatModule).input(t)
+			e := enginetest.Start(t)
+			addModules(t, e, in)
+			in.Seats = append(in.Seats, v1alpha1.Seat{
 				Namespace: in.Company.Namespace, Name: "jane",
 				Spec: v1alpha1.SeatSpec{
 					CompanyRef: v1alpha1.CompanyReference{Name: in.Company.Name},
 					Kind:       v1alpha1.SeatKindHuman,
 					Contact:    c.contact,
 				},
-			}
-			in.Seats = append(in.Seats, person)
+			})
 			doc, err := Company(in)
 			if err != nil {
 				t.Fatal(err)
 			}
-			i := slices.IndexFunc(doc.Sources, func(s Source) bool {
-				return s.Object == ObjectRef{Kind: KindSeat, Name: person.Name}
-			})
-			if i < 0 {
-				t.Fatalf("the document renders Seat %s nowhere", person.Name)
+			checked, err := e.Client().ApplyConfig(t.Context(), engine.ApplyRequest{Document: doc.YAML, DryRun: true})
+			if err != nil {
+				t.Fatalf("the engine's dry run refused the company: %v", err)
 			}
-			// The case's agent seat holds no health grant, which a Seat does
-			// not offer.
-			want := []advisory{advisoryHealthUnheld(firstRole)}
-			if c.warns {
-				want = append(want, advisory{
-					path: doc.Sources[i].Path.String() + ".contact",
-					says: fmt.Sprintf("the human seat %q has no account on Slack", person.Name),
-				})
+			const says = `the human seat "jane" has no account on Acme Lounge`
+			if warned := slices.ContainsFunc(checked.Warnings, func(w string) bool {
+				return strings.Contains(w, says)
+			}); warned != c.warns {
+				t.Errorf("the engine warns that %s: %v, want %v; it warned %q", says, warned, c.warns, checked.Warnings)
 			}
-			env := bootstrapEnv(tierA)
-			for _, k := range doc.Refs {
-				env[secretsync.StoreName(k)] = dummyCredential(k)
-			}
-			for _, name := range doc.Provisioned {
-				env[name] = "minted-" + name
-			}
-			validate(t, env, want, "-config", config, "-company", write(t, "company.yaml", doc.YAML))
 		})
 	}
 }
@@ -2047,17 +1979,13 @@ func TestContractScheduleRefusalsReachTheSchedule(t *testing.T) {
 }
 
 // TestContractChatSettingsFollowTheEngine has the engine's dry run judge the
-// chat settings no API rule can, because each turns on the company's
-// Integrations and seats. Chatlet beside a Slack Integration would split the
-// company's conversations between two surfaces, Vendor on a company with no
-// chat Integration has nothing to talk through, and a chatlet block with no
-// backend beside a Slack Integration sets a policy for a chat the company does
-// not run: each is refused where Crewlet says, and the document attributes it
-// to the Company, which is where the controller reports it. A chatlet block
-// with no backend on a company with no chat Integration is Chatlet's policy,
-// which the API admits as the engine does, and the engine takes it.
+// chat settings no API rule can, because each turns on what the company
+// connected. A connection it doesn't have can't be its chat: the engine refuses
+// it at chat.backend, and the document attributes that to the Company, which is
+// where the controller reports it. An app that people talk on may be connected
+// and not be the company's chat, with Chatlet's policy beside it.
 func TestContractChatSettingsFollowTheEngine(t *testing.T) {
-	client := enginetest.Start(t).Client()
+	e := enginetest.Start(t)
 	chatlet := v1alpha1.ChatletSettings{DefaultChannelPrivate: new(true)}
 	for _, c := range []struct {
 		name      string
@@ -2066,30 +1994,31 @@ func TestContractChatSettingsFollowTheEngine(t *testing.T) {
 		refusedAt string
 	}{
 		{
-			name: "Chatlet beside a Slack Integration", from: caseSlack,
-			chat: v1alpha1.ChatSettings{Backend: v1alpha1.ChatChatlet}, refusedAt: "chat.backend",
+			name: "Chatlet and its policy beside a module that is a chat", from: caseChatModule,
+			chat: v1alpha1.ChatSettings{Backend: v1alpha1.ChatChatlet, Chatlet: chatlet},
 		},
 		{
-			name: "Vendor with no chat Integration", from: caseMinimal,
-			chat: v1alpha1.ChatSettings{Backend: v1alpha1.ChatVendor}, refusedAt: "chat.backend",
+			name: "a connection that the company doesn't have", from: caseMinimal,
+			chat: v1alpha1.ChatSettings{Backend: v1alpha1.ChatModule, Connection: "lounge"}, refusedAt: "chat.backend",
 		},
 		{
-			name: "a chatlet block with no backend beside a Slack Integration", from: caseSlack,
-			chat: v1alpha1.ChatSettings{Chatlet: chatlet}, refusedAt: "chat.chatlet",
+			name: "no chat beside a module that is one", from: caseChatModule,
+			chat: v1alpha1.ChatSettings{Backend: v1alpha1.ChatNone},
 		},
 		{
-			name: "a chatlet block with no backend and no chat Integration", from: caseMinimal,
-			chat: v1alpha1.ChatSettings{Chatlet: chatlet},
+			name: "Chatlet and its policy alone", from: caseMinimal,
+			chat: v1alpha1.ChatSettings{Backend: v1alpha1.ChatChatlet, Chatlet: chatlet},
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			in := companyCaseNamed(t, c.from).input(t)
+			addModules(t, e, in)
 			in.Company.Spec.Chat = c.chat
 			doc, err := Company(in)
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = client.ApplyConfig(t.Context(), engine.ApplyRequest{Document: doc.YAML, DryRun: true})
+			_, err = e.Client().ApplyConfig(t.Context(), engine.ApplyRequest{Document: doc.YAML, DryRun: true})
 			if c.refusedAt == "" {
 				if err != nil {
 					t.Fatalf("the dry run refused a chat the API admits: %v", err)
@@ -2556,7 +2485,7 @@ func awaitApplied(t *testing.T, client *engine.Client, applied engine.ApplyResul
 // None is a guess that drifts: a profile with a longer prefix lowers
 // Crewlet's bound, and the first case here goes red until the API follows.
 func TestContractMCPServerEntryRulesAreTheEngines(t *testing.T) {
-	const caseName = "secret-positions"
+	const caseName = caseSecretPositions
 	tierA, err := Bootstrap(bootstrapCases()[0].input(t))
 	if err != nil {
 		t.Fatal(err)
@@ -2572,7 +2501,9 @@ func TestContractMCPServerEntryRulesAreTheEngines(t *testing.T) {
 			t.Fatal("the case has no MCPServer named github")
 		}
 		probe := *in.MCPServers[i].DeepCopy()
-		probe.Name = "probe"
+		// AT AN ADDRESS THE ENGINE KNOWS NOTHING OF: at GitHub's it asks for an
+		// Authorization header, which no seat gives the probe.
+		probe.Name, probe.Spec.URL = "probe", "https://probe.example.com/mcp"
 		set(&probe)
 		in.MCPServers = append(in.MCPServers, probe)
 		doc, err := Company(in)
@@ -2582,9 +2513,6 @@ func TestContractMCPServerEntryRulesAreTheEngines(t *testing.T) {
 		env := bootstrapEnv(tierA)
 		for _, k := range doc.Refs {
 			env[secretsync.StoreName(k)] = dummyCredential(k)
-		}
-		for _, name := range doc.Provisioned {
-			env[name] = "minted-" + name
 		}
 		return doc, env
 	}

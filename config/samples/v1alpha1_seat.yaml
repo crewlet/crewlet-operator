@@ -1,9 +1,6 @@
 # Nimbus's seats: the founder (a person), the CTO and a platform engineer
-# (agents). The Secrets each agent references hold its own credentials, so it
-# acts as itself on Slack, on GitHub and on the Linear tool server. On GitLab
-# it acts as the account the engine creates for it at the role its Seat
-# names, and the engine hands that account's token, and the GitHub App's
-# token, to the gitlab and github tool servers itself.
+# (agents). The Secrets an agent references hold its own credentials, so it acts
+# as itself on the GitHub and Linear tool servers.
 apiVersion: crewlet.ai/v1alpha1
 kind: Seat
 metadata:
@@ -17,10 +14,6 @@ spec:
   manages:
     - kind: Seat
       name: cto
-  contact:
-    slackUserID: U0FOUNDER
-    githubLogin: jane-founder
-    gitlabUsername: jane-founder
   availability: CET business hours
 ---
 apiVersion: crewlet.ai/v1alpha1
@@ -42,12 +35,6 @@ spec:
   llm:
     default:
       - name: anthropic
-  integrations:
-    slack:
-      enabled: true
-      # Keys: botToken, signingSecret.
-      credentialsSecretRef:
-        name: cto-slack
 ---
 apiVersion: crewlet.ai/v1alpha1
 kind: Seat
@@ -75,6 +62,13 @@ spec:
       - kind: PlatformLLMProvider
         name: platform-claude
   mcp:
+    - name: github
+      env:
+        - name: Authorization
+          valueFrom:
+            secretKeyRef:
+              name: ana-github
+              key: authorization
     - name: linear
       env:
         - name: Authorization
@@ -85,35 +79,16 @@ spec:
   # Ana's executor is Claude Code's own run on the head of her default
   # chain, LLMProvider anthropic, in a box on the engine pod that holds her,
   # into which Crewlet exports the provider's key as ANTHROPIC_API_KEY. Her
-  # box gets the GitHub tool server beside its tool bridge. Crewlet puts the
-  # tokens git uses there itself: her GitHub App's as GITHUB_TOKEN and her
-  # GitLab account's as GITLAB_TOKEN.
+  # box gets the GitHub tool server beside its tool bridge.
   sandbox:
     mcpServerRefs:
       - name: github
   integrations:
-    slack:
-      enabled: true
-      # Keys: botToken, signingSecret.
-      credentialsSecretRef:
-        name: ana-slack
-    gitlab:
-      enabled: true
-      accessLevel: Developer
-    github:
-      enabled: true
-      permissions:
-        contents: Read
-        issues: Write
-        pullRequests: Write
-        checks: Read
-        actions: Read
-      repos:
-        - nimbus-hq/nimbuscore
-      app:
-        id: 1234567
-        slug: nimbus-ana
-        installationID: 89012345
-        # Keys: privateKey, webhookSecret.
-        credentialsSecretRef:
-          name: ana-github-app
+    modules:
+      # The connection the sample Integration makes. Each project of the scope
+      # is one that the module's setup script prepared.
+      - connection: google_cloud
+        enabled: true
+        level: operator
+        scope:
+          - nimbus-staging

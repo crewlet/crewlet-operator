@@ -85,21 +85,41 @@ type ModuleSetting struct {
 }
 
 // ModuleIntegration connects one of the company's modules to an account at its
-// app.
-// +kubebuilder:validation:XValidation:rule="(has(self.connection) ? self.connection : self.name) == (has(oldSelf.connection) ? oldSelf.connection : oldSelf.name)",message="the connection's name (connection, or name where that is unset) is immutable: what the engine keeps for a connection is under it"
+// app, or one of a module's products at the account that the module is
+// connected to.
+// +kubebuilder:validation:XValidation:rule="!has(self.base) || has(self.product)",message="base is the connection that a product rests on: set product too, or leave base out"
+// +kubebuilder:validation:XValidation:rule="(has(self.connection) ? self.connection : (has(self.product) ? self.product : self.name)) == (has(oldSelf.connection) ? oldSelf.connection : (has(oldSelf.product) ? oldSelf.product : oldSelf.name))",message="the connection's name (connection, else product, else name) is immutable: what the engine keeps for a connection is under it"
 type ModuleIntegration struct {
 	// name is the module this connects, by its name in the Company's
-	// spec.modules.
+	// spec.modules. With product it is the module that has the product.
 	// +required
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=40
 	// +kubebuilder:validation:Pattern=`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`
 	Name string `json:"name,omitempty"`
 
+	// product connects one of the module's products, for a module that has
+	// several, each with settings, tools and agents of its own. It works
+	// with what the company gave the module itself, which an Integration
+	// without a product connects. Crewlet's `product`.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=40
+	// +kubebuilder:validation:Pattern=`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`
+	Product string `json:"product,omitempty"`
+
+	// base is the connection to the module itself that the product rests on.
+	// Unset is the one with the module's own name. Crewlet's `base`.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=40
+	// +kubebuilder:validation:Pattern=`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`
+	Base string `json:"base,omitempty"`
+
 	// connection is what the company calls this connection. Unset is the
-	// module's own name. A second account at the same app is a second
-	// Integration with a connection of its own. Seats name it under
-	// spec.integrations.modules, its events arrive at
+	// product's name, and the module's own without one. A second account at
+	// the same app is a second Integration with a connection of its own.
+	// Seats name it under spec.integrations.modules, its events arrive at
 	// /webhooks/<connection>, and its tools are called <connection>_<tool>.
 	// +optional
 	// +kubebuilder:validation:MinLength=1
@@ -124,12 +144,58 @@ type ModuleIntegration struct {
 	// +listMapKey=name
 	// +kubebuilder:validation:MaxItems=32
 	ApproverRefs []LocalObjectReference `json:"approverRefs,omitempty"`
+
+	// spend caps what the module's agents may ask to spend on each account
+	// at its app, in the account's own currency. An account without both caps
+	// refuses every spend call, while reading and pausing go on. The engine's
+	// dry run refuses caps for a module with no tool that spends. Crewlet's
+	// `spend`.
+	// +optional
+	Spend GrowthSpend `json:"spend,omitzero"`
 }
+
+// ModulePermissionLevel is how much of one of an app's permissions a seat
+// holds: Crewlet's `read` and `write`, which the dashboard calls Read-only and
+// Read and write.
+// +kubebuilder:validation:Enum=Read;Write
+type ModulePermissionLevel string
+
+// The levels of a permission.
+const (
+	ModulePermissionRead  ModulePermissionLevel = "Read"
+	ModulePermissionWrite ModulePermissionLevel = "Write"
+)
+
+// ModulePermission is one of an app's permissions, as a seat holds it.
+type ModulePermission struct {
+	// name is the permission's name, as the module has it, such as contents.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=40
+	// +kubebuilder:validation:Pattern=`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`
+	Name string `json:"name,omitempty"`
+
+	// level is how much of it the seat holds. Write includes reading.
+	// +required
+	Level ModulePermissionLevel `json:"level,omitempty"`
+}
+
+// ModuleIdentity is whose account an agent works with at a module's app: its
+// own, which Crewlet makes, or the company's. Crewlet's `own` and `company`.
+// +kubebuilder:validation:Enum=Own;Company
+type ModuleIdentity string
+
+// The identities of an agent at a module's app.
+const (
+	ModuleIdentityOwn     ModuleIdentity = "Own"
+	ModuleIdentityCompany ModuleIdentity = "Company"
+)
 
 // ModuleSeatIntegration is one agent's part in a connected module.
 type ModuleSeatIntegration struct {
 	// connection is the connection's name: the Integration's
-	// module.connection, or its module.name where it gives none.
+	// module.connection, or where it gives none its module.product, else its
+	// module.name.
 	// +required
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=40
@@ -140,12 +206,30 @@ type ModuleSeatIntegration struct {
 	// +required
 	Enabled *bool `json:"enabled,omitempty"`
 
+	// identity is whose account the agent works with there, where the module
+	// leaves the company that choice. Own is an account Crewlet makes the
+	// agent; until it is ready, each of the agent's calls is refused. Company
+	// is the company's; an account the agent had of its own is turned off and
+	// kept. Unset is what the module says, which another version of it may say
+	// differently.
+	// +optional
+	Identity ModuleIdentity `json:"identity,omitempty"`
+
 	// level is what the agent may do there: one of the levels the module
 	// has. Unset is the module's first, which is the least.
 	// +optional
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=200
 	Level string `json:"level,omitempty"`
+
+	// permissions are what the agent holds one by one, where the module has
+	// permissions in place of levels. One that is not listed is No access.
+	// +optional
+	// +listType=map
+	// +listMapKey=name
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=40
+	Permissions []ModulePermission `json:"permissions,omitempty"`
 
 	// scope is what the agent is narrowed to, where the module has a scope,
 	// such as the projects it may work on. Unset is what the module says an
@@ -172,7 +256,8 @@ type ModuleSeatIntegration struct {
 // SeatModuleAccount is a person's account at one connected module's app.
 type SeatModuleAccount struct {
 	// connection is the connection's name: the Integration's
-	// module.connection, or its module.name where it gives none.
+	// module.connection, or where it gives none its module.product, else its
+	// module.name.
 	// +required
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=40

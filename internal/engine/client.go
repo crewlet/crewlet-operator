@@ -1231,13 +1231,12 @@ func (c *Client) Integrations(ctx context.Context) ([]IntegrationStatus, error) 
 	}
 	var answer struct {
 		Integrations []struct {
-			Key           string   `json:"key"`
-			Enabled       bool     `json:"enabled"`
-			SecretPresent *bool    `json:"secret_present"`
-			SecretUsable  *bool    `json:"secret_usable"`
-			Routes        *bool    `json:"routes"`
-			InboundPath   *string  `json:"inbound_path"`
-			Seats         []string `json:"seats"`
+			Key           string  `json:"key"`
+			Enabled       bool    `json:"enabled"`
+			SecretPresent *bool   `json:"secret_present"`
+			SecretUsable  *bool   `json:"secret_usable"`
+			Routes        *bool   `json:"routes"`
+			InboundPath   *string `json:"inbound_path"`
 		} `json:"integrations"`
 		Tools []struct {
 			Key      string           `json:"key"`
@@ -1255,7 +1254,7 @@ func (c *Client) Integrations(ctx context.Context) ([]IntegrationStatus, error) 
 	for _, row := range answer.Integrations {
 		s := IntegrationSurface{
 			Key: row.Key, Enabled: row.Enabled, SecretPresent: row.SecretPresent,
-			SecretUsable: row.SecretUsable, Routes: row.Routes, Seats: row.Seats,
+			SecretUsable: row.SecretUsable, Routes: row.Routes,
 		}
 		if row.InboundPath != nil {
 			s.InboundPath = *row.InboundPath

@@ -1,5 +1,4 @@
-# A company on Chatlet, named rather than derived, with every setting of its
-# policy: a horizon on its messages, rooms private unless their creator says
+# A company on Chatlet, by its name, with every setting of its policy: a horizon on its messages, rooms private unless their creator says
 # otherwise, and a working indicator only where a person waits. Its one unit
 # declares the room its team talks in, and its one person sits in that team.
 apiVersion: crewlet.ai/v1alpha1
@@ -11,10 +10,10 @@ spec:
   companyName: Talky
   chat:
     backend: Chatlet
+    typingStatus: Addressed
     chatlet:
       messageRetentionDays: 90
       defaultChannelPrivate: true
-      typingStatus: Addressed
 ---
 apiVersion: crewlet.ai/v1alpha1
 kind: Unit

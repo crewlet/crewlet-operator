@@ -29,31 +29,29 @@ import (
 // function itself, so that a rename fails to compile rather than leaving a
 // row of the table that no place answers.
 var (
-	fnCheckReferences   = nameOf(checkReferences)
-	fnProvidersDoc      = nameOf((*renderer).providersDoc)
-	fnProvider          = nameOf((*renderer).provider)
-	fnIntegrations      = nameOf((*renderer).integrations)
-	fnGrowthApprovers   = nameOf((*renderer).growthApprovers)
-	fnApprovers         = nameOf((*renderer).approvers)
-	fnRoleConnections   = nameOf((*renderer).roleConnections)
-	fnAnswer            = nameOf((*renderer).answer)
-	fnMcpEnv            = nameOf((*renderer).mcpEnv)
-	fnMcpLimits         = nameOf((*renderer).mcpLimits)
-	fnMcpOptionalKeys   = nameOf((*renderer).mcpOptionalKeys)
-	fnMcpAccess         = nameOf((*renderer).mcpAccess)
-	fnHeaderSpellings   = nameOf((*renderer).headerSpellings)
-	fnValueNames        = nameOf((*renderer).valueNames)
-	fnSeatCredential    = nameOf((*renderer).seatCredential)
-	fnPlanTopology      = nameOf(planTopology)
-	fnCheckCapacity     = nameOf(checkCapacity)
-	fnOrg               = nameOf((*renderer).org)
-	fnConflict          = nameOf(conflict[*v1alpha1.Seat])
-	fnUnit              = nameOf((*renderer).unit)
-	fnRole              = nameOf((*renderer).role)
-	fnScheduleTargets   = nameOf((*renderer).scheduleTargets)
-	fnManages           = nameOf((*renderer).manages)
-	fnSeatPodProviders  = nameOf((*renderer).seatPodProviders)
-	fnAtlassianAccounts = nameOf((*renderer).atlassianAccounts)
+	fnCheckReferences  = nameOf(checkReferences)
+	fnProvidersDoc     = nameOf((*renderer).providersDoc)
+	fnProvider         = nameOf((*renderer).provider)
+	fnIntegrations     = nameOf((*renderer).integrations)
+	fnApprovers        = nameOf((*renderer).approvers)
+	fnBase             = nameOf((*renderer).base)
+	fnRoleConnections  = nameOf((*renderer).roleConnections)
+	fnAnswer           = nameOf((*renderer).answer)
+	fnMcpEnv           = nameOf((*renderer).mcpEnv)
+	fnMcpLimits        = nameOf((*renderer).mcpLimits)
+	fnMcpOptionalKeys  = nameOf((*renderer).mcpOptionalKeys)
+	fnMcpAccess        = nameOf((*renderer).mcpAccess)
+	fnHeaderSpellings  = nameOf((*renderer).headerSpellings)
+	fnValueNames       = nameOf((*renderer).valueNames)
+	fnPlanTopology     = nameOf(planTopology)
+	fnCheckCapacity    = nameOf(checkCapacity)
+	fnOrg              = nameOf((*renderer).org)
+	fnConflict         = nameOf(conflict[*v1alpha1.Seat])
+	fnUnit             = nameOf((*renderer).unit)
+	fnRole             = nameOf((*renderer).role)
+	fnScheduleTargets  = nameOf((*renderer).scheduleTargets)
+	fnManages          = nameOf((*renderer).manages)
+	fnSeatPodProviders = nameOf((*renderer).seatPodProviders)
 )
 
 // nameOf is the name a function of the package is declared under: the last
@@ -104,20 +102,18 @@ var findings = []struct {
 		"a seat's chain or the assistant's model naming no provider: no such LLMProvider, or a platform provider " +
 			"the Company does not use, which is the tenant's setting and not the class's policy"},
 	{site{fnIntegrations, HarmsBeyond, v1alpha1.ReasonConflict},
-		"one block per vendor: a new Integration would displace the running one"},
-	{site{fnIntegrations, HarmsBeyond, v1alpha1.ReasonConflict},
 		"one block per connection: a second Integration of the name would displace the running one"},
 	{site{fnIntegrations, HarmsBeyond, v1alpha1.ReasonConflict},
 		"a connection called what one of the engine's own integrations is would displace that one's block"},
+	{site{fnBase, HarmsBeyond, v1alpha1.ReasonConflict},
+		"a product at a connection to another module would connect that one's product of the same name"},
 	{site{fnRoleConnections, HarmsBeyond, v1alpha1.ReasonConflict},
 		"a seat's part in a connection called what one of the engine's own integrations is would displace its part there"},
 	{site{fnAnswer, HarmsBeyond, v1alpha1.ReasonRefNotFound},
 		"a module's setting would name whichever seat takes the handle later"},
-	{site{fnGrowthApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound},
-		"an App Store Connect, Apple Ads or Meta Ads approver naming no seat, who is no person's seat"},
-	{site{fnApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound}, "a growth integration's approver naming no seat"},
+	{site{fnApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound}, "a module's approver naming no seat"},
 	{site{fnApprovers, EngineRefuses, v1alpha1.ReasonAgentSeat},
-		"a growth integration's approver naming an agent: only a person approves a held act"},
+		"a module's approver naming an agent: only a person approves a held call"},
 	{site{fnMcpEnv, HarmsBeyond, v1alpha1.ReasonRefNotFound},
 		"the credentials would go to whichever server takes the name later"},
 	{site{fnMcpLimits, HarmsBeyond, v1alpha1.ReasonRefNotFound},
@@ -127,14 +123,12 @@ var findings = []struct {
 		"a grant naming a seat the chart does not hold, granted or left out"},
 	{site{fnMcpAccess, EngineRefuses, v1alpha1.ReasonHumanSeat}, "a grant naming a person, who runs no tools"},
 	{site{fnMcpOptionalKeys, EngineRefuses, v1alpha1.ReasonOptionalKeyUnused},
-		"an optional key no value read from a Secret or provisioned is written under leaves nothing out"},
+		"an optional key no value read from a Secret is written under leaves nothing out"},
 	{site{fnHeaderSpellings, EngineRefuses, v1alpha1.ReasonConflict},
 		"a seat's header spelled unlike its unit's: the seat's instance would send either value"},
 	{site{fnValueNames, EngineRefuses, v1alpha1.ReasonConflict},
 		"a Stdio server's value from a seat or a unit named outside a variable's grammar: the process is started " +
 			"with it under that name"},
-	{site{fnSeatCredential, Reported, v1alpha1.ReasonNoProvisioner},
-		"the engine applies the reference; only the seat's own tool goes without it"},
 	{site{fnPlanTopology, ClassPolicy, v1alpha1.ReasonSeatPoolsNotAllowed}, "the class forbids seat pools"},
 	{site{fnPlanTopology, Reported, v1alpha1.ReasonPoolNotFound},
 		"the engine accepts any pin; only the seat runs nowhere"},
@@ -149,8 +143,6 @@ var findings = []struct {
 		"a Seat with no unit: moved or left out, its unit's members and lead change and a running seat retires"},
 	{site{fnConflict, EngineRefuses, v1alpha1.ReasonConflict},
 		"two seats with one identity: a handle, an email address or a contact account"},
-	{site{fnAtlassianAccounts, Reported, v1alpha1.ReasonNotAnAccountID},
-		"the engine registers any value; only the person goes unrecognized on Jira and Confluence Cloud"},
 	{site{fnUnit, HarmsBeyond, v1alpha1.ReasonRefNotFound},
 		"the engine runs the unit and every descendant inheriting its lead with no lead"},
 	{site{fnRole, HarmsBeyond, v1alpha1.ReasonRefNotFound},
@@ -428,30 +420,6 @@ func engineCases(t *testing.T) []engineCase {
 			in.Seats = append(in.Seats, *s)
 		}
 	}
-	// Every account of a contact, claimed by jane and her twin.
-	accounts := make([]engineCase, 0, len(contactAccounts))
-	for _, a := range contactAccounts {
-		const account = "jane-founder"
-		accounts = append(accounts, engineCase{
-			name: "two seats take one account: " + a.field, site: site{fnConflict, EngineRefuses, v1alpha1.ReasonConflict},
-			input: sampleCompany,
-			mutate: func(in *Input) {
-				setContact(&seat(in, seatJane).Spec.Contact, a.field, account)
-				twin(func(s *v1alpha1.Seat) { setContact(&s.Spec.Contact, a.field, account) })(in)
-			},
-			refused: "Seat/jane-2 spec.contact." + a.field,
-			write: func(t *testing.T, doc map[string]any) {
-				t.Helper()
-				contact, _ := role(t, doc, seatJane)["contact"].(map[string]any)
-				contact[a.key] = account
-				another(func(r map[string]any) {
-					r["handle"], r[keyName] = seatJane+"-2", janeTwo
-					r["contact"] = map[string]any{a.key: account}
-				})(t, doc)
-			},
-			at: keyName, says: a.key,
-		})
-	}
 	// optionalKeysAt is where the engine refuses the first optional key.
 	const optionalKeysAt = "optional_keys[0]"
 	// optionalKey writes key as the optional_keys of the tool server named.
@@ -487,7 +455,7 @@ func engineCases(t *testing.T) []engineCase {
 	linearAccess := func(access v1alpha1.MCPServerAccess) func(*Input) {
 		return func(in *Input) { toolServer(in, sampleLinear).Spec.Access = &access }
 	}
-	return append([]engineCase{
+	return []engineCase{
 		{
 			name: "an optional key nothing writes", site: site{fnMcpOptionalKeys, EngineRefuses, v1alpha1.ReasonOptionalKeyUnused},
 			input:   sampleCompany,
@@ -500,10 +468,10 @@ func engineCases(t *testing.T) []engineCase {
 			// A Stdio server's keys are variables, whose names an
 			// environment tells apart by case.
 			name: "a Stdio server's optional key in another case", site: site{fnMcpOptionalKeys, EngineRefuses, v1alpha1.ReasonOptionalKeyUnused},
-			input:   sampleCompany,
-			mutate:  func(in *Input) { toolServer(in, sampleGitLab).Spec.OptionalKeys = []string{"gitlab_token"} },
-			refused: "MCPServer/gitlab spec.optionalKeys[0]",
-			write:   optionalKey(sampleGitLab, "gitlab_token"),
+			input:   caseSecretPositions,
+			mutate:  func(in *Input) { toolServer(in, sampleLinear).Spec.OptionalKeys = []string{"linear_api_key"} },
+			refused: "MCPServer/linear spec.optionalKeys[0]",
+			write:   optionalKey(sampleLinear, "linear_api_key"),
 			at:      optionalKeysAt, says: "is not a key of",
 		},
 		{
@@ -516,7 +484,7 @@ func engineCases(t *testing.T) []engineCase {
 					Name: headerLower, ValueFrom: v1alpha1.SecretValueSource{SecretKeyRef: v1alpha1.SecretKeyReference{Name: "platform-linear", Key: headerLower}},
 				}}}}
 			},
-			refused: "Seat/ana spec.mcp[0].env[0].name",
+			refused: "Seat/ana spec.mcp[1].env[0].name",
 			write: func(t *testing.T, doc map[string]any) {
 				t.Helper()
 				platform := unitHolding(t, doc, seatAna)
@@ -525,27 +493,20 @@ func engineCases(t *testing.T) []engineCase {
 			at: headerAuthorization, says: "names the header its unit's block writes as",
 		},
 		{
-			// A setting of Ana's for the GitLab server, which is Stdio,
-			// under a header's name rather than a variable's.
+			// A setting of the seat's for a server that is Stdio, under a
+			// header's name rather than a variable's.
 			name: "a seat's value for a Stdio server named outside a variable's grammar", site: site{fnValueNames, EngineRefuses, v1alpha1.ReasonConflict},
-			input: sampleCompany,
+			input: caseSecretPositions,
 			mutate: func(in *Input) {
-				seat(in, seatAna).Spec.MCP = append(seat(in, seatAna).Spec.MCP, v1alpha1.MCPCredentials{
-					Name: sampleGitLab, Env: []v1alpha1.MCPCredentialValue{{Name: "gitlab-host", Value: new("gitlab.nimbus.example")}},
-				})
+				linear := &seat(in, optionalSeat).Spec.MCP[1]
+				linear.Env = append(linear.Env, v1alpha1.MCPCredentialValue{Name: "linear-team", Value: new("ENG")})
 			},
-			refused: "Seat/ana spec.mcp[1].env[0].name",
+			refused: "Seat/coder spec.mcp[1].env[1].name",
 			write: func(t *testing.T, doc map[string]any) {
 				t.Helper()
-				ana := role(t, doc, seatAna)
-				env, _ := ana["mcp_env"].(map[string]any)
-				if env == nil {
-					env = map[string]any{}
-					ana["mcp_env"] = env
-				}
-				env[sampleGitLab] = map[string]any{"gitlab-host": "gitlab.nimbus.example"}
+				role(t, doc, optionalSeat)["mcp_env"] = map[string]any{sampleLinear: map[string]any{"linear-team": "ENG"}}
 			},
-			at: "mcp_env.gitlab.gitlab-host", says: "is not an environment variable name",
+			at: "mcp_env.linear.linear-team", says: "is not an environment variable name",
 		},
 		{
 			name: "an optional key only literals are written under", site: site{fnMcpOptionalKeys, EngineRefuses, v1alpha1.ReasonOptionalKeyUnused},
@@ -818,148 +779,20 @@ func engineCases(t *testing.T) []engineCase {
 			at:      "access.except[0]", says: "a person runs no tools",
 		},
 		{
-			name: "google analytics routes held acts to no seat", site: site{fnApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound},
+			name: "a module routes held calls to no seat", site: site{fnApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound},
 			input:   sampleCompany,
-			mutate:  func(in *Input) { withGoogleAnalytics(in, missing) },
-			refused: "Integration/google-analytics spec.googleAnalytics.approverRefs[0].name",
-			write:   googleAnalyticsApprovedBy(missing),
-			at:      gaApproverAt, says: gaApproverSays,
+			mutate:  func(in *Input) { withApprovers(in, missing) },
+			refused: "Integration/pager spec.module.approverRefs[0].name",
+			write:   approvedBy(missing),
+			at:      moduleApproverAt, says: approverSays,
 		},
 		{
-			name: "google analytics routes held acts to an agent", site: site{fnApprovers, EngineRefuses, v1alpha1.ReasonAgentSeat},
+			name: "a module routes held calls to an agent", site: site{fnApprovers, EngineRefuses, v1alpha1.ReasonAgentSeat},
 			input:   sampleCompany,
-			mutate:  func(in *Input) { withGoogleAnalytics(in, seatJane, seatCTO) },
-			refused: "Integration/google-analytics spec.googleAnalytics.approverRefs[1].name",
-			write:   googleAnalyticsApprovedBy(seatCTO),
-			at:      gaApproverAt, says: gaApproverSays,
-		},
-		{
-			name: "admob routes held acts to no seat", site: site{fnApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound},
-			input:   sampleCompany,
-			mutate:  func(in *Input) { withAdMob(in, missing) },
-			refused: "Integration/admob spec.admob.approverRefs[0].name",
-			write:   adMobApprovedBy(missing),
-			at:      adMobApproverAt, says: gaApproverSays,
-		},
-		{
-			name: "admob routes held acts to an agent", site: site{fnApprovers, EngineRefuses, v1alpha1.ReasonAgentSeat},
-			input:   sampleCompany,
-			mutate:  func(in *Input) { withAdMob(in, seatJane, seatCTO) },
-			refused: "Integration/admob spec.admob.approverRefs[1].name",
-			write:   adMobApprovedBy(seatCTO),
-			at:      adMobApproverAt, says: gaApproverSays,
-		},
-		{
-			name: "adsense routes held acts to no seat", site: site{fnApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound},
-			input:   sampleCompany,
-			mutate:  func(in *Input) { withAdSense(in, missing) },
-			refused: "Integration/adsense spec.adsense.approverRefs[0].name",
-			write:   adSenseApprovedBy(missing),
-			at:      adSenseApproverAt, says: gaApproverSays,
-		},
-		{
-			name: "adsense routes held acts to an agent", site: site{fnApprovers, EngineRefuses, v1alpha1.ReasonAgentSeat},
-			input:   sampleCompany,
-			mutate:  func(in *Input) { withAdSense(in, seatJane, seatCTO) },
-			refused: "Integration/adsense spec.adsense.approverRefs[1].name",
-			write:   adSenseApprovedBy(seatCTO),
-			at:      adSenseApproverAt, says: gaApproverSays,
-		},
-		{
-			name: "app store connect asks no seat first", site: site{fnGrowthApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound},
-			input: sampleCompany,
-			mutate: func(in *Input) {
-				withAppStoreConnect(in)
-				asc := &integration(in, caseAppStoreConnect).Spec.AppStoreConnect
-				asc.ApproverRefs = append(asc.ApproverRefs, v1alpha1.LocalObjectReference{Name: missing})
-			},
-			refused: "Integration/app-store-connect spec.appStoreConnect.approverRefs[1].name",
-			write: func(t *testing.T, doc map[string]any) {
-				block := integrationBlock(t, withAppStoreConnect, VendorAppStoreConnect)
-				block["approvers"] = append(block["approvers"].([]any), missing)
-				doc[keyIntegrations].(map[string]any)[VendorAppStoreConnect] = block
-			},
-			at: secondApproverAt, says: quotedMissing,
-		},
-		{
-			name: "apple ads asks no seat first", site: site{fnGrowthApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound},
-			input: sampleCompany,
-			mutate: func(in *Input) {
-				withAppleAds(in)
-				aa := &integration(in, caseAppleAds).Spec.AppleAds
-				aa.ApproverRefs = append(aa.ApproverRefs, v1alpha1.LocalObjectReference{Name: missing})
-			},
-			refused: "Integration/apple-ads spec.appleAds.approverRefs[1].name",
-			write: func(t *testing.T, doc map[string]any) {
-				block := integrationBlock(t, withAppleAds, VendorAppleAds)
-				block["approvers"] = append(block["approvers"].([]any), missing)
-				doc[keyIntegrations].(map[string]any)[VendorAppleAds] = block
-			},
-			at: secondApproverAt, says: quotedMissing,
-		},
-		{
-			name: "meta ads asks no seat first", site: site{fnGrowthApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound},
-			input: sampleCompany,
-			mutate: func(in *Input) {
-				withMetaAds(in)
-				m := &integration(in, caseMetaAds).Spec.MetaAds
-				m.ApproverRefs = append(m.ApproverRefs, v1alpha1.LocalObjectReference{Name: missing})
-			},
-			refused: "Integration/meta-ads spec.metaAds.approverRefs[1].name",
-			write: func(t *testing.T, doc map[string]any) {
-				block := integrationBlock(t, withMetaAds, VendorMetaAds)
-				block["approvers"] = append(block["approvers"].([]any), missing)
-				doc[keyIntegrations].(map[string]any)[VendorMetaAds] = block
-			},
-			at: secondApproverAt, says: quotedMissing,
-		},
-		{
-			name: "google ads routes held acts to no seat", site: site{fnApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound},
-			input:   sampleCompany,
-			mutate:  func(in *Input) { withGoogleAds(in, missing) },
-			refused: "Integration/google-ads spec.googleAds.approverRefs[0].name",
-			write:   googleAdsApprovedBy(missing),
-			at:      adsApproverAt, says: gaApproverSays,
-		},
-		{
-			name: "google ads routes held acts to an agent", site: site{fnApprovers, EngineRefuses, v1alpha1.ReasonAgentSeat},
-			input:   sampleCompany,
-			mutate:  func(in *Input) { withGoogleAds(in, seatJane, seatCTO) },
-			refused: "Integration/google-ads spec.googleAds.approverRefs[1].name",
-			write:   googleAdsApprovedBy(seatCTO),
-			at:      adsApproverAt, says: gaApproverSays,
-		},
-		{
-			name: "search console routes held acts to no seat", site: site{fnApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound},
-			input:   sampleCompany,
-			mutate:  func(in *Input) { withSearchConsole(in, missing) },
-			refused: "Integration/search-console spec.searchConsole.approverRefs[0].name",
-			write:   searchConsoleApprovedBy(missing),
-			at:      scApproverAt, says: gaApproverSays,
-		},
-		{
-			name: "search console routes held acts to an agent", site: site{fnApprovers, EngineRefuses, v1alpha1.ReasonAgentSeat},
-			input:   sampleCompany,
-			mutate:  func(in *Input) { withSearchConsole(in, seatJane, seatCTO) },
-			refused: "Integration/search-console spec.searchConsole.approverRefs[1].name",
-			write:   searchConsoleApprovedBy(seatCTO),
-			at:      scApproverAt, says: gaApproverSays,
-		},
-		{
-			name: "google play routes held acts to no seat", site: site{fnApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound},
-			input:   sampleCompany,
-			mutate:  func(in *Input) { withGooglePlay(in, missing) },
-			refused: "Integration/google-play spec.googlePlay.approverRefs[0].name",
-			write:   googlePlayApprovedBy(missing),
-			at:      playApproverAt, says: gaApproverSays,
-		},
-		{
-			name: "google play routes held acts to an agent", site: site{fnApprovers, EngineRefuses, v1alpha1.ReasonAgentSeat},
-			input:   sampleCompany,
-			mutate:  func(in *Input) { withGooglePlay(in, seatJane, seatCTO) },
-			refused: "Integration/google-play spec.googlePlay.approverRefs[1].name",
-			write:   googlePlayApprovedBy(seatCTO),
-			at:      playApproverAt, says: gaApproverSays,
+			mutate:  func(in *Input) { withApprovers(in, seatJane, seatCTO) },
+			refused: "Integration/pager spec.module.approverRefs[1].name",
+			write:   approvedBy(seatCTO),
+			at:      moduleApproverAt, says: approverSays,
 		},
 		{
 			name: "a schedule of a person", site: site{fnScheduleTargets, EngineRefuses, v1alpha1.ReasonHumanSeat},
@@ -987,7 +820,7 @@ func engineCases(t *testing.T) []engineCase {
 			refused: "Schedule/platform-standup spec.target.unitRef.name",
 			noPlace: true,
 		},
-	}, accounts...)
+	}
 }
 
 // TestTheDocsStateTheBases holds the docs' account of what holds a company's
@@ -1080,12 +913,14 @@ func codeSpans(text string) []string {
 // operator holding a company the engine would run. Every place of the basis
 // must have a case.
 func TestContractEngineRefusesWhatItHolds(t *testing.T) {
-	client := enginetest.Start(t).Client()
+	e := enginetest.Start(t)
+	client := e.Client()
 	covered := map[site]bool{}
 	for _, c := range engineCases(t) {
 		covered[c.site] = true
 		t.Run(c.name, func(t *testing.T) {
 			in := companyCaseNamed(t, c.input).input(t)
+			addModules(t, e, in)
 			base, err := Company(in)
 			if err != nil {
 				t.Fatalf("the unbroken input is refused: %v", err)
@@ -1139,12 +974,14 @@ func TestContractEngineRefusesWhatItHolds(t *testing.T) {
 // strictness over one object. An engine that starts refusing one fails here.
 // Every place of the basis must have a case.
 func TestContractReportedIsApplied(t *testing.T) {
-	client := enginetest.Start(t).Client()
+	e := enginetest.Start(t)
+	client := e.Client()
 	covered := map[string]bool{}
 	for _, c := range reportedCases() {
 		covered[c.fn+" "+c.want[0].reason] = true
 		t.Run(c.name, func(t *testing.T) {
 			in := companyCaseNamed(t, c.input).input(t)
+			addModules(t, e, in)
 			c.mutate(in)
 			doc, err := Company(in)
 			if err != nil {
@@ -1200,62 +1037,6 @@ func scheduleHasNoPlace(t *testing.T) {
 			t.Errorf("a schedule names its %s: one of a seat or unit that does not exist could be written", field)
 		}
 	}
-}
-
-// withAppStoreConnect connects the sample company's App Store Connect team,
-// whose asks go to Jane, a person, first.
-func withAppStoreConnect(in *Input) {
-	in.Integrations = append(in.Integrations, v1alpha1.Integration{
-		Namespace: testNamespace,
-		Name:      caseAppStoreConnect,
-		Spec: v1alpha1.IntegrationSpec{
-			CompanyRef: v1alpha1.CompanyReference{Name: sampleCompany},
-			AppStoreConnect: v1alpha1.AppStoreConnectIntegration{
-				ApproverRefs: []v1alpha1.LocalObjectReference{{Name: seatJane}},
-				Connections: []v1alpha1.AppStoreConnectConnection{{
-					Name: "main", IssuerID: "57246542-96fe-1a63-e053-0824d011072a",
-				}},
-			},
-		},
-	})
-}
-
-// withAppleAds connects the sample company's Apple Ads API user, whose asks
-// go to Jane, a person, first.
-func withAppleAds(in *Input) {
-	in.Integrations = append(in.Integrations, v1alpha1.Integration{
-		Namespace: testNamespace,
-		Name:      caseAppleAds,
-		Spec: v1alpha1.IntegrationSpec{
-			CompanyRef: v1alpha1.CompanyReference{Name: sampleCompany},
-			AppleAds: v1alpha1.AppleAdsIntegration{
-				ApproverRefs: []v1alpha1.LocalObjectReference{{Name: seatJane}},
-				Connections: []v1alpha1.AppleAdsConnection{{
-					Name: "main", ClientID: "SEARCHADS.aeb3ef5f-0c5a-4f2a-99c8-fca83f25a9e1",
-					TeamID: "SEARCHADS.aeb3ef5f-0c5a-4f2a-99c8-fca83f25a9e1", KeyID: "a273d0d3-4d9e-458c-a173-0db8619ca7d7",
-					PrivateKeySecretRef: v1alpha1.SecretKeyReference{Name: "apple-ads", Key: "privateKey"},
-				}},
-			},
-		},
-	})
-}
-
-// withMetaAds connects the sample company's Meta app, whose asks go to Jane, a
-// person, first.
-func withMetaAds(in *Input) {
-	in.Integrations = append(in.Integrations, v1alpha1.Integration{
-		Namespace: testNamespace,
-		Name:      caseMetaAds,
-		Spec: v1alpha1.IntegrationSpec{
-			CompanyRef: v1alpha1.CompanyReference{Name: sampleCompany},
-			MetaAds: v1alpha1.MetaAdsIntegration{
-				ApproverRefs:       []v1alpha1.LocalObjectReference{{Name: seatJane}},
-				AppID:              "987654321012345",
-				AppSecretSecretRef: v1alpha1.SecretKeyReference{Name: caseMetaAds, Key: "appSecret"},
-				ReadTokenSecretRef: v1alpha1.SecretKeyReference{Name: caseMetaAds, Key: "readToken"},
-			},
-		},
-	})
 }
 
 // integrationBlock is the block of vendor the render writes for the sample

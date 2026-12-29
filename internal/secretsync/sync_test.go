@@ -189,7 +189,7 @@ const (
 	tokenKey         = "token"
 	// foreignName is an entry somebody other than the operator wrote, and
 	// foreignValue its value.
-	foreignName  = "GITLAB_TOKEN_SWE"
+	foreignName  = "GITHUB_TOKEN_SWE"
 	foreignValue = "theirs"
 	// access is the credential of somebody else with the same grant as the
 	// operator: the company's published access token.

@@ -9,10 +9,8 @@
 // No field holds a credential. Every position Crewlet marks as a credential in
 // the company document is filled from a Secret through a SecretKeyReference or
 // a SecretReference (NamespacedSecretKeyReference and NamespacedSecretReference
-// on the cluster-scoped EngineClass), or, for a seat's account the engine
-// creates under an Integration with provisioning Engine, is a value the engine
-// mints into its own store (ProvisionedCredential). docs/concepts/credentials.md
-// in the repository maps every position to its field.
+// on the cluster-scoped EngineClass). docs/concepts/credentials.md in the
+// repository maps every position to its field.
 //
 // +kubebuilder:object:generate=true
 // +groupName=crewlet.ai

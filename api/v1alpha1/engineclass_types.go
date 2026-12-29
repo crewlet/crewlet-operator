@@ -101,9 +101,10 @@ type EngineSetting struct {
 // EngineSettingName is the path of a setting that spec.engine.settings may
 // give: one that is the platform's to choose and that every engine pod of a
 // company may hold alike. A setting that the operator writes itself, that
-// another field gives, or that takes a procedure to change on a company that
-// runs is not among them (ADR-0020).
-// +kubebuilder:validation:Enum=api.auth.audit.changes;api.auth.audit.sessions;api.auth.limits.issuer_second_factor;artifacts.limits.artifacts;artifacts.limits.company_bytes;artifacts.limits.data_bytes;artifacts.limits.data_store_bytes;artifacts.limits.pending_bytes;artifacts.render.browser_url;logging.level;store.busy_timeout_seconds;store.max_open_conns;store.objects.nats_max_bytes;stream.debug;stream.tracker_retention.backup_floor;stream.tracker_retention.backup_max_age;stream.tracker_retention.min_age;stream.tracker_retention.rejoin_window;stream.tracker_retention.snapshot_interval
+// another field gives, that takes a procedure to change on a company that
+// runs, or that a company's administrator sets for all of its pods at once is
+// not among them (ADR-0020).
+// +kubebuilder:validation:Enum=api.auth.audit.changes;api.auth.audit.sessions;api.auth.limits.issuer_second_factor;artifacts.limits.artifacts;artifacts.limits.company_bytes;artifacts.limits.data_bytes;artifacts.limits.data_store_bytes;artifacts.limits.pending_bytes;artifacts.render.browser_url;logging.level;store.busy_timeout_seconds;store.max_open_conns;stream.debug;stream.tracker_retention.backup_floor;stream.tracker_retention.backup_max_age;stream.tracker_retention.min_age;stream.tracker_retention.rejoin_window;stream.tracker_retention.snapshot_interval
 type EngineSettingName string
 
 // PreflightMode is whether an engine image is validated before a Company's
@@ -137,12 +138,13 @@ type DataStorage struct {
 	// stream.store_max_bytes: the stream reserves what a node keeps there up
 	// front, and a fresh node refuses to boot on a share that cannot hold it
 	// (Crewlet's engine.BrokerFloor, and its deployment guide's "minimum room
-	// for a fresh node"). Its thirteen state logs' ceilings at their smallest
-	// (Gitlet's code log among them, which a node reserves whether or not
-	// the company hosts code) come to 8388608000 bytes, so a volume must be
+	// for a fresh node"). Its fourteen state logs' ceilings at their smallest
+	// (Gitlet's code log and the agents' email log among them, which a node
+	// reserves whether or not the company hosts code or has email) come to
+	// 8455716864 bytes, so a volume must be
 	// at least 11Gi, whose share of 8.25Gi holds them. With objects.backend
 	// NATS, the default, the object store's bucket reserves a quarter of the
-	// share beside them, 11184810666 bytes in all, so such a class must give
+	// share beside them, 11274289151 bytes in all, so such a class must give
 	// at least 14Gi, whose share is 10.5Gi. A seat's executor sessions, with the
 	// saves they replaced, reach up to twice
 	// Crewlet's max_bytes_per_seat, 128 MiB at its default, so twenty seats
@@ -162,8 +164,8 @@ type DataStorage struct {
 	// the operator runs builds a code cache, the one other step of a boot
 	// that can refuse for want of free space, which only a node with the git
 	// role serving the company's code builds. So 14Gi's share of 10.5 GiB
-	// holds the 11184810666 bytes a fresh node reserves with about 85 MiB to
-	// spare, and 11Gi's of 8.25 GiB the 8388608000 of its logs with 448 MiB,
+	// holds the 11274289151 bytes a fresh node reserves with one byte to
+	// spare, and 11Gi's of 8.25 GiB the 8455716864 of its logs with 384 MiB,
 	// whatever filesystem the volume is made with. The disk still has to
 	// hold that limit beside the node's own files, its store and the
 	// store's snapshots: by mke2fs's default layout an ext4 filesystem
@@ -188,7 +190,7 @@ type DataStorage struct {
 	// class's spec, or, with objects.backend S3, a change of its size that
 	// leaves it below the floor.
 	// +required
-	// +kubebuilder:validation:XValidation:rule="!quantity(string(self)).isLessThan(quantity('11Gi'))",message="size must be at least 11Gi: three quarters of the volume is the engine's event stream, and a fresh node of Crewlet reserves at least 8388608000 bytes of it for its state logs"
+	// +kubebuilder:validation:XValidation:rule="!quantity(string(self)).isLessThan(quantity('11Gi'))",message="size must be at least 11Gi: three quarters of the volume is the engine's event stream, and a fresh node of Crewlet reserves at least 8455716864 bytes of it for its state logs"
 	Size *resource.Quantity `json:"size,omitempty"`
 }
 
@@ -255,7 +257,7 @@ type DataPodSettings struct {
 	// that hung.
 	//
 	// It is at least every bound Crewlet puts on a data pod's boot, laid end
-	// to end, which a window may not cut short: 1878 seconds, or 2018 with
+	// to end, which a window may not cut short: 1848 seconds, or 1988 with
 	// objects.backend S3, whose bucket every boot probes. A value an older
 	// floor admitted, which the API server keeps until the field is written
 	// again, gives way to those bounds. They are its waits
@@ -280,7 +282,7 @@ type DataPodSettings struct {
 	// servers and restores its harnesses' logins.
 	// Changing it changes the data pods' template, which restarts them.
 	// +optional
-	// +kubebuilder:validation:Minimum=1878
+	// +kubebuilder:validation:Minimum=1848
 	// +kubebuilder:validation:Maximum=86400
 	StartupSeconds int32 `json:"startupSeconds,omitempty"`
 
@@ -1399,6 +1401,7 @@ type EnginePodTemplate struct {
 // +kubebuilder:validation:XValidation:rule="self.harness != 'OpenCode' || !has(self.model) || (self.model.indexOf('/') >= 0 && self.model.substring(0, self.model.indexOf('/')).trim().size() > 0 && self.model.substring(self.model.indexOf('/') + 1).trim().size() > 0)",message="an OpenCode model is <provider>/<model>, which OpenCode splits at its first slash: a model with no slash, or with nothing but white space before or after it, names no provider or no model, and every call the provider makes would fail inside OpenCode, which OpenCode 2 refuses as Invalid model reference. Name the provider as OpenCode spells it (opencode models --standalone lists them), such as anthropic/claude-sonnet-5 or openrouter/anthropic/claude-sonnet-5, with that provider's key in env",fieldPath=".model"
 // +kubebuilder:validation:XValidation:rule="!has(self.effort) || (self.harness == 'ClaudeCode' && self.effort in ['low', 'medium', 'high', 'xhigh', 'max']) || (self.harness == 'Codex' && self.effort in ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent']) || (self.harness in ['OpenCode', 'Copilot', 'Grok'] && self.effort in ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']) || (self.harness == 'Hermes' && self.effort in ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']) || (self.harness == 'MuseCode' && self.effort in ['minimal', 'low', 'medium', 'high', 'xhigh', 'max']) || (self.harness == 'KimiCode' && self.effort in ['low', 'medium', 'high', 'xhigh', 'max']) || (self.harness == 'Pi' && self.effort in ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']) || (self.harness == 'AntigravityCLI' && self.effort in ['none', 'low', 'medium', 'high', 'xhigh', 'max'])",message="effort takes the harness's own levels: low, medium, high, xhigh or max on ClaudeCode; none, minimal, low, medium, high, xhigh, max, ultra or persistent on Codex; none, minimal, low, medium, high, xhigh or max on OpenCode, Copilot and Grok; none, minimal, low, medium, high, xhigh, max or ultra on Hermes; minimal, low, medium, high, xhigh or max on MuseCode; low, medium, high, xhigh or max on KimiCode; off, minimal, low, medium, high, xhigh or max on Pi; none, low, medium, high, xhigh or max on AntigravityCLI. QwenCode has no setting Crewlet passes, and Crewlet refuses it",fieldPath=".effort"
 // +kubebuilder:validation:XValidation:rule="!has(self.workflows) || !self.workflows || self.harness in ['ClaudeCode', 'Copilot']",message="workflows takes a harness whose workflows Crewlet turns on: ClaudeCode or Copilot. Crewlet refuses the setting on every other harness",fieldPath=".workflows"
+// +kubebuilder:validation:XValidation:rule="!has(self.autoMode) || !self.autoMode || self.harness in ['ClaudeCode']",message="autoMode takes a harness whose auto mode Crewlet turns on: ClaudeCode. Crewlet refuses the setting on every other harness",fieldPath=".autoMode"
 // +kubebuilder:validation:XValidation:rule="!has(self.webTools) || self.webTools != 'Denied' || self.harness in ['ClaudeCode', 'Codex', 'OpenCode', 'Copilot', 'KimiCode', 'Pi', 'AntigravityCLI']",message="webTools Denied takes a harness Crewlet can run with the web off: ClaudeCode, Codex, OpenCode, Copilot, KimiCode, Pi or AntigravityCLI. Crewlet's profile for every other harness carries no measured web denial, and refuses the setting",fieldPath=".webTools"
 type PlatformLLMProvider struct {
 	// name is the provider's name. Seats and the Company's model order refer
@@ -1873,8 +1876,8 @@ type ModuleSettings struct {
 // which the operator states as the broker's limit, and no pod it runs builds
 // a code cache, so what a filesystem keeps for itself moves neither
 // (DataStorage.size gives the figures).
-// +kubebuilder:validation:XValidation:rule="(has(self.objects) && has(self.objects.backend) && self.objects.backend == 'S3') || !has(self.data.storage.size) || !quantity(string(self.data.storage.size)).isLessThan(quantity('14Gi'))",message="data.storage.size must be at least 14Gi with objects.backend NATS: three quarters of the volume is the engine's event stream, and a fresh node of Crewlet reserves at least 11184810666 bytes of it for its state logs and the object store's bucket"
-// +kubebuilder:validation:XValidation:rule="!has(self.data.startupSeconds) || !has(self.objects) || !has(self.objects.backend) || self.objects.backend != 'S3' || self.data.startupSeconds >= 2018",message="data.startupSeconds must be at least 2018 with objects.backend S3: every boot of a data pod probes the bucket, and Crewlet's bounds on the boot then add up to 2018 seconds, which a shorter window can cut short"
+// +kubebuilder:validation:XValidation:rule="(has(self.objects) && has(self.objects.backend) && self.objects.backend == 'S3') || !has(self.data.storage.size) || !quantity(string(self.data.storage.size)).isLessThan(quantity('14Gi'))",message="data.storage.size must be at least 14Gi with objects.backend NATS: three quarters of the volume is the engine's event stream, and a fresh node of Crewlet reserves at least 11274289151 bytes of it for its state logs and the object store's bucket"
+// +kubebuilder:validation:XValidation:rule="!has(self.data.startupSeconds) || !has(self.objects) || !has(self.objects.backend) || self.objects.backend != 'S3' || self.data.startupSeconds >= 1988",message="data.startupSeconds must be at least 1988 with objects.backend S3: every boot of a data pod probes the bucket, and Crewlet's bounds on the boot then add up to 1988 seconds, which a shorter window can cut short"
 // +kubebuilder:validation:XValidation:rule="self.networkPolicy.mode != 'Isolated' || ((!has(self.exposure.webhooks.ingress) || has(self.exposure.webhooks.ingress.controllerNamespaces)) && (!has(self.exposure.api.ingress) || has(self.exposure.api.ingress.controllerNamespaces)) && (!has(self.exposure.artifacts) || !has(self.exposure.artifacts.ingress) || has(self.exposure.artifacts.ingress.controllerNamespaces)))",message="networkPolicy Isolated with an Ingress needs ingress.controllerNamespaces: without them the policy refuses everything the Ingress forwards"
 // +kubebuilder:validation:XValidation:rule="!has(self.networkPolicy) || !has(self.networkPolicy.mode) || self.networkPolicy.mode != 'Isolated' || !has(self.exposure) || !has(self.exposure.webhooks) || !has(self.exposure.webhooks.mode) || self.exposure.webhooks.mode != 'External' || has(self.exposure.webhooks.external)",message="networkPolicy Isolated with External webhooks needs webhooks.external.forwarders: without them the policy refuses everything forwarded to the public port"
 // +kubebuilder:validation:XValidation:rule="!has(self.exposure) || !has(self.exposure.webhooks) || !has(self.exposure.webhooks.external) || (has(self.networkPolicy) && has(self.networkPolicy.mode) && self.networkPolicy.mode == 'Isolated')",message="webhooks.external.forwarders apply to networkPolicy mode Isolated only: no other mode has a policy to admit them to"

@@ -26,12 +26,14 @@ const secondsPerDay = 24 * 60 * 60
 func TestCompanyDefaults(t *testing.T) {
 	c := company(newNamespace(t), companyName)
 	// A backend is defaulted inside a tracker or knowledge block that is
-	// there; an absent block is left to Crewlet, which derives its own. So
-	// the knowledge block states one other setting, and the tracker block,
+	// there, as it is inside a chat block; an absent block is left to
+	// Crewlet, which derives its own. So the knowledge and chat blocks state
+	// one other setting each, and the tracker block,
 	// which holds nothing but its backend, is sent empty: only an
 	// unstructured object can send it, since the typed client drops an empty
 	// block.
 	c.Spec.Knowledge.Scope = []string{containerKey}
+	c.Spec.Chat.TypingStatus = v1.WorkingStatusAddressed
 	content, err := runtime.DefaultUnstructuredConverter.ToUnstructured(c)
 	if err != nil {
 		t.Fatal(err)
@@ -59,10 +61,7 @@ func TestCompanyDefaults(t *testing.T) {
 		{"deletionPolicy", s.DeletionPolicy, v1.DeletionPolicyRetain},
 		{"tracker.backend", s.Tracker.Backend, v1.TrackerWorklet},
 		{"knowledge.backend", s.Knowledge.Backend, v1.KnowledgeDoclet},
-		// No default: unset is a backend the engine derives from the
-		// company's Integrations, and a Chatlet written for it would be
-		// refused beside a Slack one.
-		{"chat.backend", s.Chat.Backend, v1.ChatBackend("")},
+		{"chat.backend", s.Chat.Backend, v1.ChatChatlet},
 	} {
 		if !equal(d.got, d.want) {
 			t.Errorf("%s defaulted to %v, want %v", d.field, d.got, d.want)
@@ -86,11 +85,12 @@ func fullCompany(c *v1.Company) {
 	c.Spec.Atlas = v1.AtlasSettings{RetentionSeconds: 400 * secondsPerDay, RefreshIntervalSeconds: 1800,
 		AgentRecords: new(false), OwnerWakes: new(false)}
 	c.Spec.Chat = v1.ChatSettings{
-		Backend: v1.ChatChatlet,
+		Backend:       v1.ChatChatlet,
+		TypingStatus:  v1.WorkingStatusAddressed,
+		StatusPhrases: v1.StatusPhrases{Execute: []string{"is on it..."}},
 		Chatlet: v1.ChatletSettings{
 			MessageRetentionDays:  new(int32(90)),
 			DefaultChannelPrivate: new(true),
-			TypingStatus:          v1.WorkingStatusAddressed,
 		},
 	}
 	c.Spec.TokenBudget = v1.TokenBudget{Day: 2_000_000}
@@ -301,18 +301,17 @@ func TestCompanyValidation(t *testing.T) {
 			want:   "retentionSeconds must be whole days, a multiple of 86400",
 		},
 		{
-			name: "a chatlet block on backend Vendor is refused",
+			name: "a chatlet block on a module's chat is refused",
 			mutate: func(c *v1.Company) {
 				c.Spec.Chat = v1.ChatSettings{
-					Backend: v1.ChatVendor,
+					Backend: v1.ChatModule, Connection: moduleLounge,
 					Chatlet: v1.ChatletSettings{DefaultChannelPrivate: new(true)},
 				}
 			},
 			want: msgChatlet,
 		},
 		{
-			// As Crewlet takes it: with no backend the engine derives one,
-			// and a chatlet block applies wherever that is Chatlet.
+			// The backend is Chatlet by default, as Crewlet's is.
 			name: "a chatlet block with no backend is accepted",
 			mutate: func(c *v1.Company) {
 				c.Spec.Chat = v1.ChatSettings{Chatlet: v1.ChatletSettings{DefaultChannelPrivate: new(true)}}
@@ -349,17 +348,24 @@ func TestCompanyValidation(t *testing.T) {
 		{
 			name: "a typing status the engine does not have is refused",
 			mutate: func(c *v1.Company) {
-				c.Spec.Chat = v1.ChatSettings{
-					Backend: v1.ChatChatlet,
-					Chatlet: v1.ChatletSettings{TypingStatus: "Sometimes"},
-				}
+				c.Spec.Chat = v1.ChatSettings{TypingStatus: "Sometimes"}
 			},
 			want: "Unsupported value: \"Sometimes\"",
 		},
 		{
+			name: "a company with no chat may keep its working indicator's settings",
+			mutate: func(c *v1.Company) {
+				c.Spec.Chat = v1.ChatSettings{
+					Backend:       v1.ChatNone,
+					TypingStatus:  v1.WorkingStatusAddressed,
+					StatusPhrases: v1.StatusPhrases{Review: []string{"is reading it over..."}},
+				}
+			},
+		},
+		{
 			name:   "a chat backend the engine does not have is refused",
-			mutate: func(c *v1.Company) { c.Spec.Chat = v1.ChatSettings{Backend: "Slack"} },
-			want:   "Unsupported value: \"Slack\"",
+			mutate: func(c *v1.Company) { c.Spec.Chat = v1.ChatSettings{Backend: "Lounge"} },
+			want:   "Unsupported value: \"Lounge\"",
 		},
 		{
 			// The second reference names the same provider: kind defaults

@@ -1,0 +1,41 @@
+# A module whose app keeps work, which the sample company has as its tracker.
+format: 1
+name: board
+version: 1.2.0
+title: Acme Board
+summary: Wakes an agent when a card is given to it.
+category: work
+hosts: [api.board.example.com]
+company:
+  settings:
+    workspace: {kind: text, label: Workspace}
+  keeps:
+    webhook_secret: {label: Webhook secret, secret: true, make: token}
+agent:
+  settings:
+    token: {kind: secret, label: Token}
+  check:
+    get: https://api.board.example.com/me
+    account: {id: id, name: name}
+auth:
+  agent:
+    headers: {Authorization: "Bearer {agent.token}"}
+webhook:
+  steps: [Add the address and the secret to the board's webhooks.]
+  id: header.X-Board-Delivery
+  proof:
+    kind: token
+    header: X-Board-Token
+    secret: "{company.webhook_secret}"
+  events:
+    - when: {type: card.given}
+      did: A card is yours now
+      do: Do what it asks for, and say so on the card.
+      for:
+        - {account: card.owner, because: The card is yours}
+      by: by
+      about: card.id
+      title: card.title
+      work: {id: card.id, key: card.key}
+jobs:
+  tracker: {items: "https://board.example.com/{company.workspace}/{key}"}

@@ -22,7 +22,6 @@ const (
 	engineImage   = "ghcr.io/crewlet/crewlet:v0.1.0"
 	tenantsBucket = "crewlet-tenants"
 	tenantsRegion = "eu-central-1"
-	githubKeys    = "nimbus-github"
 	githubServer  = "https://api.githubcopilot.com/mcp/"
 	platformKeyNS = "crewlet-system"
 	containerKey  = "PLAT"
@@ -59,6 +58,7 @@ const (
 	envOpenAIKey    = "OPENAI_API_KEY"
 	envProxy        = "HTTPS_PROXY"
 	envBaseURL      = "ANTHROPIC_BASE_URL"
+	envGitHubToken  = "GITHUB_TOKEN" //nolint:gosec // G101: a variable's name, which holds no credential.
 )
 
 // kimiModel is a model Kimi Code serves on a metered key.
@@ -147,15 +147,15 @@ var signInEnv = map[v1.Harness][]string{
 		"CLAUDE_CODE_USE_ANTHROPIC_AWS", "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
 		"CLAUDE_CODE_USE_MANTLE", "CLAUDE_CODE_USE_GATEWAY",
 	},
-	v1.HarnessCopilot: {"GH_TOKEN", "GITHUB_TOKEN"},
+	v1.HarnessCopilot: {"GH_TOKEN", envGitHubToken},
 }
 
 // startupFloor is the least data.startupSeconds the API admits, every bound
 // Crewlet puts on a data pod's boot, and startupFloorS3 the least with files in
 // S3, whose bucket every boot probes (internal/controller's dataPodBootWindow).
 const (
-	startupFloor   = 1878
-	startupFloorS3 = 2018
+	startupFloor   = 1848
+	startupFloorS3 = 1988
 )
 
 // msgStartupFloorS3 is the API's refusal of a window under startupFloorS3.
@@ -225,10 +225,9 @@ const (
 	msgS3EndpointNoHost            = "endpoint names no host, so no request reaches a bucket"
 	msgS3EndpointLoopback          = "endpoint's host may not be the pod's own"
 	msgUnitID                      = "a Unit's name is its Crewlet unit id"
-	msgChatlet                     = "chatlet applies to backend Chatlet only, or to no backend"
+	msgChatlet                     = "chatlet applies to backend Chatlet only"
 	msgChatRetention               = "messageRetentionDays must be 0, which keeps messages for ever, or 30 to 3650"
 	msgDuplicate                   = "Duplicate value"
-	msgAccessSeatCredentials       = "access does not apply to a server with seatCredentials"
 	msgAccessSeatBoth              = "a Seat is both granted in seatRefs and left out in exceptSeatRefs"
 	msgThreeReplicas               = "Unsupported value: 3"
 	msgStorageFloor                = "size must be at least 11Gi"
@@ -249,24 +248,15 @@ const (
 	msgHumanForbidden              = "a Human seat is never run by the engine"
 	msgLimitHoldsNothing           = "a limit holds something back"
 	msgLimitTurnsOn                = "a limit cannot turn a server on"
-	msgSlackUserID                 = "spec.contact.slackUserID in body should match"
-	msgGitHubLogin                 = "spec.contact.githubLogin in body should match"
-	msgAtlassianAccount            = "spec.contact.atlassianAccount in body should match"
-	msgAtlassianReference          = "atlassianAccount may not hold ${"
-	msgGitLabUsername              = "spec.contact.gitlabUsername in body should match"
 	msgStdioCommand                = "command is required with transport Stdio and not allowed with HTTP"
 	msgStdioOnly                   = "args and env apply to transport Stdio only"
 	msgHTTPURL                     = "url is required with transport HTTP and not allowed with Stdio"
-	msgOneVendor                   = "exactly one member (slack, github, gitlab, jira, " +
-		"confluence, digitalocean, scaleway, aws, googleCloud, googleAnalytics, " +
-		"googleAds, searchConsole, googlePlay, admob, adsense, appStoreConnect, appleAds, metaAds, atlassian or module) " +
-		"must be set"
-	msgCompanyRefFrozen = "companyRef is immutable"
-	msgVendorFrozen     = "an Integration's vendor cannot change"
-	msgPauseDetails     = "pauseReason and stopRunning describe a pause: they apply only while paused is true"
-	msgPoolName         = `should match '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'`
-	msgPoolsAllowedOnly = "allowPerSeat, maxPods and defaults apply to policy Allowed only"
-	msgPoolsCapped      = "a class that allows seat pools caps them: set maxPods, the most seat pods one company may run"
+	msgCompanyRefFrozen            = "companyRef is immutable"
+	msgPauseDetails                = "pauseReason and stopRunning describe a pause: they apply only while paused is true"
+	msgPoolName                    = `should match '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'`
+	msgPoolsAllowedOnly            = "allowPerSeat, maxPods and defaults apply to policy Allowed only"
+	msgPoolsCapped                 = "a class that allows seat pools caps them: set maxPods, " +
+		"the most seat pods one company may run"
 	// msgScratchFloor is a seat pod's floor, and msgDataScratchFloor the data
 	// pods' own, said of what they keep there rather than of a seat pod's
 	// native library. Both name the room every executor session Crewlet keeps
@@ -292,11 +282,6 @@ func secretKey(name, key string) v1.SecretKeyReference {
 
 func fromSecret(name, key string) v1.SecretValueSource {
 	return v1.SecretValueSource{SecretKeyRef: secretKey(name, key)}
-}
-
-// seatFromSecret is a seat's sandbox credential read from a Secret key.
-func seatFromSecret(name, key string) v1.SeatCredentialSource {
-	return v1.SeatCredentialSource{SecretKeyRef: secretKey(name, key)}
 }
 
 // engineClass is the smallest valid EngineClass. It is cluster-scoped, so the
@@ -365,12 +350,15 @@ func mcpServer(namespace, name string) *v1.MCPServer {
 	}
 }
 
-// slackIntegration is the smallest valid Integration: Slack with defaults.
-func slackIntegration(namespace, name string) *v1.Integration {
+// moduleIntegration is the smallest valid Integration: a module with defaults.
+func moduleIntegration(namespace, name string) *v1.Integration {
 	return &v1.Integration{
 		Namespace: namespace,
 		Name:      name,
-		Spec:      v1.IntegrationSpec{CompanyRef: companyRef(), Slack: &v1.SlackIntegration{}},
+		Spec: v1.IntegrationSpec{
+			CompanyRef: companyRef(),
+			Module:     v1.ModuleIntegration{Name: modulePager},
+		},
 	}
 }
 
@@ -389,17 +377,13 @@ func unitSchedule(namespace, name string) *v1.Schedule {
 	}
 }
 
-func githubMember() v1.GitHubIntegration {
-	return v1.GitHubIntegration{WebhookSecretRef: secretKey(githubKeys, "webhookSecret")}
-}
-
-// The tool server the Slack cases name, and the variables slack-mcp-server
-// reads: the one it takes its bot's token from, and the file it keeps the
-// channels the bot can see in, which each seat names for itself.
+// A tool server that each seat reaches as itself, and the variables it reads:
+// the one it takes the seat's token from, and the file it keeps what that
+// token can see in, which each seat names for itself.
 const (
-	slackServer      = "slack"
-	envSlackBot      = "SLACK_MCP_XOXB_TOKEN"
-	envSlackChannels = "SLACK_MCP_CHANNELS_CACHE"
+	wikiServer   = "wiki"
+	envWikiToken = "WIKI_MCP_TOKEN" //nolint:gosec // G101: a variable's name, which holds no credential.
+	envWikiCache = "WIKI_MCP_CACHE_FILE"
 )
 
 // Tool servers of integrations the engine manages no account on, which a
@@ -410,18 +394,17 @@ const (
 )
 
 // Settings of tool servers the cases write out as literal values: an address
-// mcp-atlassian reads, and a header GitHub's remote server reads its toolsets
+// a wiki's server reads, and a header GitHub's remote server reads its toolsets
 // from.
 const (
-	envJiraURL     = "JIRA_URL"
+	envWikiURL     = "WIKI_URL"
 	headerToolsets = "X-MCP-Toolsets"
 )
 
-// slackChannelsCache is a seat's own channel cache for slack-mcp-server, in
-// the engine's home.
-func slackChannelsCache(handle string) v1.MCPCredentialValue {
-	path := "/home/crewlet/.cache/slack-mcp-server/" + handle + "-channels.json"
-	return v1.MCPCredentialValue{Name: envSlackChannels, Value: &path}
+// wikiCache is a seat's own cache file for that server, in the engine's home.
+func wikiCache(handle string) v1.MCPCredentialValue {
+	path := "/home/crewlet/.cache/wiki-mcp/" + handle + ".json"
+	return v1.MCPCredentialValue{Name: envWikiCache, Value: &path}
 }
 
 // mcpCredentials gives a seat or a unit its own Authorization header for a

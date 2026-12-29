@@ -417,10 +417,9 @@ func isAPIServerError(err error) bool {
 
 func (run *configRun) input() *render.Input {
 	in := &render.Input{
-		Company:         run.company,
-		Class:           run.class,
-		StoreName:       secretsync.StoreName,
-		ProvisionedName: secretsync.ProvisionedName,
+		Company:   run.company,
+		Class:     run.class,
+		StoreName: secretsync.StoreName,
 		// The runtime reconciler reads the homes' StorageClass, which the
 		// config reconciler may not: it holds the box pods' rights.
 		KeepsHomes: meta.IsStatusConditionTrue(run.company.Status.Conditions, crewletaiv1alpha1.ConditionBoxHomesKept),
@@ -2211,7 +2210,7 @@ func (run *configRun) readHealth(ctx context.Context, eng *engine.Client) (engin
 	run.identityClaimed = identityClaimed(health, healthErr, run.humanSeats(ctx), access,
 		dataStatefulSetName(run.company)+"-0", run.company, seed)
 
-	if len(run.vendors()) == 0 {
+	if !run.connects() {
 		return health, healthErr
 	}
 	tools, err := eng.Integrations(ctx)

@@ -1,8 +1,12 @@
-# A company that added two modules as files (testdata/modules), which the
+# A company that added five modules as files (testdata/modules), which the
 # engine checks without a registry: one connected twice for two accounts at the
-# same app, the second under a name of its own, and one connected to nothing. The on-call agent works on
-# both accounts and holds a credential of its own at the first, which the
-# document never holds; the reporter's part is off.
+# same app, the second under a name of its own, one that gives its agents
+# permissions one by one and may spend, up to the caps of two budgets, and one
+# connected to nothing. The first one's product is connected at both accounts.
+# The on-call agent works on every account and with the product at the first,
+# and holds a credential of its own there, which the document never holds; the
+# reporter's part is off. Two more keep the company's work and its pages: they
+# are its tracker and its knowledge base.
 apiVersion: crewlet.ai/v1alpha1
 kind: Company
 metadata:
@@ -10,6 +14,13 @@ metadata:
 spec:
   engineClassName: basic
   companyName: Orbit
+  tracker:
+    backend: Module
+    connection: board
+  knowledge:
+    backend: Module
+    connection: shelf
+    scope: [ENG]
   modules:
     - name: pager
       version: 2.1.0
@@ -17,6 +28,15 @@ spec:
     - name: orders
       version: 0.3.0
       digest: sha256:0a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f6071
+    - name: rota
+      version: 1.4.0
+      digest: sha256:4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d
+    - name: board
+      version: 1.2.0
+      digest: sha256:7d6e5f4a3b2c19087d6e5f4a3b2c19087d6e5f4a3b2c19087d6e5f4a3b2c1908
+    - name: shelf
+      version: 1.0.0
+      digest: sha256:2f3e4d5c6b7a89902f3e4d5c6b7a89902f3e4d5c6b7a89902f3e4d5c6b7a8990
 ---
 apiVersion: crewlet.ai/v1alpha1
 kind: LLMProvider
@@ -71,6 +91,79 @@ spec:
     connection: pager_us
 ---
 apiVersion: crewlet.ai/v1alpha1
+kind: Integration
+metadata:
+  name: rota
+spec:
+  companyRef:
+    name: orbit
+  module:
+    name: rota
+    settings:
+      - name: site
+        text: orbit
+    spend:
+      accounts:
+        - account: teams/platform.nights
+          currency: EUR
+          perChange: "50.00"
+          daily: "200"
+        - account: teams/payments
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Integration
+metadata:
+  name: board
+spec:
+  companyRef:
+    name: orbit
+  module:
+    name: board
+    settings:
+      - name: workspace
+        text: orbit
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Integration
+metadata:
+  name: shelf
+spec:
+  companyRef:
+    name: orbit
+  module:
+    name: shelf
+    settings:
+      - name: site
+        text: orbit
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Integration
+metadata:
+  name: pager-rota
+spec:
+  companyRef:
+    name: orbit
+  module:
+    name: pager
+    product: pager_rota
+    settings:
+      - name: calendar
+        text: main
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Integration
+metadata:
+  name: pager-rota-us
+spec:
+  companyRef:
+    name: orbit
+  module:
+    name: pager
+    product: pager_rota
+    base: pager_us
+    connection: pager_rota_us
+---
+apiVersion: crewlet.ai/v1alpha1
 kind: Seat
 metadata:
   name: founder
@@ -105,6 +198,16 @@ spec:
           - name: signature
             text: Sent by the on-call agent
       - connection: pager_us
+        enabled: true
+      - connection: rota
+        enabled: true
+        permissions:
+          - name: schedules
+            level: Read
+          - name: incidents
+            level: Write
+        scope: [platform]
+      - connection: pager_rota
         enabled: true
 ---
 apiVersion: crewlet.ai/v1alpha1

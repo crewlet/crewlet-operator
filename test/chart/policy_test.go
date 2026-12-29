@@ -148,7 +148,7 @@ func TestTenantProvisioner(t *testing.T) {
 		tenant := namespace(t, "tenant-access", tenantLabels())
 		other := namespace(t, "access-elsewhere", nil)
 		secret := func(ns string, typ corev1.SecretType) *corev1.Secret {
-			return &corev1.Secret{Namespace: ns, Name: "slack", Type: typ, StringData: map[string]string{"botToken": "x"}}
+			return &corev1.Secret{Namespace: ns, Name: "wiki", Type: typ, StringData: map[string]string{"token": "x"}}
 		}
 		binding := func(ns, role string) *rbacv1.RoleBinding {
 			return &rbacv1.RoleBinding{

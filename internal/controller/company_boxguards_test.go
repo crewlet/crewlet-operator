@@ -241,7 +241,9 @@ var _ = Describe("A Company's box pods", func() {
 		admit := &networkingv1.NetworkPolicy{}
 		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: boxesPolicyName}, admit)).To(Succeed())
 		Expect(metav1.IsControlledBy(admit, got)).To(BeTrue())
-		Expect(admit.Spec.PodSelector).To(Equal(metav1.LabelSelector{MatchLabels: boxLabels}))
+		Expect(admit.Spec.PodSelector).To(Equal(metav1.LabelSelector{MatchLabels: boxLabels,
+			MatchExpressions: []metav1.LabelSelectorRequirement{{Key: boxForLabel, Operator: metav1.LabelSelectorOpNotIn,
+				Values: []string{boxForQuestion}}}}), "a pod may do what any policy that selects it allows")
 		Expect(admit.Spec.PolicyTypes).To(ConsistOf(networkingv1.PolicyTypeEgress, networkingv1.PolicyTypeIngress))
 		Expect(ingressRules(admit)).To(BeEmpty(), "nothing connects to a box, its engine included")
 		Expect(egressRules(admit)).To(Equal([]string{
@@ -251,6 +253,14 @@ var _ = Describe("A Company's box pods", func() {
 			"to pods {" + selectorText(&metav1.LabelSelector{MatchLabels: selectorFor(got, componentData)}) + "} in the policy's namespace",
 			"to 0.0.0.0/0 except [" + metadataIPv4 + " " + clusterCIDR + " " + apiServerCIDR + "]",
 		}), "a box reaches another box, the engine's other ports, the API server or the class's egress.to")
+
+		closed := &networkingv1.NetworkPolicy{}
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: questionPolicyName}, closed)).To(Succeed())
+		Expect(metav1.IsControlledBy(closed, got)).To(BeTrue())
+		Expect(closed.Spec.PodSelector).To(Equal(metav1.LabelSelector{MatchLabels: map[string]string{
+			managedByLabel: boxManagedBy, componentLabel: boxComponent, boxForLabel: boxForQuestion}}))
+		Expect(closed.Spec.PolicyTypes).To(ConsistOf(networkingv1.PolicyTypeEgress, networkingv1.PolicyTypeIngress))
+		Expect(append(ingressRules(closed), egressRules(closed)...)).To(BeEmpty(), "Ask Crewlet's box reaches nothing")
 	})
 
 	// Mutation: bind the engine as soon as the shape is written, or wait
@@ -547,6 +557,7 @@ var _ = Describe("A Company's box pods", func() {
 		}{
 			{BoxEngineRole, &rbacv1.RoleBinding{}}, {boxShapeName, &corev1.ConfigMap{}},
 			{boxesQuotaName, &corev1.ResourceQuota{}}, {boxesPolicyName, &networkingv1.NetworkPolicy{}},
+			{questionPolicyName, &networkingv1.NetworkPolicy{}},
 			{pod.Name, &corev1.Pod{}},
 		} {
 			err := k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: gone.name}, gone.obj)
