@@ -1658,9 +1658,11 @@ const (
 	// waits for a watch now, so how a watch is made is read here no more.
 	leadersCopyRead = "v0.1.1-0.20261229131254-6dc3b8d37de1"
 	// unreadRowRead is the engine of crewlet/crewlet#3904's first change, read on its
-	// branch (6b2b2edbd6), where a node starts beside a row of the fleet's positions that
+	// branch (c3ff7fe8f0), where a node starts beside a row of the fleet's positions that
 	// it can't read, which ended the start before:
 	//   - replayable lists the positions once, as it did, and takes the rows that read.
+	//     For another node's row that can't be read it asks each log whether that node was
+	//     readmitted since this one last read it, if ever, and goes by where it stood then.
 	//     It still takes what age may have removed from the read of each log's
 	//     checkpoint it made anyway (crewlet/crewlet#3485).
 	//   - fleetGenerations asks a log more only beside a row that can't be read: its
@@ -1671,9 +1673,11 @@ const (
 	//     they read, as they say how old its first is (crewlet/crewlet#3147). Verifying
 	//     a checkpoint of the usage log can still read the trim's row too, and that is not
 	//     the log started last, the one whose verification dataPodBootSeconds counts.
+	//   - startStateLog reads what the node's own database keeps of the others' rows, before
+	//     it joins, and asks nobody for it.
 	// dataPodJoinSeconds says why what is asked beside such a row is not counted. So no
 	// window moves.
-	unreadRowRead = "v0.1.1-0.20261229085549-6b2b2edbd650"
+	unreadRowRead = "v0.1.1-0.20261229144553-c3ff7fe8f092"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3900,10 +3904,10 @@ var mirrored = []mirror{
 		file: stateLogGo, name: "(*Engine).startStateLog",
 		against: bootWindows,
 		decides: "the state logs read their ceilings, are provisioned under one sequence ceiling, which the node's " +
-			"record of the fields its build reads shares, joined, and started under another, which the read of how " +
-			"far the node had read each log shares",
-		digest: "39b99cabd4742c6e1e95959421f6a15ccd2bb282794c36b1ea3e02b9419f74a3",
-		read:   readFurtherRead,
+			"record of the fields its build reads shares, joined once the node's own database has said what it keeps " +
+			"of the others' rows, and started under another, which the read of how far the node had read each log shares",
+		digest: "7206440a1f9fbd452894c57f608ab187fbf44ac1b0984e51c2a1ac03fe463cf3",
+		read:   unreadRowRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).provisionAll",
@@ -3915,10 +3919,10 @@ var mirrored = []mirror{
 	{
 		file: stateLogGo, name: "(*stateLog).replayable",
 		against: bootWindows,
-		decides: "the join lists the fleet's positions, goes by those that read, and reads every log's trim floor at " +
-			"once, then reads each log's stats and judges its floor, and what the trim removed, from that one read, and, where a log " +
+		decides: "the join lists the fleet's positions, goes by those that read, asks each log for a readmission of " +
+			"another node whose row can't be read, and reads every log's trim floor at once, then reads each log's stats and judges its floor, and what the trim removed, from that one read, and, where a log " +
 			"cannot replay, asks every log at once what the node's rows hold that it lost (undecided)",
-		digest: "988e09cfcff14e08cdd6ddf56c6a9492caeb7206925d6ba6e20980030dad0d6d",
+		digest: "25ec06ea3aad51ee9ec0e88c1cc2a7b53ef1c398c98cadcc831e6b5f65e00e58",
 		read:   unreadRowRead,
 	},
 	{

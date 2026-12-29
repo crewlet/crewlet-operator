@@ -217,9 +217,10 @@ const (
 	// the database is on, so a volume restored brings both back at one age.
 	// Nor is what the join asks each log beside a position row it can't read,
 	// the pod's own or one that a pod now gone left: the log's stats again
-	// and who opened its generations, 30 s each. Such a row is damaged or a
-	// newer engine's, and before Crewlet asked this, it ended every start, so
-	// a window that cuts one short takes nothing a pod had.
+	// and who opened its generations, 30 s each, and whether that pod was
+	// readmitted, 5 s for every log together. Such a row is damaged or a newer
+	// engine's, and before Crewlet asked this, it ended every start, so a
+	// window that cuts one short takes nothing a pod had.
 	dataPodJoinSeconds = 3*(5+30+2*5) + 5 + 5 + 30*dataPodStateLogs + 41
 	// dataPodBootSeconds is every bound the engine puts on a data pod's
 	// boot but its object store's, each step waiting after the one before
