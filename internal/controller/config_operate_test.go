@@ -186,7 +186,7 @@ func TestAnIntegrationsHealthIsUnknownWhenTheOperateRoutesFail(t *testing.T) {
 		operateFailed: &engine.OperateReadError{Route: "/operate/v1/integrations",
 			Err: &engine.APIError{StatusCode: http.StatusNotFound, Code: noRoute}},
 	}
-	run.decideHealthy(&part{obj: in}, "github", "https://crewlet.example.com")
+	run.decideHealthy(&part{obj: in}, "github")
 	got := in.Status.Conditions[0]
 	if got.Status != metav1.ConditionUnknown || got.Reason != crewletaiv1alpha1.ReasonOperateReadFailed {
 		t.Fatalf("Healthy = %s %s, want Unknown %s", got.Status, got.Reason, crewletaiv1alpha1.ReasonOperateReadFailed)

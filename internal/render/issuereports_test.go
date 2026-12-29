@@ -52,8 +52,5 @@ func TestAnOptInToIssueReportsReachesTheDocument(t *testing.T) {
 	for _, k := range doc.Refs {
 		env[secretsync.StoreName(k)] = dummyCredential(k)
 	}
-	for _, name := range doc.Provisioned {
-		env[name] = "minted-" + name
-	}
 	validate(t, env, c.advisories, "-config", write(t, "crewlet.yaml", tierA.YAML), "-company", write(t, "company.yaml", doc.YAML))
 }

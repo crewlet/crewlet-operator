@@ -37,7 +37,6 @@ const (
 	envPGUser           = "PGUSER"
 	filePGPass          = ".pgpass"
 	envClaudeSignIn     = "CLAUDE_CODE_OAUTH_TOKEN"
-	envJiraToken        = "JIRA_API_TOKEN" //nolint:gosec // G101: a variable's name, which holds no credential.
 	fileNPMRC           = ".npmrc"
 	// headerLower and headerUpper are the Authorization header as a Seat or
 	// a Unit may spell it, unlike the server and unlike each other.
@@ -59,12 +58,6 @@ const (
 	// serviceClientID is the id a test's service identity signs in as.
 	serviceClientID = "crewlet-agents"
 )
-
-// provisionedAtlassian is the token the engine mints for a seat's Atlassian
-// account.
-var provisionedAtlassian = v1alpha1.ProvisionedCredential{
-	Vendor: v1alpha1.ProvisionedAtlassian, Field: v1alpha1.ProvisionedToken,
-}
 
 // optionalSecret is the Secret key name/key in the test namespace.
 func optionalSecret(name, key string) secretref.Key {
@@ -263,31 +256,6 @@ func TestStartedValuesAreTheOnesTheEngineStartsWith(t *testing.T) {
 				toolServer(in, sampleLinear).Spec.Access = &v1alpha1.MCPServerAccess{}
 			},
 			object: ObjectRef{Kind: KindUnit, Name: unitEng}, field: firstMCPEnv,
-		},
-		{
-			// A server reading a vendor's seat credential reaches the seats
-			// on at the vendor's integration, and no access.
-			name: "a per-seat server's own value, reading a credential of an integration the seat is on at",
-			mutate: func(in *Input) {
-				toolServer(in, optionalTavily).Spec.Shared = new(false)
-				toolServer(in, optionalTavily).Spec.SeatCredentials = []v1alpha1.MCPSeatCredential{
-					{Kind: v1alpha1.SeatCredentialAtlassian, Key: envJiraToken},
-				}
-				seat(in, optionalSeat).Spec.Integrations.Confluence.Enabled = new(true)
-			},
-			object: ObjectRef{Kind: KindMCPServer, Name: optionalTavily}, field: own, want: true,
-		},
-		{
-			name: "a per-seat server's own value, reading a credential of an integration the seat is off at",
-			mutate: func(in *Input) {
-				toolServer(in, optionalTavily).Spec.Shared = new(false)
-				toolServer(in, optionalTavily).Spec.SeatCredentials = []v1alpha1.MCPSeatCredential{
-					{Kind: v1alpha1.SeatCredentialAtlassian, Key: envJiraToken},
-				}
-				seat(in, optionalSeat).Spec.Integrations.Jira.Enabled = new(false)
-				seat(in, optionalSeat).Spec.Integrations.Confluence.Enabled = new(false)
-			},
-			object: ObjectRef{Kind: KindMCPServer, Name: optionalTavily}, field: own,
 		},
 		{
 			name: "a per-seat server's own value a seat's block leaves alone",
@@ -726,7 +694,7 @@ func TestOptionalKeysAreRenderedSorted(t *testing.T) {
 
 // TestAnOptionalKeyNeedsAValueThatCanGoMissing holds the render's refusal of
 // an MCPServer's optionalKeys entry that leaves nothing out, which Crewlet
-// refuses on every write: a key no value read from a Secret, or provisioned,
+// refuses on every write: a key no value read from a Secret
 // is written under, by the server or by any Seat's or Unit's spec.mcp for it.
 // A key a Seat or a Unit alone writes is a key of the server, an HTTP
 // server's in any case, and a Stdio server's as written; a key the server
@@ -839,34 +807,6 @@ func TestAnOptionalKeyNeedsAValueThatCanGoMissing(t *testing.T) {
 					r.Kind, r.Field, r.Reason, r.Basis, r.Message, c.field, c.says)
 			}
 		})
-	}
-}
-
-// TestNoProvisionerSaysWhatGoesWithoutIt holds the report on a provisioned
-// credential nothing mints to what Crewlet does without its value: an
-// executor run starts without it, logged as a gap of the run unless the key is
-// optional.
-func TestNoProvisionerSaysWhatGoesWithoutIt(t *testing.T) {
-	provisioned := v1alpha1.SeatCredentialSource{Provisioned: provisionedAtlassian}
-	in := companyCaseNamed(t, caseOptionalKeys).input(t)
-	coder := seat(in, optionalSeat)
-	coder.Spec.Sandbox.Env = append(coder.Spec.Sandbox.Env,
-		v1alpha1.SeatEnvVar{Name: envJiraToken, ValueFrom: provisioned},
-		v1alpha1.SeatEnvVar{Name: "JIRA_BACKUP_TOKEN", ValueFrom: provisioned})
-	coder.Spec.Sandbox.OptionalKeys = append(coder.Spec.Sandbox.OptionalKeys, "JIRA_BACKUP_TOKEN")
-	reported := map[string]string{}
-	for _, r := range ReportedOf(in) {
-		if r.Reason == v1alpha1.ReasonNoProvisioner {
-			reported[r.Field] = r.Message
-		}
-	}
-	for field, says := range map[string]string{
-		"spec.sandbox.env[2].valueFrom": "the seat's executor runs start without it, and the engine logs it as a gap",
-		"spec.sandbox.env[3].valueFrom": "the seat's executor runs start without it, quietly",
-	} {
-		if got, ok := reported[field]; !ok || !strings.Contains(got, says) {
-			t.Errorf("%s is reported %q, want it to say %q", field, got, says)
-		}
 	}
 }
 

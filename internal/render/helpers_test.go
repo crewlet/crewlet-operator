@@ -78,17 +78,6 @@ const caseSecretPositions = "secret-positions"
 // without their value.
 const caseOptionalKeys = "optional-keys"
 
-// caseAtlassian is the company case on Atlassian Cloud, whose Jira and
-// Confluence Integrations are named jira and confluence, and seatLena its
-// person, tied to her Atlassian account.
-const (
-	caseAtlassian        = "atlassian"
-	caseAtlassianJira    = "jira"
-	caseAtlassianWiki    = "confluence"
-	seatLena             = "lena"
-	lenaAtlassianCloudID = "557058:0d3b7c6e-2a41-4c8f-9e1d-5b6a7c8d9e0f"
-)
-
 // keyApprovers is the key of a connection's approvers.
 const keyApprovers = "approvers"
 
@@ -194,7 +183,6 @@ func load(t *testing.T, files ...string) objects {
 	// The secret sync's own naming rather than a stand-in, so the contract
 	// tests hand the engine the names a cluster would.
 	o.input.StoreName = secretsync.StoreName
-	o.input.ProvisionedName = secretsync.ProvisionedName
 	return o
 }
 

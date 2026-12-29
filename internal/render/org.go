@@ -61,7 +61,6 @@ func (r *renderer) org() ([]roleDoc, []unitDoc) {
 	r.duplicateSeats()
 	r.headerSpellings()
 	r.valueNames()
-	r.atlassianAccounts()
 	r.scheduleTargets()
 	t := tree{children: children, members: members}
 	return r.roles(Path{keyRoles}, rootSeats), r.unitList(Path{keyUnits}, roots, t)
@@ -91,14 +90,6 @@ func (r *renderer) duplicateSeats() {
 				"The engine finds a seat by its address and only the first of these would be found, so give each Seat "+
 				"its own spec.email", g.key, others)
 		})
-	}
-	for _, a := range contactAccounts {
-		for _, g := range groupBy(seats, func(s *v1alpha1.Seat) string { return a.claim(&s.Spec.Contact) }) {
-			conflict(&r.errs, KindSeat, g, "spec.contact."+a.field, func(others string) string {
-				return fmt.Sprintf("claims the account %q, as %s does. An inbound message reaches only one of the seats "+
-					"that claim an account, so give each Seat its own", g.key, others)
-			})
-		}
 	}
 	for _, name := range contactConnections(seats) {
 		for _, g := range groupBy(seats, func(s *v1alpha1.Seat) string { return moduleClaim(&s.Spec.Contact, name) }) {
@@ -350,7 +341,7 @@ func (r *renderer) role(at Path, s *v1alpha1.Seat) roleDoc {
 			doc.Sandbox.MCP.Servers = append(doc.Sandbox.MCP.Servers, ref.Name)
 		}
 	}
-	doc.Integrations = r.roleIntegrations(s)
+	doc.Integrations = roleIntegrationsDoc{Connections: r.roleConnections(s)}
 	doc.Schedules = r.schedules(at, r.seatSchedules[s.Name])
 	return doc
 }
@@ -421,7 +412,7 @@ func (r *renderer) schedules(owner Path, schedules []*v1alpha1.Schedule) []sched
 }
 
 // seatEnv renders the environment of a seat's executor runs, sb's env, each
-// variable from a Secret or provisioned.
+// variable from a Secret.
 func (r *renderer) seatEnv(s *v1alpha1.Seat, sb *v1alpha1.SeatSandbox) map[string]string {
 	if len(sb.Env) == 0 {
 		return nil
@@ -429,33 +420,13 @@ func (r *renderer) seatEnv(s *v1alpha1.Seat, sb *v1alpha1.SeatSandbox) map[strin
 	out := make(map[string]string, len(sb.Env))
 	for i, e := range sb.Env {
 		field := fmt.Sprintf("spec.sandbox.env[%d].valueFrom", i)
-		out[e.Name] = r.seatCredential(s, field, e.ValueFrom, &startUse{
+		out[e.Name] = r.startSecret(&startUse{
 			object: ObjectRef{Kind: KindSeat, Name: s.Name}, field: field, name: e.Name,
 			optional: slices.Contains(sb.OptionalKeys, e.Name),
 			list:     ObjectRef{Kind: KindSeat, Name: s.Name}, listField: "spec.sandbox.optionalKeys",
-		})
+		}, e.ValueFrom.SecretKeyRef)
 	}
 	return out
-}
-
-// roleIntegrations renders a Seat's blocks of Crewlet's role integrations.
-// A block is written whenever the Seat sets it, off ones included, since
-// enabled is the stored setting the engine acts on: an absent block is a seat
-// the vendor has never been turned on for, and an off one keeps its account at
-// the vendor and its access for when it is turned back on.
-func (r *renderer) roleIntegrations(s *v1alpha1.Seat) roleIntegrationsDoc {
-	in := &s.Spec.Integrations
-	var doc roleIntegrationsDoc
-	if j := &in.Jira; j.Enabled != nil {
-		doc.Jira = &roleJiraDoc{Enabled: *j.Enabled, ProjectRole: j.ProjectRole, Projects: j.Projects}
-	}
-	if c := &in.Confluence; c.Enabled != nil {
-		doc.Confluence = &roleConfluenceDoc{
-			Enabled: *c.Enabled, SpaceRole: c.SpaceRole, Operations: c.Operations, Spaces: c.Spaces,
-		}
-	}
-	doc.Connections = r.roleConnections(s)
-	return doc
 }
 
 // chain resolves one phase of a Seat's model providers to providers.llm

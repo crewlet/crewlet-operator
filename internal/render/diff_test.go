@@ -199,7 +199,7 @@ units:
 - id: eng
   name: Engineering
   mcp_env:
-    atlassian: {JIRA_URL: "https://jira.example.com"}
+    search: {SEARCH_URL: "https://search.example.com"}
 `
 	served := func(change func(string) string) string {
 		return change(`name: Acme
@@ -217,7 +217,7 @@ roles:
       WIKI_MCP_TOKEN: ${K8S_ANA_WIKI_TOKEN_AAAAAAAAAAAA}
       WIKI_MCP_CACHE_FILE: __redacted__
 units:
-- {id: eng, name: Engineering, mcp_env: {atlassian: {JIRA_URL: __redacted__}}}
+- {id: eng, name: Engineering, mcp_env: {search: {SEARCH_URL: __redacted__}}}
 `)
 	}
 	same := func(doc string) string { return doc }
@@ -251,9 +251,9 @@ units:
 		{
 			name: "a setting removed",
 			active: served(func(doc string) string {
-				return strings.Replace(doc, "{JIRA_URL: __redacted__}", "{}", 1)
+				return strings.Replace(doc, "{SEARCH_URL: __redacted__}", "{}", 1)
 			}),
-			want: []string{"units[0].mcp_env.atlassian.JIRA_URL"},
+			want: []string{"units[0].mcp_env.search.SEARCH_URL"},
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
