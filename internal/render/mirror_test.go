@@ -1238,7 +1238,7 @@ const (
 	noMetaAdsRead = "v0.1.1-0.20261228220520-7f6a1a1d4e2f"
 	// noGoogleCloudRead is where Lanes, SeatCredentialKinds, SeatFields and
 	// scopeRequiredLanes lose Google Cloud, an installed module since.
-	noGoogleCloudRead = "v0.1.1-0.@@@"
+	noGoogleCloudRead = "v0.1.1-0.20261229024346-fdb4e3ffd1b6"
 	// fleetSettingsRead is crewlet/crewlet#3988's engine, where an administrator of
 	// a company sets the streams' copies and the event age for all its nodes. A boot
 	// reads both before it makes its streams, under the ceiling that those are made
