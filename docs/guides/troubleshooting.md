@@ -214,7 +214,7 @@ conditions. `kubectl get engineclasses` shows it.
 | | False | `Cycle` | A Unit's `parentRef` chain leads back to itself. |
 | | False | `PoolNotFound` | A Seat's `spec.placement.pool` is neither `data` nor one of its Company's `spec.topology.seatPools`. The seat is applied all the same, pinned to the label `crewlet.ai/undeclared-pool`, which no pod carries: it runs nowhere (`Ready=False`, `PoolNotFound`), or keeps running where it ran (`Applied=False`, `PlacementPending`), until the Company declares the pool or the Seat names another. Nothing else is held. |
 | | False | `HumanSeat` | A Schedule's `target.seatRef` names a Human seat, for whom the engine runs no turn, which holds the document. Name an Agent seat (a Schedule may target the person's unit with `fanOut: Each`). |
-| | False | `AgentSeat` | A Google Play Integration's `approverRefs` names an Agent seat, which holds the document: only a person is asked to approve an agent's held acts. Name Human seats alone. |
+| | False | `AgentSeat` | A module Integration's `approverRefs` names an Agent seat, which holds the document: only a person is asked to approve an agent's held acts. Name Human seats alone. |
 | | False | `NoProvisioner` | A Seat's `spec.sandbox.env` names a credential the engine mints at a vendor, and its company has no Integration of that vendor, so nothing mints the value: the seat's executor runs start without it. The seat is applied all the same, and gets the value once there is one. Give the value from a Secret, or connect the vendor ([Connecting integrations](integrations.md#who-creates-the-seats-accounts)). |
 | | False | `NotAnAccountID` | A person's Seat sets `contact.atlassianAccount` to something that is no Atlassian account id, such as an email address, while its company reaches Jira or Confluence on Atlassian Cloud, which names a person by account id alone: what the person does there reaches no seat, and an agent's mention of them names nobody. The message names each product on Cloud. The seat is applied all the same. Give the person's account id ([A person's accounts](integrations.md#a-persons-accounts)). |
 | | False | `ReferenceNotAllowed` | A string it renders into the document holds a `${NAME}` reference. The operator refuses every one it did not write, since in many fields the engine resolves one from its own secret store and environment ([What blocks a document](../concepts/company-document.md#what-blocks-a-document)). The message names the place in the document. Give a credential with a Secret reference; in a sandbox command, write a variable as `$NAME`, which the sandbox's shell expands. |
@@ -314,7 +314,7 @@ kubectl logs acme-data-0 -n acme | grep -E 'api_bound|engine_recovered|api_liste
 - **The pod restarts, its events saying `Startup probe failed`, and the
   previous log has no `engine_recovered` line**: the recovery of what the
   volume holds took longer than the startup probe allows, and every restart
-  starts it again. The window is 1,923 seconds (2,063 when the class keeps
+  starts it again. The window is 1,943 seconds (2,083 when the class keeps
   files in S3) plus six seconds per GiB of the volume; a disk that reads
   slower than that needs a longer one. Set the class's `data.startupSeconds`
   (up to a day), which rolls the data pods once, and let the next boot
@@ -1383,7 +1383,7 @@ routable address sends passwords unencrypted. An `https` address with no proxy
 listed shows every caller as the proxy. A class may let people sign in with a
 password alone at a routable address, which it acknowledged. A company may have
 no human seat anyone can sign in to, a token ceiling another leaves idle, a
-person nobody can mention in the vendor's chat the company talks in, or, on
+person nobody can mention in the app that is the company's chat, or, on
 Chatlet, no unit with a `channel`, and so no team with a room the chart keeps.
 It also notes a company whose agent seats hold no `health_tools`, the grant that
 wakes an agent for a node's alarm, which a Seat does not offer in v1alpha1, so

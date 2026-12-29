@@ -84,9 +84,11 @@ spec:
     mcpServerRefs:
       - name: github
   integrations:
-    googleCloud:
-      enabled: true
-      level: Operator
-      # Each prepared for Crewlet once, as Crewlet's Google Cloud page shows.
-      projects:
-        - nimbus-staging
+    modules:
+      # The connection the sample Integration makes. Each project of the scope
+      # is one that the module's setup script prepared.
+      - connection: google_cloud
+        enabled: true
+        level: operator
+        scope:
+          - nimbus-staging

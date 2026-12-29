@@ -283,10 +283,10 @@ troubleshooting pages quote, and one step the windows leave out, past the
 recovery boundary: the boot's read of the company's secrets (`bootSecrets`),
 which waits out a store that does not answer. It names, too, the one wait
 the engine bounds by no time, which the windows count as a boot meets it:
-the agreement of the object store's fleet record, bounded by a number of
-attempts (`casRetry`), at the one attempt a boot meets. How long a read may
-wait is read down to the function that bounds it, for every read the engine
-asks again while nobody answers it (`hedge` and `ReadBoundedWith` in
+the writing of the fleet's record of where the company's files are, bounded
+by a number of tries (`recordTries`), at the one try a boot meets. How long a
+read may wait is read down to the function that bounds it, for every read the
+engine asks again while nobody answers it (`hedge` and `ReadBoundedWith` in
 `internal/jsprovision/hedge.go`): a leader read, the pages of a pass's key
 index and the broker's limit read are held to the client's own five seconds,
 the request term every client the engine builds is given (`RequestTerm` and
@@ -350,18 +350,18 @@ the `sendCrossing` it counts a send's crossing by, `kvHeaderBytes` and
 `internal/jsapi/leader.go`). A conditional write, a settled update, waits
 out the leader's answer that another write to the key is still in flight
 within that bound (`settled`, `settledBucket.Update`, the
-`settledBucket.update` it is and `settledBucket.settle` in
-`internal/coord/kv/settle.go`, the `putSubject` it publishes on in
-`internal/coord/kv/walk.go`, and `Decide` in
+`settledBucket.update` it is, the `settledBucket.write` that this one is, and
+`settledBucket.settle` in `internal/coord/kv/settle.go`, the `putSubject` it
+publishes on in `internal/coord/kv/walk.go`, and `Decide` in
 `internal/jsinflight/jsinflight.go` with the `(*Sends).Pause` it waits in).
 Which node's connection crosses a link is read where the engine decides it
 for the coordination store (`coordinationStoresOf`, `coordinationReach` and
-`acrossLink` in `internal/engine/backends.go`), and what the agreement's
-writes carry where the record is named (`objectBackendKey` in
-`internal/coord/kv/objects.go` and `StoreObjects.Identity` in
-`internal/config/objects.go`), and what the bucket holds the record as: a
-small value, read at the term, whose bound the widest record the API admits
-fits (`objectsHolding` and `smallValue` in `internal/coord/kv/settle.go`,
+`acrossLink` in `internal/engine/backends.go`), and what the writes of the
+record of where the company's files are carry where it is made
+(`StoreObjects.Recorded` in `internal/config/objects.go`, held to
+`MaxObjectBackendBytes` in `internal/coord/objectbackends.go`), and what the
+bucket holds the record as: a small value, read at the term
+(`positionsHolding` and `smallValue` in `internal/coord/kv/settle.go`,
 `SmallValueBytes` in `internal/coord/values.go`). That the bucket is
 settled with that holding, and with the reach its store was opened with, is
 not read (`OpenFleet` changes with every bucket the fleet store gains):
@@ -402,14 +402,15 @@ bucket's filtered walk (`(*FleetStore).eachUnder` in
 listing makes, with its read by key of what the last did not deliver
 (`listUnder`, `answerUnder`, `passesMost`, `passesFor`, `indexUnder`,
 `certify`, `(*leaderReader).each`, `(*leaderReader).atOnce`,
-`(*leaderReader).last`, `(*leaderReader).leaderFor` and
-`(*leaderReader).timed` in the same file, and `(*Leader).Last` in
+`(*leaderReader).gone`, `(*leaderReader).last`, `(*leaderReader).leaderFor`
+and `(*leaderReader).timed` in the same file, and `(*Leader).Last` in
 `internal/jsapi`). How many passes it makes rests on what the leader says of
 its group (`settled` in `internal/jsapi/listing.go`), and how long one takes
 on its consumer's create and on each wait for its next word
 (`settledBucket.passUnder` and `settledBucket.passOf` in
-`internal/coord/kv/leaderpass.go`; `(*Leader).Newest`, `(*Leader).listen`,
-`(*Leader).pass`, `deliveries`, `beat` and `waited` in
+`internal/coord/kv/leaderpass.go`; `(*Leader).IndexAndNewest`,
+`(*Leader).Newest`, `(*Leader).over`, `(*Leader).listen`, `(*Leader).pass`,
+`deliveries`, `beat`, `waited` and `passBeat` in
 `internal/jsapi/newest.go`; `OwnTerm` and `AskTerm` in
 `internal/jsprovision/jsprovision.go`; `passIdle` in `walk.go`; and
 `settledBucket.quietUnder` and `settledBucket.quiet` in

@@ -154,8 +154,8 @@ var signInEnv = map[v1.Harness][]string{
 // Crewlet puts on a data pod's boot, and startupFloorS3 the least with files in
 // S3, whose bucket every boot probes (internal/controller's dataPodBootWindow).
 const (
-	startupFloor   = 1923
-	startupFloorS3 = 2063
+	startupFloor   = 1943
+	startupFloorS3 = 2083
 )
 
 // msgStartupFloorS3 is the API's refusal of a window under startupFloorS3.
@@ -225,7 +225,7 @@ const (
 	msgS3EndpointNoHost            = "endpoint names no host, so no request reaches a bucket"
 	msgS3EndpointLoopback          = "endpoint's host may not be the pod's own"
 	msgUnitID                      = "a Unit's name is its Crewlet unit id"
-	msgChatlet                     = "chatlet applies to backend Chatlet only, or to no backend"
+	msgChatlet                     = "chatlet applies to backend Chatlet only"
 	msgChatRetention               = "messageRetentionDays must be 0, which keeps messages for ever, or 30 to 3650"
 	msgDuplicate                   = "Duplicate value"
 	msgAccessSeatCredentials       = "access does not apply to a server with seatCredentials"
@@ -254,8 +254,8 @@ const (
 	msgStdioCommand                = "command is required with transport Stdio and not allowed with HTTP"
 	msgStdioOnly                   = "args and env apply to transport Stdio only"
 	msgHTTPURL                     = "url is required with transport HTTP and not allowed with Stdio"
-	msgOneVendor                   = "exactly one member (jira, " +
-		"confluence, googleCloud, googlePlay, metaAds, atlassian or module) " +
+	msgOneVendor                   = "exactly one member (jira, confluence, " +
+		"atlassian or module) " +
 		"must be set"
 	msgCompanyRefFrozen = "companyRef is immutable"
 	msgVendorFrozen     = "an Integration's vendor cannot change"

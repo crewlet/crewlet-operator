@@ -379,194 +379,6 @@ type ConfluenceSeatIntegration struct {
 	Spaces []string `json:"spaces,omitempty"`
 }
 
-// GoogleCloudLevel is what a seat's Google Cloud service account is granted on
-// each of its projects, least access first. It maps onto Crewlet's level
-// (Viewer `viewer`, Operator `operator`, Administer `administer`). Viewer
-// reads the project, Compute, GKE, Cloud Run, Cloud SQL, DNS, buckets, metrics
-// and logs, and calls Google's MCP tools; Operator adds restarting and scaling
-// VMs, pods and Cloud SQL, running Cloud Run jobs, editing alerting and reading
-// and writing Cloud Storage objects; Administer adds managing VMs, networks,
-// firewalls, clusters, Cloud SQL, DNS and buckets, which can leave access
-// behind in them, and granting it needs a fresh sign-in on the dashboard.
-// +kubebuilder:validation:Enum=Viewer;Operator;Administer
-type GoogleCloudLevel string
-
-// The Google Cloud levels.
-const (
-	GoogleCloudLevelViewer     GoogleCloudLevel = "Viewer"
-	GoogleCloudLevelOperator   GoogleCloudLevel = "Operator"
-	GoogleCloudLevelAdminister GoogleCloudLevel = "Administer"
-)
-
-// GoogleCloudSeatIntegration is a seat's own service account on Google Cloud.
-// It maps onto Crewlet's role integrations.google_cloud and needs the
-// company's Google Cloud Integration, under which the engine makes the
-// account in the identity project, grants it the seat's level on each of
-// its projects, and issues its access token at use, for an hour, which it
-// hands to the seat's Google Cloud tool servers and writes into the seat's box
-// for the Google Cloud CLI itself.
-// +kubebuilder:validation:XValidation:rule="!self.enabled || (has(self.projects) && size(self.projects) > 0)",message="projects is required while the seat is on: a Google Cloud agent in no project can reach nothing",fieldPath=".projects"
-type GoogleCloudSeatIntegration struct {
-	// enabled is whether the seat has its own Google Cloud service account.
-	// False disables the account and removes its roles from every project;
-	// the account and its audit history stay, and true again enables it and
-	// grants its roles again. Crewlet's `enabled`.
-	// +required
-	Enabled *bool `json:"enabled,omitempty"`
-
-	// level is what the account is granted on each of its projects. Unset is
-	// Viewer. Crewlet's `level`.
-	// +optional
-	Level GoogleCloudLevel `json:"level,omitempty"`
-
-	// projects are the Google Cloud project IDs the seat's level is granted
-	// on, each one prepared for Crewlet, the first also the Google Cloud
-	// CLI's default project in the seat's box. Required while the seat is on:
-	// an empty list is no project, never every project. Crewlet's
-	// `projects`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=128
-	// +kubebuilder:validation:items:MinLength=6
-	// +kubebuilder:validation:items:MaxLength=284
-	// +kubebuilder:validation:items:Pattern=`^([a-z0-9][a-z0-9.-]*[a-z0-9]:)?[a-z][a-z0-9-]{4,28}[a-z0-9]$`
-	Projects []string `json:"projects,omitempty"`
-}
-
-// MetaAdsLevel is what a seat may do through the engine's Meta Ads tools on
-// its ad accounts, least access first. It maps onto Crewlet's level (Read
-// `read`, Operate `operate`, Administer `administer`). Read reads ad accounts,
-// campaigns, ad sets, ads, creatives, audiences and insights; Operate adds, at
-// once, a change that raises no spend and shows nobody anything new (a pause,
-// a lowered budget or bid, a change nothing serves yet), and asking an
-// administrator for any spend or anything customers see; Administer adds
-// asking for account changes and deletes.
-// +kubebuilder:validation:Enum=Read;Operate;Administer
-type MetaAdsLevel string
-
-// The Meta Ads levels.
-const (
-	MetaAdsLevelRead       MetaAdsLevel = "Read"
-	MetaAdsLevelOperate    MetaAdsLevel = "Operate"
-	MetaAdsLevelAdminister MetaAdsLevel = "Administer"
-)
-
-// MetaAdsIdentity is whose identity a seat's Meta Ads calls go as, which Meta
-// records against each one. It maps onto Crewlet's identity (Own `own`,
-// Company `company`). Own is the seat's own system user, which the engine
-// makes with the company's admin token, or a person makes in Business
-// settings; the engine checks it before keeping it and on every pass, and
-// until it keeps one the seat reads Needs you on its dashboard. Company is the
-// company's system user.
-// +kubebuilder:validation:Enum=Own;Company
-type MetaAdsIdentity string
-
-// The Meta Ads identities.
-const (
-	MetaAdsIdentityOwn     MetaAdsIdentity = "Own"
-	MetaAdsIdentityCompany MetaAdsIdentity = "Company"
-)
-
-// MetaAdsSeatIntegration is a seat's access to Meta Ads. It maps onto
-// Crewlet's role integrations.meta_ads and needs the company's Meta Ads
-// Integration. The seat holds no token: the engine makes each call the seat
-// asks for as the company's system user or, with identity Own, as the seat's
-// own, within its level and ad accounts, and holds a spend, something
-// customers see or an account change for an administrator.
-// +kubebuilder:validation:XValidation:rule="!self.enabled || (has(self.adAccounts) && size(self.adAccounts) > 0)",message="adAccounts is required while the seat is on: a Meta Ads agent given no ad account can reach nothing",fieldPath=".adAccounts"
-type MetaAdsSeatIntegration struct {
-	// enabled is whether the seat may use Meta Ads through the engine's
-	// tools. Crewlet's `enabled`.
-	// +required
-	Enabled *bool `json:"enabled,omitempty"`
-
-	// level is what the seat may do on its ad accounts. Unset is Read.
-	// Crewlet's `level`.
-	// +optional
-	Level MetaAdsLevel `json:"level,omitempty"`
-
-	// adAccounts are the IDs of the ad accounts the seat may touch, each
-	// act_ and its digits, or its digits alone, which Crewlet reads as act_
-	// and them; each once, in either spelling. They are among the
-	// Integration's adAccounts where it lists them: the engine's dry run
-	// refuses another. Required while the seat is on. Crewlet's
-	// `ad_accounts`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=200
-	// +kubebuilder:validation:items:MinLength=1
-	// +kubebuilder:validation:items:MaxLength=24
-	// +kubebuilder:validation:items:Pattern=`^(act_)?[0-9]{1,20}$`
-	// +kubebuilder:validation:XValidation:rule="!self.exists(a, ('act_' + a) in self)",message="adAccounts names one ad account twice: its digits alone are act_ and them"
-	AdAccounts []string `json:"adAccounts,omitempty"`
-
-	// businessResources lets the seat reach, within its level, what no ad
-	// account owns (the business portfolio, Pages, Instagram accounts,
-	// pixels, catalogs, apps, billing), and name it in a change. Unset is
-	// false. Crewlet's `business_resources`.
-	// +optional
-	BusinessResources *bool `json:"businessResources,omitempty"`
-
-	// identity is whose identity the seat's calls go as: Own, its own system
-	// user, or Company, the company's system user. Unset is Company.
-	// Crewlet's `identity`.
-	// +optional
-	Identity MetaAdsIdentity `json:"identity,omitempty"`
-}
-
-// GooglePlayLevel is what a seat may do in each of its Google Play apps, least
-// access first. It maps onto Crewlet's level (Read `read`, Operate `operate`,
-// Administer `administer`). Read reads reviews, listings, releases, products,
-// vitals and reports, changing nothing; Operate adds draft releases, halted
-// rollouts, tester groups and draft products made at once, and asking an
-// administrator to approve each review reply, listing change, release, price
-// and refund; Administer adds asking for user, access, key, deletion and
-// other irreversible changes. Raising a seat to Operate or Administer needs a
-// fresh sign-in on the dashboard. The Play Console permissions a person gives
-// the seat's identity on each app are Google's own ceiling beside it.
-// +kubebuilder:validation:Enum=Read;Operate;Administer
-type GooglePlayLevel string
-
-// The Google Play levels.
-const (
-	GooglePlayLevelRead       GooglePlayLevel = "Read"
-	GooglePlayLevelOperate    GooglePlayLevel = "Operate"
-	GooglePlayLevelAdminister GooglePlayLevel = "Administer"
-)
-
-// GooglePlaySeatIntegration is a seat's access to the company's Google Play
-// apps. It maps onto Crewlet's role integrations.google_play and needs the
-// company's Google Play Integration. The seat signs in as its own Google
-// growth identity, which the engine makes through the company's Google Cloud
-// Integration and a person invites in Play Console; the engine mints its
-// tokens inside itself at use and holds every call to the seat's level and
-// apps, so no Seat names a Google Play credential.
-// +kubebuilder:validation:XValidation:rule="!self.enabled || (has(self.apps) && size(self.apps) > 0)",message="apps is required while the seat is on: a Google Play agent with no app can reach nothing",fieldPath=".apps"
-type GooglePlaySeatIntegration struct {
-	// enabled is whether the seat may reach Google Play. False turns its
-	// Google growth identity off. Crewlet's `enabled`.
-	// +required
-	Enabled *bool `json:"enabled,omitempty"`
-
-	// level is what the seat may do in each of its apps. Unset is Read.
-	// Crewlet's `level`.
-	// +optional
-	Level GooglePlayLevel `json:"level,omitempty"`
-
-	// apps are the package names of the apps the seat may reach
-	// (com.example.app), each within the Google Play Integration's apps where
-	// it lists them: Crewlet refuses another, which the engine's dry run
-	// reports as Invalid on the Seat. Required while the seat is on.
-	// Crewlet's `apps`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=200
-	// +kubebuilder:validation:items:MinLength=3
-	// +kubebuilder:validation:items:MaxLength=150
-	// +kubebuilder:validation:items:Pattern=`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$`
-	Apps []string `json:"apps,omitempty"`
-}
-
 // SeatIntegrations is a seat's own identity and access on the company's
 // integrations, one block per vendor: whether the seat is on it, what it may
 // do there in the vendor's own terms, and, where the vendor has one, the scope
@@ -583,18 +395,6 @@ type SeatIntegrations struct {
 	// confluence is the seat's access on Confluence.
 	// +optional
 	Confluence ConfluenceSeatIntegration `json:"confluence,omitzero"`
-
-	// googleCloud is the seat's own service account on Google Cloud.
-	// +optional
-	GoogleCloud GoogleCloudSeatIntegration `json:"googleCloud,omitzero"`
-
-	// metaAds is the seat's access to Meta Ads, through the engine's tools.
-	// +optional
-	MetaAds MetaAdsSeatIntegration `json:"metaAds,omitzero"`
-
-	// googlePlay is the seat's access to Google Play apps.
-	// +optional
-	GooglePlay GooglePlaySeatIntegration `json:"googlePlay,omitzero"`
 
 	// modules is the seat's part in the modules the company connected, by
 	// the connection's name.
@@ -773,7 +573,7 @@ type SeatSpec struct {
 	// no other seat may share. They are merged
 	// over its unit's, per variable. One entry per server, keyed by its
 	// name. A credential of a vendor the engine provisions for the company
-	// (Google Cloud, an Atlassian organization) is never given here: the engine hands the seat's own to
+	// (an Atlassian organization) is never given here: the engine hands the seat's own to
 	// that vendor's server itself, and refuses one given here, which the engine's dry run reports as Invalid on the
 	// Seat. A credential given here is the seat's alone: Crewlet refuses a
 	// Secret key another seat or an Integration names too. An entry holds
@@ -878,12 +678,12 @@ type SeatSpec struct {
 	// engine as theirs. It applies to Human seats only, and is optional: a
 	// person who works only through the engine's dashboard has no account to
 	// name, and signs in on the seat through the engine's own identity
-	// directory. On a company that talks on a vendor's chat the engine warns
+	// directory. On a company whose chat is a module's app the engine warns
 	// of a Human seat with no account there (one of accounts, by the
 	// connection's name), since nothing addressed to it there
 	// reaches anybody; an account anywhere else does not count, and the
 	// operator records the warning as an EngineWarnings event on the Company.
-	// On Chatlet, which a company connected to no other chat talks on, the
+	// On Chatlet, which a company that names no other chat talks on, the
 	// person reads the rooms on the dashboard as their seat, and nothing is
 	// warned.
 	// +optional

@@ -720,7 +720,6 @@ spec:
                         Crewlet's `kind`.
                       enum:
                       - Atlassian
-                      - GoogleCloud
                       type: string
                     prefix:
                       description: |-
@@ -739,11 +738,6 @@ spec:
                   - key
                   - kind
                   type: object
-                  x-kubernetes-validations:
-                  - fieldPath: .field
-                    message: field applies to Atlassian, whose account holds a Token
-                      and an Email; every other integration's seat credential is one
-                    rule: '!has(self.field) || self.kind == ''Atlassian'''
                 maxItems: 8
                 type: array
                 x-kubernetes-list-map-keys:

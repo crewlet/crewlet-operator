@@ -89,22 +89,22 @@ const (
 	//     cross the link;
 	//   - 5: the look for what the node's earlier processes left on the
 	//     broker's streams (leftConsumersBound);
-	//   - 85: the fleet's record of its object store (AgreeObjectBackend):
-	//     one attempt, a create of at most eight rounds of a settled update
-	//     and a leader read (createKey), each at the request term, 5 s
-	//     (jsapi.RequestTerm), and a read after it. The agreement runs on
-	//     the boot's own context, under no window, and a leaf reaches the
-	//     coordination buckets across its link, so each update also waits
-	//     for its record to cross the link, which the object store's step
-	//     counts by its backend, since the record is the store's identity
-	//     (seatPodNATSRecordSeconds, seatPodS3RecordSeconds).
-	//     The engine bounds the agreement by attempts, not time (casRetry,
-	//     up to fleetCASAttempts of them, each after a jittered wait that
-	//     grows with every attempt lost), which no window can lay end to end.
-	//     It makes another only when the record is gone between the
-	//     create's refusal and the read, which only someone removing the
-	//     record does, so a boot nobody does that to meets one, and one is
-	//     what is counted;
+	//   - 90: the fleet's record of where the company's files are
+	//     (agreeObjects): a read of it, then, where nobody has written it
+	//     yet, a create of at most eight rounds of a settled update and a
+	//     leader read (createKey), and another read where a node came
+	//     first, each at the request term, 5 s (jsapi.RequestTerm). It runs
+	//     on the boot's own context, under no window, and a leaf reaches
+	//     the coordination buckets across its link, so each update also
+	//     waits for its record to cross the link, which the object store's
+	//     step counts by its backend, since the record holds the settings
+	//     that say which store it is (seatPodNATSRecordSeconds,
+	//     seatPodS3RecordSeconds).
+	//     The engine bounds this by tries, not time (recordTries), which no
+	//     window can lay end to end. It makes another only when the record
+	//     is gone between the create's refusal and the read, which only
+	//     someone removing the record does, so a boot nobody does that to
+	//     meets one, and one is what is counted;
 	//   - 61: the lock on the store's native library, which another process
 	//     preparing it on the scratch volume holds until it is done or gone
 	//     (tursoPrepareTimeout, a minute, polled every 25 ms);
@@ -113,57 +113,45 @@ const (
 	//   - 25: the read of what the process before it owed the fleet, a third
 	//     of the lease's 45 s term (takeOver), and the registration of the
 	//     orders the node takes (flushBudget).
-	// Its object store's step is the crossings of the record the class's
-	// backend agrees (seatPodNATSRecordSeconds, seatPodS3RecordSeconds),
+	// Its object store's step is the crossings of the record that names the
+	// class's backend (seatPodNATSRecordSeconds, seatPodS3RecordSeconds),
 	// then the event stream's bucket (seatPodNATSObjectsSeconds) or S3's
 	// probe (s3ProbeSeconds). Nothing on a seat pod's boot waits on what
 	// the company configures or grows with what it holds: the engine lists
 	// the company's secrets after /health answers 200.
-	seatPodBootSeconds = 60 + 61 + 300 + 60 + 60 + 61 + 300 + 5 + 85 + 61 + 30 + 25
+	seatPodBootSeconds = 60 + 61 + 300 + 60 + 60 + 61 + 300 + 5 + 90 + 61 + 30 + 25
 	// seatPodNATSRecordSeconds and seatPodS3RecordSeconds are what the
-	// leaf's link adds to the agreement of the object store's record (85 s
-	// above), by the record the class's backend writes. Each of createKey's
-	// eight writes is given three crossings of the record, one for each
-	// send the client may make of it (jsapi.WriteSends), all of them at
-	// once where its caller set no deadline: a whole bound fixed when the
-	// write starts, however often it is sent within it
-	// (settledBucket.budget, jsapi.Sends.Whole). So the agreement is given
-	// 24 crossings. One crossing is the record's bytes at the pace a leaf's
+	// leaf's link adds to the writing of the record of where the company's
+	// files are (90 s above), by the backend the record names. Each of
+	// createKey's eight writes is given three crossings of the record, one
+	// for each send the client may make of it (jsapi.WriteSends), all of
+	// them at once where its caller set no deadline: a whole bound fixed
+	// when the write starts, however often it is sent within it
+	// (settledBucket.budget, jsapi.Sends.Whole). So it is given 24
+	// crossings. One crossing is the record's bytes at the pace a leaf's
 	// link may carry them, 30 s a MiB (objstore.MiBPace, through kv's
 	// Reach), as kv counts one send of a write (sendCrossing): its key,
-	// "backend" (objectBackendKey), its value, the header block kv counts
-	// beside them, 342 bytes (kvHeaderBytes), and the request's protocol
-	// line, 1 KiB (requestOverhead), as jsapi.Sending counts a write.
+	// "object_backends.fleet" (coord.ObjectBackendsKey), its value, the
+	// header block kv counts beside them, 342 bytes (kvHeaderBytes), and the
+	// request's protocol line, 1 KiB (requestOverhead), as jsapi.Sending
+	// counts a write.
 	//
-	// On the default backend the record is "nats" (StoreObjects.Identity):
-	// the key (7 bytes), the value (4), the header block (342) and the
-	// protocol line (1024) are 1377 bytes, 30 s * 1377 / 1048576 = 39.4 ms
-	// a crossing, and 24 crossings 0.95 s, counted as 1.
+	// The value is the settings that say which store it is
+	// (StoreObjects.Recorded), with 35 bytes of JSON around them. On the
+	// default backend they are {"backend":"nats"}: the key (21 bytes), the
+	// value (53), the header block (342) and the protocol line (1024) are
+	// 1440 bytes, 30 s * 1440 / 1048576 = 41.2 ms a crossing, and 24
+	// crossings 0.99 s, counted as 1.
 	seatPodNATSRecordSeconds = 1
-	// On S3 the record is the store's identity, "s3:" + endpoint + "/" +
-	// bucket + "/" + prefix (StoreObjects.Identity), which the class's
-	// spec.objects.s3 and the Company decide. Its longest, in bytes, as the
-	// API admits each part (MaxLength counts characters, and neither the
-	// API nor the engine refuses one that is not ASCII, so each may take
-	// UTF-8's four bytes):
-	//   - "s3:" and the two "/": 5;
-	//   - the endpoint, at most 2048 characters: 4 * 2048 = 8192;
-	//   - the bucket, at most 63 characters: 4 * 63 = 252;
-	//   - the prefix, a template of at most 256 characters that comes to at
-	//     most 1024 once expanded for any Company, and holds no ${NAME}
-	//     reference the engine would expand further. {{name}} stands for at
-	//     most 47 bytes (a Company's name is a DNS label of at most 47
-	//     characters) for its 8, {{namespace}} for 63 for 13 and {{uid}} for
-	//     36 for 7, one byte for each character they come to, and any other
-	//     character for at most 4. The most bytes both bounds leave is 1310:
-	//     eighteen {{name}}, two {{uid}} and 98 characters of four bytes,
-	//     256 characters that come to 1016.
-	// 5 + 8192 + 252 + 1310 = 9759 bytes, within the 16 KiB the fleet's
-	// record holds (coord.SmallValueBytes). With the key, the header block
-	// and the protocol line one crossing carries 7 + 9759 + 342 + 1024 =
-	// 11132 bytes: 30 s * 11132 / 1048576 = 318 ms, and 24 crossings 7.64 s,
-	// counted as 8.
-	seatPodS3RecordSeconds = 8
+	// On S3 they are the endpoint, the region, the bucket and the prefix,
+	// which the class's spec.objects.s3 and the Company decide, and the
+	// engine refuses at its start what takes more than 5 KiB of the record
+	// (coord.MaxObjectBackendBytes): the API admits as much only in
+	// characters that UTF-8 or JSON writes in several bytes. With the 35
+	// bytes around them, the key, the header block and the protocol line one
+	// crossing carries at most 21 + 5155 + 342 + 1024 = 6542 bytes:
+	// 30 s * 6542 / 1048576 = 187 ms, and 24 crossings 4.49 s, counted as 5.
+	seatPodS3RecordSeconds = 5
 	// seatPodNATSObjectsSeconds is the object store's step on the default
 	// backend: the broker's limit read to size the bucket (LookupBudget,
 	// 30 s), then the bucket looked up (30 s), created (2 min, Budget),

@@ -1,7 +1,7 @@
-# Google Cloud for Nimbus: the engine makes each agent that is on it a service
-# account of its own in the identity project, and hands no key to anyone. An
-# app such as GitHub or Slack is an installed module, which an Integration
-# connects with spec.module (docs/guides/integrations.md, "Modules").
+# Google Cloud for Nimbus: a module the Company installs (spec.modules), which
+# this Integration connects. It makes each agent that is on it a service account
+# of its own in the identity project, and hands no key to anyone.
+# docs/guides/integrations.md, "Modules", shows other apps, such as Slack.
 apiVersion: crewlet.ai/v1alpha1
 kind: Integration
 metadata:
@@ -9,11 +9,14 @@ metadata:
 spec:
   companyRef:
     name: nimbus
-  googleCloud:
-    identityProject: nimbus-crewlet-id
-    # Set provider to the name the Cloud Shell block on the engine's Google
-    # Cloud card prints. Until then the engine makes no agent's account, and
-    # says which step is missing.
-    federationKeySecretRef:
-      name: nimbus-google-cloud
-      key: federationKey
+  module:
+    name: google_cloud
+    settings:
+      - name: identity_project
+        text: nimbus-crewlet-id
+      - name: projects
+        list:
+          - nimbus-staging
+      # The engine's Google Cloud card (Company › Integrations) then shows a
+      # script for Cloud Shell. Add the last line it prints as the setting
+      # provider. Until then no agent has an account, and the engine says so.

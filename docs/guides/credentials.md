@@ -216,12 +216,10 @@ the provider's `env`.
 
 ### The integrations
 
-Jira's and Confluence's administrator tokens and webhook secrets, Google Cloud's
-federation key and sign-in client secret, Google Play's OAuth client secret,
-Meta Ads' app secret and system user tokens, and the administrator credentials
-the engine creates the seats' accounts with are each a `SecretKeyReference` of
-the vendor's `Integration`; [Connecting integrations](integrations.md) shows
-every one.
+Jira's and Confluence's administrator tokens and webhook secrets, and the
+administrator credentials the engine creates the seats' accounts with, are each
+a `SecretKeyReference` of the vendor's `Integration`; [Connecting
+integrations](integrations.md) shows every one.
 
 A [module's](integrations.md#modules) credentials are `secretKeyRef` settings,
 the company's on its `Integration` and an agent's own on its Seat, under
@@ -231,8 +229,7 @@ that worked, and the Seat's `SignedIn` condition gives the reason.
 
 ### Credentials the engine provisions
 
-Under an `Integration` of Google Cloud or an Atlassian organization, the engine
-creates the account of each agent seat that is on the vendor and mints its
+Under an `Integration` of an Atlassian organization, the engine creates the account of each agent seat that is on the vendor and mints its
 credential itself, into its own secret store, under a name it gives it for the
 seat. No Secret holds that value, and the engine hands it to the vendor's tool
 server itself, so the Seat names none of that vendor's. The credentials a

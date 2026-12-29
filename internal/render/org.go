@@ -454,21 +454,6 @@ func (r *renderer) roleIntegrations(s *v1alpha1.Seat) roleIntegrationsDoc {
 			Enabled: *c.Enabled, SpaceRole: c.SpaceRole, Operations: c.Operations, Spaces: c.Spaces,
 		}
 	}
-	if g := &in.GoogleCloud; g.Enabled != nil {
-		doc.GoogleCloud = &roleGoogleCloudDoc{
-			Enabled: *g.Enabled, Level: googleCloudLevel(g.Level), Projects: g.Projects,
-		}
-	}
-	if m := &in.MetaAds; m.Enabled != nil {
-		doc.MetaAds = &roleMetaAdsDoc{
-			Enabled: *m.Enabled, Level: metaAdsLevel(m.Level), AdAccounts: m.AdAccounts,
-			BusinessResources: m.BusinessResources != nil && *m.BusinessResources,
-			Identity:          metaAdsIdentity(m.Identity),
-		}
-	}
-	if gp := &in.GooglePlay; gp.Enabled != nil {
-		doc.GooglePlay = &roleGooglePlayDoc{Enabled: *gp.Enabled, Level: googlePlayLevel(gp.Level), Apps: gp.Apps}
-	}
 	doc.Connections = r.roleConnections(s)
 	return doc
 }

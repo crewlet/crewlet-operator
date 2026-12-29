@@ -291,15 +291,15 @@ func TestCompanyRefusesWhatItCannotRender(t *testing.T) {
 				v1alpha1.ReasonReferenceNotAllowed}},
 		},
 		{
-			name:   "google play routes held acts to a seat that does not exist",
-			mutate: func(in *Input) { withGooglePlay(in, "growth") },
-			want: []refusal{{KindIntegration, caseGooglePlay, "spec.googlePlay.approverRefs[0].name",
+			name:   "a module routes held calls to a seat that does not exist",
+			mutate: func(in *Input) { withApprovers(in, "growth") },
+			want: []refusal{{KindIntegration, connectionPager, "spec.module.approverRefs[0].name",
 				v1alpha1.ReasonRefNotFound}},
 		},
 		{
-			name:   "google play routes held acts to an agent",
-			mutate: func(in *Input) { withGooglePlay(in, seatJane, seatAna) },
-			want: []refusal{{KindIntegration, caseGooglePlay, "spec.googlePlay.approverRefs[1].name",
+			name:   "a module routes held calls to an agent",
+			mutate: func(in *Input) { withApprovers(in, seatJane, seatAna) },
+			want: []refusal{{KindIntegration, connectionPager, "spec.module.approverRefs[1].name",
 				v1alpha1.ReasonAgentSeat}},
 		},
 		{
@@ -325,7 +325,7 @@ func TestCompanyRefusesWhatItCannotRender(t *testing.T) {
 				i.Name = sampleCloud + "-2"
 				in.Integrations = append(in.Integrations, i)
 			},
-			want: []refusal{{KindIntegration, sampleCloud + "-2", "spec.googleCloud", v1alpha1.ReasonConflict}},
+			want: []refusal{{KindIntegration, sampleCloud + "-2", "spec.module.connection", v1alpha1.ReasonConflict}},
 		},
 
 		// What Crewlet's own validation refuses as duplicates is refused
@@ -423,7 +423,7 @@ func reportedCases() []reportedCase {
 			name: "a seat names a provisioned credential of a vendor the company has no integration of", fn: fnSeatCredential,
 			input: sampleCompany,
 			mutate: func(in *Input) {
-				seat(in, seatAna).Spec.Sandbox.Env = []v1alpha1.SeatEnvVar{{Name: "JIRA_API_TOKEN",
+				seat(in, seatAna).Spec.Sandbox.Env = []v1alpha1.SeatEnvVar{{Name: envJiraToken,
 					ValueFrom: v1alpha1.SeatCredentialSource{Provisioned: v1alpha1.ProvisionedCredential{
 						Vendor: v1alpha1.ProvisionedAtlassian, Field: v1alpha1.ProvisionedToken,
 					}}}}
@@ -560,7 +560,7 @@ func TestAttributeFindsTheInnermostObject(t *testing.T) {
 		{"providers.llm.anthropic.auth.api_key", ObjectRef{KindLLMProvider, "anthropic"}},
 		{"providers.llm.platform-claude.model", ObjectRef{KindEngineClass, "standard"}},
 		{"mcp_servers[0].url", ObjectRef{KindMCPServer, sampleGitHub}},
-		{"integrations.google_cloud.federation_key", ObjectRef{KindIntegration, sampleCloud}},
+		{"integrations.google_cloud.settings.identity_project", ObjectRef{KindIntegration, sampleCloud}},
 		{"chat.typing_status", company},
 		{"integrations.google_cloud", ObjectRef{KindIntegration, sampleCloud}},
 		{"roles[0].contact", ObjectRef{KindSeat, seatJane}},

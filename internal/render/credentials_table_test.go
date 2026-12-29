@@ -173,32 +173,8 @@ var credentialPositions = []credentialPosition{
 	{Tier: tierCompany, Path: "integrations.confluence.webhook_token", Sources: []credentialSource{
 		{Field: "Integration.spec.confluence.webhookTokenSecretRef", Reference: oneKey},
 	}},
-	{Tier: tierCompany, Path: "integrations.google_cloud.provisioning.federation_key", Sources: []credentialSource{
-		{Field: "Integration.spec.googleCloud.federationKeySecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.google_cloud.sign_in_client.client_secret", Sources: []credentialSource{
-		{Field: "Integration.spec.googleCloud.signInClient.clientSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.google_play.oauth.client_secret", Sources: []credentialSource{
-		{Field: "Integration.spec.googlePlay.oauth.clientSecretRef", Reference: oneKey},
-	}},
 	{Tier: tierCompany, Path: "integrations.*.settings.*", Sources: []credentialSource{
 		{Field: "Integration.spec.module.settings[].secretKeyRef", Reference: perSetting},
-	}},
-	{Tier: tierCompany, Path: "integrations.meta_ads.app_secret", Sources: []credentialSource{
-		{Field: "Integration.spec.metaAds.appSecretSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.meta_ads.read_token", Sources: []credentialSource{
-		{Field: "Integration.spec.metaAds.readTokenSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.meta_ads.operate_token", Sources: []credentialSource{
-		{Field: "Integration.spec.metaAds.operateTokenSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.meta_ads.admin_token", Sources: []credentialSource{
-		{Field: "Integration.spec.metaAds.adminTokenSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.meta_ads.admin_system_user_token", Sources: []credentialSource{
-		{Field: "Integration.spec.metaAds.adminSystemUserTokenSecretRef", Reference: oneKey},
 	}},
 	{Tier: tierCompany, Path: "integrations.atlassian.api_key", Sources: []credentialSource{
 		{Field: "Integration.spec.atlassian.apiKeySecretRef", Reference: oneKey},
