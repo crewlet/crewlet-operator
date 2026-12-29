@@ -1672,16 +1672,6 @@ const (
 	// question, which its loop asks, never the boot. Both calls lost an argument that was
 	// always 0. So no window moves.
 	replacedDatabaseRead = "v0.1.1-0.20261226210850-5beb30b0d37a"
-	// chatSendersRead is crewlet/crewlet#3828's engine, read at its merge (1ebb79264a),
-	// where who a chat message comes from is read off another data node while this one's
-	// copy of the accounts is out of service:
-	//   - startCore hands the party registry the directory that asks so, and asks it
-	//     nothing. The first registry is built with the company, once the engine has
-	//     recovered, which is past the window.
-	//   - (*stateLog).start reads which record its rows lack as it builds the runner: one
-	//     read of the node's own database, inside the recovery's seconds as each such read.
-	// So no boot window moves.
-	chatSendersRead = "v0.1.1-0.20261227051341-1ebb79264a69"
 	// nodeLogRead is crewlet/crewlet#3876's engine, read at its merge (893f2014ef),
 	// where every node keeps a copy of its own log beside its store.
 	nodeLogRead = "v0.1.1-0.20261227131922-893f2014ef2b"
