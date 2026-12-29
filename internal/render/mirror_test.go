@@ -1218,6 +1218,21 @@ const (
 	//   - startObjects takes the start's context for what follows the record from
 	//     then on, and the start waits for none of that.
 	filesFollowedRead = "v0.1.1-0.20261229090521-d4c980e09846"
+	// filesToldRead is crewlet/crewlet#4221's engine, with #4219 before it, where the
+	// fleet's record can say that every node is told of the store it names, which a
+	// node then opens whatever its own file says. No boot window moves:
+	//   - openObjectStore only says which of three it is: the broker's bucket
+	//     (openBrokerBucket, under the ceiling openObjectStore set itself), the S3
+	//     bucket of the node's own file, or one that every node is told of
+	//     (openToldBucket). For that one a start reads two credentials from the
+	//     coordination store first, both under one LookupBudget of 30 s
+	//     (bucketKeys.read). No window counts it: nothing in this engine tells a fleet
+	//     of a store yet;
+	//   - openBucketOn and openBucket are the one call that opens either kind, which
+	//     openObjectStore made itself;
+	//   - a restore asks for the broker's limit too, so what bounds that read is
+	//     storageAsked.budget, which (*Queue).budget hands the queue's own client.
+	filesToldRead = "v0.1.1-0.20261229132647-357298961282"
 	// fleetStampsRead is crewlet/crewlet#2519's head, where the tool bridge's
 	// Build and BuildOtelReceiver each take the fleet's clock their tokens are
 	// minted and judged by (crewlet's internal/fleettime): it changes no
@@ -2080,7 +2095,7 @@ var bootWindows = []string{
 // through, NewLeader), the request term every client the engine builds is
 // given (RequestTerm, API.Client), as are the pages of a pass's key index
 // (keysUnder, (*Leader).Index, sorted, (*Leader).subjectsPage,
-// (*Leader).answerTo) and the broker's limit read ((*Queue).budget); a
+// (*Leader).answerTo) and the broker's limit read (storageAsked.budget); a
 // leader read of a key of a small class, which every leader read the windows
 // count is, carries no arrival (NewLeader, newLeaderReader,
 // (*leaderReader).leaderFor), and of the classes a boot
@@ -3671,16 +3686,16 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the object store is held to the fleet's record of where the company's files are on the boot's own " +
 			"context, under no ceiling, then each store that this names is opened (whereabouts.Open)",
-		digest: "846c5c7f4142170a0c946b473a328d533d4a896c80741d41288b7fe5ab644036",
-		read:   filesFollowedRead,
+		digest: "fab0c45773af86e97530c03ef00637c0be4ccc0b40174013c6459a6bcb31fb2e",
+		read:   filesToldRead,
 	},
 	{
 		file: filesFollowedGo, name: "Open",
 		against: bootWindows,
 		decides: "a start waits for the store that new files go into under no ceiling of its own, and opens any other " +
 			"beside it, under startWait",
-		digest: "521371a0c6af43285d544e44c9e584c24c99174d549de19921a240e98ba30802",
-		read:   filesFollowedRead,
+		digest: "fcce512b7f76c9584bf83d9332e200fdaee77bbcf3fc1faf1aa76916319a36d3",
+		read:   filesToldRead,
 	},
 	{
 		file: filesFollowedGo, name: "startWait",
@@ -3692,9 +3707,45 @@ var mirrored = []mirror{
 	{
 		file: backendsGo, name: "openObjectStore",
 		against: bootWindows,
-		decides: "the nats bucket is opened under a sequence ceiling of its own, and the S3 bucket is probed",
-		digest:  "91f6a975954cdcdcb9dc8a72110aa46e2ed0e89d7977dccba1c1a333352d05e1",
-		read:    filesFollowedRead,
+		decides: "a store is the nats bucket (openBrokerBucket), the S3 bucket of the node's own file (openBucket), or " +
+			"one that every node is told of (openToldBucket)",
+		digest: "199ac506c40ebdbf4e544fc14f1a4fe992d8ab798b22eac2f13570c7e43e80e0",
+		read:   filesToldRead,
+	},
+	{
+		file: backendsGo, name: "openBrokerBucket",
+		against: bootWindows,
+		decides: "the nats bucket is sized and opened under a sequence ceiling of its own",
+		digest:  "1c934c0462245762ff5a681bcb7dfd5a9ec8358595ea60adf6fa13159fc05059",
+		read:    filesToldRead,
+	},
+	{
+		file: backendsGo, name: "openBucketOn",
+		against: bootWindows,
+		decides: "the nats bucket is opened once (natsobj.Open), on its caller's context",
+		digest:  "77a9cc723bc1938e9178d3831bc3add1e178b7901e4647f872ca4b11118fdc94",
+		read:    filesToldRead,
+	},
+	{
+		file: backendsGo, name: "openToldBucket",
+		against: bootWindows,
+		decides: "an S3 bucket that every node is told of is opened once its credentials are read (bucketKeys.read)",
+		digest:  "c4e1326044c6cecff26dde49c1c83777a889133bf1cc844d03784abc654bd3b8",
+		read:    filesToldRead,
+	},
+	{
+		file: filesRecordGo, name: "bucketKeys.read",
+		against: bootWindows,
+		decides: "both of them are read under one LookupBudget",
+		digest:  "241d4f83a0feb55eee781196024bb908333f938d4c75ecf1addb43d5003a8dd3",
+		read:    filesToldRead,
+	},
+	{
+		file: backendsGo, name: "openBucket",
+		against: bootWindows,
+		decides: "an S3 bucket is opened once, which probes it (s3obj.Open), on its caller's context",
+		digest:  "35ddadf3736488001a116ad207a80e26005a53fc1ca0adf2886f049119291f01",
+		read:    filesToldRead,
 	},
 	{
 		file: "internal/engine/core.go", name: "(*Engine).startCore",
@@ -4177,10 +4228,18 @@ var mirrored = []mirror{
 	{
 		file: "internal/queue/jetstream/budget.go", name: "(*Queue).budget",
 		against: bootWindows,
-		decides: "the broker's limit is a read asked again while nobody answers it, held to the client's " +
-			"DefaultTimeout where its caller set no deadline",
-		digest: "74484d06051c0bded564929e90293cf743dd52be86d137a5be2e1f381669da6e",
-		read:   fleetSizesRead,
+		decides: "a queue asks for the broker's limit once, with its own client and timing, on its caller's context " +
+			"(storageAsked.budget)",
+		digest: "3c13569b9858ca137ee1f97562d83f33aa3488bca2c3c0b849b7c5b80dfaffb1",
+		read:   filesToldRead,
+	},
+	{
+		file: "internal/queue/jetstream/budget.go", name: "storageAsked.budget",
+		against: bootWindows,
+		decides: "that is a read asked again while nobody answers it, held to the client's DefaultTimeout where its " +
+			"caller set no deadline",
+		digest: "393991708f4f0fddedded9afa962f4246b914f9cfef7b44290911a3e17c1b9a0",
+		read:   filesToldRead,
 	},
 	{
 		file: embeddedGo, name: "(*embeddedServer).awaitLeafReady",
