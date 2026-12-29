@@ -2,10 +2,10 @@ chat:
   typing_status: addressed
 integrations:
   google_cloud:
-    enabled: true
-    provisioning:
-      federation_key: ${K8S_NIMBUS_GOOGLE_CLOUD_FEDERATION_KEY_3VJMXJYHX6MD}
+    settings:
       identity_project: nimbus-crewlet-id
+      projects:
+      - nimbus-staging
 knowledge:
   backend: doclet
 mcp_servers:
@@ -23,6 +23,11 @@ mcp_servers:
   transport: http
   url: https://mcp.linear.app/mcp
 mission: Turn any hardware into cloud-native infrastructure.
+modules:
+  google_cloud:
+    digest: sha256:d7589c32ef466568f06dda301ab631bf0d64c0ea1dab6e6d9d8c6a7cac9dbc30
+    source: ghcr.io/crewlet/integrations/google_cloud
+    version: 0.10.0
 name: Nimbus
 policies:
 - Communicate decisions in writing.
@@ -94,7 +99,7 @@ units:
         google_cloud:
           enabled: true
           level: operator
-          projects:
+          scope:
           - nimbus-staging
       kind: agent
       llm:

@@ -155,59 +155,6 @@ type ConfluenceIntegration struct {
 	WebhookTokenSecretRef SecretKeyReference `json:"webhookTokenSecretRef,omitzero"`
 }
 
-// GoogleCloudIntegration connects a company's Google Cloud, in which the engine
-// makes one service account for each agent Seat whose
-// spec.integrations.googleCloud is enabled, in the identity project, and grants
-// it that seat's level on the projects the Seat names. The engine acts as the
-// provisioner through Workload Identity Federation, signing with a key of its
-// own whose public half the provider holds, so no service account key is ever
-// made, and it issues each agent's access token at use, for an hour, sealing
-// none. It maps onto Crewlet's integrations.google_cloud. Google Cloud delivers
-// nothing to the engine: the Integration has no webhook.
-type GoogleCloudIntegration struct {
-	// identityProject is the ID of the project kept for Crewlet's own service
-	// accounts: the provisioner, crewlet-provisioner@<identityProject>.iam.gserviceaccount.com,
-	// and every agent's account are made there. Crewlet's
-	// `provisioning.identity_project`.
-	// +required
-	// +kubebuilder:validation:MinLength=6
-	// +kubebuilder:validation:MaxLength=30
-	// +kubebuilder:validation:Pattern=`^[a-z][a-z0-9-]{4,28}[a-z0-9]$`
-	IdentityProject string `json:"identityProject,omitempty"`
-
-	// provider is the full resource name of the Workload Identity Federation
-	// provider holding the public half of the federation key,
-	// projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>.
-	// It is also the audience of every token the engine signs. Unset until
-	// the provider exists: the engine then makes no agent's account and
-	// reports the step that creates it. Crewlet's `provisioning.provider`.
-	// +optional
-	// +kubebuilder:validation:MinLength=69
-	// +kubebuilder:validation:MaxLength=144
-	// +kubebuilder:validation:Pattern=`^projects/[0-9]{1,20}/locations/global/workloadIdentityPools/[a-z0-9-]{4,32}/providers/[a-z0-9-]{4,32}$`
-	Provider string `json:"provider,omitempty"`
-
-	// atlasRead lets the atlas search what each project the provisioner
-	// reads runs (instances, databases, Cloud Run services, functions,
-	// buckets and topics), by name and type, as the service account
-	// crewlet-atlas in the identity project, which holds one permission.
-	// Unset is false. Turning it on changes the Cloud Shell block the
-	// engine's card shows: run it again. No agent depends on it. Crewlet's
-	// `provisioning.atlas_read`.
-	// +optional
-	AtlasRead *bool `json:"atlasRead,omitempty"`
-
-	// federationKeySecretRef is the Secret key holding the engine's
-	// federation key: an ES256 private key, one PKCS#8 PEM block holding a
-	// P-256 key, whose public half the provider holds. It signs nothing but
-	// a ten-minute token for the provider, and through it the engine acts as
-	// the provisioner, which can make service accounts in the identity
-	// project and grant the agents' levels. Crewlet's
-	// `provisioning.federation_key`, a credential position.
-	// +required
-	FederationKeySecretRef SecretKeyReference `json:"federationKeySecretRef,omitzero"`
-}
-
 // GrowthSpendCap is one account's two spending caps, each a decimal amount
 // in the account's own currency. It maps onto one entry of Crewlet's
 // spend.accounts. An account without both caps refuses every spend call;
@@ -390,15 +337,14 @@ type AtlassianIntegration struct {
 // is set; the Integration's kind of vendor cannot change, and a company has at
 // most one Integration per vendor (a second is reported as a conflict).
 //
-// The vendor says who creates the seats' accounts there. At Google Cloud and in
-// an Atlassian organization the engine does, with the credential the vendor
-// member references; a seat names what is minted for it at Atlassian as
-// provisioned values, and is issued its token at use at Google Cloud. At
+// The vendor says who creates the seats' accounts there. In an Atlassian
+// organization the engine does, with the credential the vendor member
+// references, and a seat names what is minted for it as provisioned values. At
 // Jira and Confluence someone else does, and each seat's credentials come
 // from Secrets its Seat references. At Meta Ads the engine makes every call itself.
 // A module says it of its own app.
-// +kubebuilder:validation:XValidation:rule="[has(self.jira), has(self.confluence), has(self.googleCloud), has(self.metaAds), has(self.atlassian), has(self.module)].filter(x, x).size() == 1",message="exactly one member (jira, confluence, googleCloud, metaAds, atlassian or module) must be set"
-// +kubebuilder:validation:XValidation:rule="has(self.jira) == has(oldSelf.jira) && has(self.confluence) == has(oldSelf.confluence) && has(self.googleCloud) == has(oldSelf.googleCloud) && has(self.metaAds) == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian) && has(self.module) == has(oldSelf.module)",message="an Integration's vendor cannot change; create another Integration"
+// +kubebuilder:validation:XValidation:rule="[has(self.jira), has(self.confluence), has(self.metaAds), has(self.atlassian), has(self.module)].filter(x, x).size() == 1",message="exactly one member (jira, confluence, metaAds, atlassian or module) must be set"
+// +kubebuilder:validation:XValidation:rule="has(self.jira) == has(oldSelf.jira) && has(self.confluence) == has(oldSelf.confluence) && has(self.metaAds) == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian) && has(self.module) == has(oldSelf.module)",message="an Integration's vendor cannot change; create another Integration"
 type IntegrationSpec struct {
 	// companyRef names the Company this integration belongs to. Immutable.
 	// +required
@@ -412,10 +358,6 @@ type IntegrationSpec struct {
 	// confluence connects Confluence.
 	// +optional
 	Confluence ConfluenceIntegration `json:"confluence,omitzero"`
-
-	// googleCloud connects a company's Google Cloud.
-	// +optional
-	GoogleCloud GoogleCloudIntegration `json:"googleCloud,omitzero"`
 
 	// metaAds connects a company's Meta ad accounts.
 	// +optional
@@ -453,7 +395,7 @@ type IntegrationStatus struct {
 	// when the company is exposed and the vendor has one:
 	// <publicBaseURL>/webhooks/<vendor> for Jira and Confluence (a Data Center instance's; Confluence Cloud delivers to
 	// <webhookURL>/<event>, a hook the engine registers per event).
-	// Google Cloud, Meta Ads and Atlassian have none.
+	// Meta Ads and Atlassian have none.
 	// For a module it is <publicBaseURL>/webhooks/<connection>, where the app
 	// delivers if the module takes events at all; one that gives each agent an
 	// address of its own takes them at <webhookURL>/<handle>.
@@ -463,7 +405,7 @@ type IntegrationStatus struct {
 	WebhookURL string `json:"webhookURL,omitempty"`
 }
 
-// Integration connects a company to a vendor (Jira, Confluence, Google Cloud, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
+// Integration connects a company to a vendor (Jira, Confluence, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
 // vendor's webhooks, and, where the engine creates the seats' accounts,
 // signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat
 // are on the Seat.

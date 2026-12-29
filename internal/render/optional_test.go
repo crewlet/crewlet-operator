@@ -271,7 +271,7 @@ func TestStartedValuesAreTheOnesTheEngineStartsWith(t *testing.T) {
 			mutate: func(in *Input) {
 				toolServer(in, optionalTavily).Spec.Shared = new(false)
 				toolServer(in, optionalTavily).Spec.SeatCredentials = []v1alpha1.MCPSeatCredential{
-					{Kind: v1alpha1.SeatCredentialAtlassian, Key: "JIRA_API_TOKEN"},
+					{Kind: v1alpha1.SeatCredentialAtlassian, Key: envJiraToken},
 				}
 				seat(in, optionalSeat).Spec.Integrations.Confluence.Enabled = new(true)
 			},
@@ -282,10 +282,10 @@ func TestStartedValuesAreTheOnesTheEngineStartsWith(t *testing.T) {
 			mutate: func(in *Input) {
 				toolServer(in, optionalTavily).Spec.Shared = new(false)
 				toolServer(in, optionalTavily).Spec.SeatCredentials = []v1alpha1.MCPSeatCredential{
-					{Kind: v1alpha1.SeatCredentialGoogleCloud, Key: "GOOGLE_OAUTH_ACCESS_TOKEN"},
+					{Kind: v1alpha1.SeatCredentialAtlassian, Key: envJiraToken},
 				}
-				seat(in, optionalSeat).Spec.Integrations.GoogleCloud.Enabled = new(false)
-				seat(in, optionalSeat).Spec.Integrations.Jira.Enabled = new(true)
+				seat(in, optionalSeat).Spec.Integrations.Jira.Enabled = new(false)
+				seat(in, optionalSeat).Spec.Integrations.Confluence.Enabled = new(false)
 			},
 			object: ObjectRef{Kind: KindMCPServer, Name: optionalTavily}, field: own,
 		},

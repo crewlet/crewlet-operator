@@ -48,7 +48,7 @@ func companyCases() []companyCase {
 	const role1 = "roles[1]"
 	return []companyCase{
 		// The example company every page of the docs uses.
-		{name: sampleCompany, advisories: with(nil, unitRole0)},
+		{name: sampleCompany, advisories: with([]advisory{advisoryModuleUnread(sampleModule)}, unitRole0)},
 		{name: caseMinimal, advisories: agentsAlone},
 		{name: "minimal-agent", advisories: with(agentsAlone, role0)},
 		{name: "org-chart", advisories: with([]advisory{advisoryGrantedToNobody}, role0)},
@@ -67,7 +67,6 @@ func companyCases() []companyCase {
 		{name: caseOptionalKeys, advisories: with([]advisory{advisoryNoUnitChannel}, unitRole0)},
 		{name: "chat"},
 		{name: "mcp-registry", advisories: agentsAlone},
-		{name: "google-cloud", advisories: with(agentsAlone, role0)},
 		{name: caseMetaAds, advisories: with(nil, role0)},
 		{name: caseModules, advisories: with([]advisory{
 			advisoryModuleUnread("board"), advisoryModuleUnread("orders"), advisoryModuleUnread("pager"), advisoryModuleUnread("rota"),
@@ -195,7 +194,6 @@ func TestCompanyEveryCredentialPosition(t *testing.T) {
 		{"integrations.confluence.token", "tenant-nimbus/confluence[token]"},
 		{"integrations.confluence.webhook_secret", "tenant-nimbus/confluence[webhookSecret]"},
 		{"integrations.confluence.webhook_token", "tenant-nimbus/confluence[webhookToken]"},
-		{"integrations.google_cloud.provisioning.federation_key", "tenant-nimbus/google-cloud[federationKey]"},
 		{"integrations.meta_ads.app_secret", "tenant-nimbus/meta-ads[appSecret]"},
 		{"integrations.meta_ads.read_token", "tenant-nimbus/meta-ads[readToken]"},
 		{"integrations.meta_ads.operate_token", "tenant-nimbus/meta-ads[operateToken]"},

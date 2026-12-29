@@ -319,50 +319,6 @@ spec:
                       rule: '!self.enabled || has(self.spaceRole) || (has(self.operations)
                         && size(self.operations) > 0) || !has(self.spaces) || size(self.spaces)
                         == 0'
-                  googleCloud:
-                    description: googleCloud is the seat's own service account on
-                      Google Cloud.
-                    properties:
-                      enabled:
-                        description: |-
-                          enabled is whether the seat has its own Google Cloud service account.
-                          False disables the account and removes its roles from every project;
-                          the account and its audit history stay, and true again enables it and
-                          grants its roles again. Crewlet's `enabled`.
-                        type: boolean
-                      level:
-                        description: |-
-                          level is what the account is granted on each of its projects. Unset is
-                          Viewer. Crewlet's `level`.
-                        enum:
-                        - Viewer
-                        - Operator
-                        - Administer
-                        type: string
-                      projects:
-                        description: |-
-                          projects are the Google Cloud project IDs the seat's level is granted
-                          on, each one prepared for Crewlet, the first also the Google Cloud
-                          CLI's default project in the seat's box. Required while the seat is on:
-                          an empty list is no project, never every project. Crewlet's
-                          `projects`.
-                        items:
-                          maxLength: 284
-                          minLength: 6
-                          pattern: ^([a-z0-9][a-z0-9.-]*[a-z0-9]:)?[a-z][a-z0-9-]{4,28}[a-z0-9]$
-                          type: string
-                        maxItems: 128
-                        type: array
-                        x-kubernetes-list-type: set
-                    required:
-                    - enabled
-                    type: object
-                    x-kubernetes-validations:
-                    - fieldPath: .projects
-                      message: 'projects is required while the seat is on: a Google
-                        Cloud agent in no project can reach nothing'
-                      rule: '!self.enabled || (has(self.projects) && size(self.projects)
-                        > 0)'
                   jira:
                     description: jira is the seat's access on Jira.
                     properties:
@@ -834,7 +790,7 @@ spec:
                   no other seat may share. They are merged
                   over its unit's, per variable. One entry per server, keyed by its
                   name. A credential of a vendor the engine provisions for the company
-                  (Google Cloud, an Atlassian organization) is never given here: the engine hands the seat's own to
+                  (an Atlassian organization) is never given here: the engine hands the seat's own to
                   that vendor's server itself, and refuses one given here, which the engine's dry run reports as Invalid on the
                   Seat. A credential given here is the seat's alone: Crewlet refuses a
                   Secret key another seat or an Integration names too. An entry holds

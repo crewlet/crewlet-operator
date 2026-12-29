@@ -120,7 +120,6 @@ has a field that fills it with a reference.
 | `integrations.confluence.token` | `Integration.spec.confluence.tokenSecretRef` | `SecretKeyReference` |
 | `integrations.confluence.webhook_secret` | `Integration.spec.confluence.webhookSecretRef` | `SecretKeyReference` |
 | `integrations.confluence.webhook_token` | `Integration.spec.confluence.webhookTokenSecretRef` | `SecretKeyReference` |
-| `integrations.google_cloud.provisioning.federation_key` | `Integration.spec.googleCloud.federationKeySecretRef` | `SecretKeyReference` |
 | `integrations.*.settings.*` | `Integration.spec.module.settings[].secretKeyRef` | one `SecretKeyReference` per setting |
 | `integrations.meta_ads.app_secret` | `Integration.spec.metaAds.appSecretSecretRef` | `SecretKeyReference` |
 | `integrations.meta_ads.read_token` | `Integration.spec.metaAds.readTokenSecretRef` | `SecretKeyReference` |
@@ -169,14 +168,10 @@ and send that to the app.
 
 ## Credentials the engine provisions
 
-An `Integration` of Google Cloud or an Atlassian organization has the engine
-create the account of each agent seat that is on the vendor (its Seat's
-`spec.integrations`), with the administrator credential the Integration
-references, and mint the account's credential itself. At Google Cloud the
-account is a service account, and the engine seals no credential for it: it
-issues the account's access token at use, for an hour, as
-`GOOGLE_CLOUD_ACCESS_TOKEN_<HANDLE>`, and writes it into the seat's box as a
-file the Google Cloud CLI reads, so no Seat names it. That value never exists in
+An `Integration` of an Atlassian organization has the engine create the account
+of each agent seat that is on the vendor (its Seat's `spec.integrations`), with
+the administrator credential the Integration references, and mint the account's
+credential itself. That value never exists in
 a Secret, and no document says where it goes: the engine seals it under a name
 it derives for the seat, `<VENDOR>_<FIELD>_<HANDLE>` (see
 [below](#names-in-the-engines-secret-store)), and hands it to the vendor's tool

@@ -800,16 +800,14 @@ Crewlet looks for it.
 | Integration | Tool server | Runtime | In the image |
 |---|---|---|---|
 | Jira, Confluence, an Atlassian organization | [`mcp-atlassian`](https://pypi.org/project/mcp-atlassian/), from PyPI, one server for both products | Python | `/usr/local/bin/mcp-atlassian` |
-| Google Cloud | Google's managed remote servers, one per product ([below](#google-cloud)) | none: `transport: HTTP` | nothing; the Google Cloud CLI in the seat's box, where its runs use it |
 | Meta Ads | none: the engine's own tools make every call, with the company's system user; Meta's own Ads MCP server is refused beside it ([Meta Ads](integrations.md#meta-ads)) | none | nothing |
 
 The servers below write their settings out as values ([Settings and
 credentials](#settings-and-credentials)). Each seat's own credential reaches its
 instance of a server one of two ways, as [Connecting
 Integrations](integrations.md) shows for each vendor: where the engine
-provisions the vendor (Google Cloud, an Atlassian organization) the engine hands
-the server the credential it minted or issued for the seat, and the Seat names
-none; everywhere else the seat gives its own Secret in its `spec.mcp`.
+provisions the vendor (an Atlassian organization) the engine hands the server the
+credential it minted for the seat, and the Seat names none; everywhere else the seat gives its own Secret in its `spec.mcp`.
 
 The engine knows which variable or header each server below reads a seat's
 credential under, by its command or its address. A per-seat server it does
@@ -825,8 +823,8 @@ spec:                       # MCPServer atlassian
     - {kind: Atlassian, field: Email, key: JIRA_USERNAME}
 ```
 
-Each entry names the integration (`Atlassian` or `GoogleCloud`), for Atlassian
-which of the account's two credentials (`Token` or `Email`), the variable
+Each entry names the integration (`Atlassian`), which of the account's two
+credentials (`Token` or `Email`), the variable
 (Stdio) or header (HTTP) the server reads it under, and an optional `prefix`
 such as `"Bearer "`. It names no credential: the engine gives each seat's
 instance that seat's own. A shared server acts as no seat and takes none. Such a
@@ -873,42 +871,6 @@ an empty `value` in the server's `env` beside the two settings: it takes a
 product's variable, empty too, in place of the pod's, and the engine names
 the four in its `empty_env_vars` warning, which here is expected
 ([its source at 0.23.1](https://github.com/sooperset/mcp-atlassian/blob/v0.23.1/src/mcp_atlassian/utils/proxy.py)).
-
-### Google Cloud
-
-```yaml
-apiVersion: crewlet.ai/v1alpha1
-kind: MCPServer
-metadata:
-  name: google-cloud-monitoring
-spec:
-  companyRef: {name: acme}
-  transport: HTTP
-  shared: false
-  url: https://monitoring.googleapis.com/mcp
-```
-
-Google runs one remote server per product, so nothing goes into the image. The
-engine recognises each by its host and sends each seat's instance an
-`Authorization: Bearer` header with the access token it issues the seat's
-service account at use, for an hour ([Google Cloud](integrations.md#google-cloud)).
-Declare a per-seat `MCPServer` for each product the agents use, named as
-Crewlet's catalogue names it:
-
-| `MCPServer` | `url` |
-|---|---|
-| `google-cloud-monitoring` | `https://monitoring.googleapis.com/mcp` |
-| `google-cloud-logging` | `https://logging.googleapis.com/mcp` |
-| `google-cloud-compute` | `https://compute.googleapis.com/mcp` |
-| `google-cloud-gke` | `https://container.googleapis.com/mcp` |
-| `google-cloud-run` | `https://run.googleapis.com/mcp` |
-| `google-cloud-sql` | `https://sqladmin.googleapis.com/mcp` |
-| `google-cloud-storage` | `https://storage.googleapis.com/storage/mcp` |
-| `google-cloud-resource-manager` | `https://cloudresourcemanager.googleapis.com/mcp` |
-
-A server answers on a project only where the product's API is enabled there,
-and only for an agent holding MCP Tool User on it, which every level grants.
-What an agent can do through it is what its level grants on the project.
 
 ## A community registry
 
