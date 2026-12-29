@@ -1174,7 +1174,7 @@ const (
 	// installed module since, and with them goes a tool server's value that is a
 	// seat's credential at a vendor: Reach grants every server by its access,
 	// and resolveServer lays a seat's block over the server's own values alone.
-	noAtlassianRead = "v0.1.1-0.20261229050620-eb74af7ed5d8"
+	noAtlassianRead = "v0.1.1-0.20261229110121-614c885fd385"
 	// fleetSettingsRead is crewlet/crewlet#3988's engine, where an administrator of
 	// a company sets the streams' copies and the event age for all its nodes. A boot
 	// reads both before it makes its streams, under the ceiling that those are made
