@@ -173,9 +173,6 @@ var credentialPositions = []credentialPosition{
 	{Tier: tierCompany, Path: "integrations.confluence.webhook_token", Sources: []credentialSource{
 		{Field: "Integration.spec.confluence.webhookTokenSecretRef", Reference: oneKey},
 	}},
-	{Tier: tierCompany, Path: "integrations.google_cloud.provisioning.federation_key", Sources: []credentialSource{
-		{Field: "Integration.spec.googleCloud.federationKeySecretRef", Reference: oneKey},
-	}},
 	{Tier: tierCompany, Path: "integrations.*.settings.*", Sources: []credentialSource{
 		{Field: "Integration.spec.module.settings[].secretKeyRef", Reference: perSetting},
 	}},

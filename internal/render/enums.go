@@ -309,25 +309,8 @@ func provisionedField(f v1alpha1.ProvisionedField) string {
 // seatCredentialKind maps onto the integration's name in Crewlet's
 // seat_credentials.
 func seatCredentialKind(k v1alpha1.SeatCredentialKind) string {
-	switch k {
-	case v1alpha1.SeatCredentialAtlassian:
+	if k == v1alpha1.SeatCredentialAtlassian {
 		return VendorAtlassian
-	case v1alpha1.SeatCredentialGoogleCloud:
-		return VendorGoogleCloud
-	}
-	return ""
-}
-
-// googleCloudLevel maps onto a seat's Google Cloud level. Unset maps to
-// nothing, which Crewlet reads as viewer.
-func googleCloudLevel(l v1alpha1.GoogleCloudLevel) string {
-	switch l {
-	case v1alpha1.GoogleCloudLevelViewer:
-		return "viewer"
-	case v1alpha1.GoogleCloudLevelOperator:
-		return "operator"
-	case v1alpha1.GoogleCloudLevelAdminister:
-		return "administer"
 	}
 	return ""
 }

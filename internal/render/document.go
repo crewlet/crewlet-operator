@@ -187,11 +187,10 @@ type setupStepDoc struct {
 }
 
 type integrationsDoc struct {
-	Jira                 *jiraDoc        `json:"jira,omitempty"`
-	Confluence           *confluenceDoc  `json:"confluence,omitempty"`
-	GoogleCloud          *googleCloudDoc `json:"google_cloud,omitempty"`
-	Atlassian            *atlassianDoc   `json:"atlassian,omitempty"`
-	CheckIntervalSeconds int32           `json:"check_interval_seconds,omitempty"`
+	Jira                 *jiraDoc       `json:"jira,omitempty"`
+	Confluence           *confluenceDoc `json:"confluence,omitempty"`
+	Atlassian            *atlassianDoc  `json:"atlassian,omitempty"`
+	CheckIntervalSeconds int32          `json:"check_interval_seconds,omitempty"`
 	// Connections are the connected modules, by the connection's name.
 	Connections map[string]connectionDoc `json:"-"`
 }
@@ -214,18 +213,6 @@ type confluenceDoc struct {
 	Token         string `json:"token"`
 	WebhookSecret string `json:"webhook_secret,omitempty"`
 	WebhookToken  string `json:"webhook_token,omitempty"`
-}
-
-type googleCloudDoc struct {
-	Enabled      bool                       `json:"enabled"`
-	Provisioning googleCloudProvisioningDoc `json:"provisioning"`
-}
-
-type googleCloudProvisioningDoc struct {
-	IdentityProject string `json:"identity_project"`
-	Provider        string `json:"provider,omitempty"`
-	AtlasRead       bool   `json:"atlas_read,omitempty"`
-	FederationKey   string `json:"federation_key"`
 }
 
 type growthSpendDoc struct {
@@ -415,9 +402,8 @@ type placementDoc struct {
 // every block: a block is a stored setting, never inferred from what else the
 // seat holds.
 type roleIntegrationsDoc struct {
-	Jira        *roleJiraDoc        `json:"jira,omitempty"`
-	Confluence  *roleConfluenceDoc  `json:"confluence,omitempty"`
-	GoogleCloud *roleGoogleCloudDoc `json:"google_cloud,omitempty"`
+	Jira       *roleJiraDoc       `json:"jira,omitempty"`
+	Confluence *roleConfluenceDoc `json:"confluence,omitempty"`
 	// Connections are the seat's part in the connected modules.
 	Connections map[string]roleConnectionDoc `json:"-"`
 }
@@ -433,10 +419,4 @@ type roleConfluenceDoc struct {
 	SpaceRole  string   `json:"space_role,omitempty"`
 	Operations []string `json:"operations,omitempty"`
 	Spaces     []string `json:"spaces,omitempty"`
-}
-
-type roleGoogleCloudDoc struct {
-	Enabled  bool     `json:"enabled"`
-	Level    string   `json:"level,omitempty"`
-	Projects []string `json:"projects,omitempty"`
 }

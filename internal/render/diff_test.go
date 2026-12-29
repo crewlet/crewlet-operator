@@ -304,7 +304,7 @@ func addModules(t *testing.T, e *enginetest.Engine, in *Input) {
 				t.Fatal(err)
 			}
 		}
-		m.Digest = e.AddModule(t, definition, products)
+		m.Source, m.Digest = "", e.AddModule(t, definition, products)
 	}
 }
 
@@ -338,11 +338,14 @@ func roundTrips(t *testing.T, in *Input) {
 // the edit and that the document attributes it to the Seat.
 func TestDiffFindsAnEditMadeThroughTheEngine(t *testing.T) {
 	t.Parallel()
-	doc, err := Company(companyCaseNamed(t, sampleCompany).input(t))
+	e := enginetest.Start(t)
+	in := companyCaseNamed(t, sampleCompany).input(t)
+	addModules(t, e, in)
+	doc, err := Company(in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := enginetest.Start(t).Client()
+	client := e.Client()
 	first := applyAndRead(t, client, engine.ApplyRequest{Document: doc.YAML, Summary: contractSummary, CreateOnly: true})
 
 	edited := bytes.Replace(first.Document, []byte("goal: Keep CI green and deploys boring."), []byte("goal: Ship faster."), 1)

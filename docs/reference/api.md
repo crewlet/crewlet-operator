@@ -1921,84 +1921,6 @@ _Appears in:_
 | `people` _integer_ | people is every person in the company's directory but a retired one:<br />the engine's people. |  | Minimum: 0 <br />Required: \{\} <br /> |
 
 
-#### GoogleCloudIntegration
-
-
-
-GoogleCloudIntegration connects a company's Google Cloud, in which the engine
-makes one service account for each agent Seat whose
-spec.integrations.googleCloud is enabled, in the identity project, and grants
-it that seat's level on the projects the Seat names. The engine acts as the
-provisioner through Workload Identity Federation, signing with a key of its
-own whose public half the provider holds, so no service account key is ever
-made, and it issues each agent's access token at use, for an hour, sealing
-none. It maps onto Crewlet's integrations.google_cloud. Google Cloud delivers
-nothing to the engine: the Integration has no webhook.
-
-
-
-_Appears in:_
-- [IntegrationSpec](#integrationspec)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `identityProject` _string_ | identityProject is the ID of the project kept for Crewlet's own service<br />accounts: the provisioner, crewlet-provisioner@<identityProject>.iam.gserviceaccount.com,<br />and every agent's account are made there. Crewlet's<br />`provisioning.identity_project`. |  | MaxLength: 30 <br />MinLength: 6 <br />Pattern: `^[a-z][a-z0-9-]\{4,28\}[a-z0-9]$` <br />Required: \{\} <br /> |
-| `provider` _string_ | provider is the full resource name of the Workload Identity Federation<br />provider holding the public half of the federation key,<br />projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>.<br />It is also the audience of every token the engine signs. Unset until<br />the provider exists: the engine then makes no agent's account and<br />reports the step that creates it. Crewlet's `provisioning.provider`. |  | MaxLength: 144 <br />MinLength: 69 <br />Pattern: `^projects/[0-9]\{1,20\}/locations/global/workloadIdentityPools/[a-z0-9-]\{4,32\}/providers/[a-z0-9-]\{4,32\}$` <br />Optional: \{\} <br /> |
-| `atlasRead` _boolean_ | atlasRead lets the atlas search what each project the provisioner<br />reads runs (instances, databases, Cloud Run services, functions,<br />buckets and topics), by name and type, as the service account<br />crewlet-atlas in the identity project, which holds one permission.<br />Unset is false. Turning it on changes the Cloud Shell block the<br />engine's card shows: run it again. No agent depends on it. Crewlet's<br />`provisioning.atlas_read`. |  | Optional: \{\} <br /> |
-| `federationKeySecretRef` _[SecretKeyReference](#secretkeyreference)_ | federationKeySecretRef is the Secret key holding the engine's<br />federation key: an ES256 private key, one PKCS#8 PEM block holding a<br />P-256 key, whose public half the provider holds. It signs nothing but<br />a ten-minute token for the provider, and through it the engine acts as<br />the provisioner, which can make service accounts in the identity<br />project and grant the agents' levels. Crewlet's<br />`provisioning.federation_key`, a credential position. |  | Required: \{\} <br /> |
-
-
-#### GoogleCloudLevel
-
-_Underlying type:_ _string_
-
-GoogleCloudLevel is what a seat's Google Cloud service account is granted on
-each of its projects, least access first. It maps onto Crewlet's level
-(Viewer `viewer`, Operator `operator`, Administer `administer`). Viewer
-reads the project, Compute, GKE, Cloud Run, Cloud SQL, DNS, buckets, metrics
-and logs, and calls Google's MCP tools; Operator adds restarting and scaling
-VMs, pods and Cloud SQL, running Cloud Run jobs, editing alerting and reading
-and writing Cloud Storage objects; Administer adds managing VMs, networks,
-firewalls, clusters, Cloud SQL, DNS and buckets, which can leave access
-behind in them, and granting it needs a fresh sign-in on the dashboard.
-
-_Validation:_
-- Enum: [Viewer Operator Administer]
-
-_Appears in:_
-- [GoogleCloudSeatIntegration](#googlecloudseatintegration)
-
-| Field | Description |
-| --- | --- |
-| `Viewer` |  |
-| `Operator` |  |
-| `Administer` |  |
-
-
-#### GoogleCloudSeatIntegration
-
-
-
-GoogleCloudSeatIntegration is a seat's own service account on Google Cloud.
-It maps onto Crewlet's role integrations.google_cloud and needs the
-company's Google Cloud Integration, under which the engine makes the
-account in the identity project, grants it the seat's level on each of
-its projects, and issues its access token at use, for an hour, which it
-hands to the seat's Google Cloud tool servers and writes into the seat's box
-for the Google Cloud CLI itself.
-
-
-
-_Appears in:_
-- [SeatIntegrations](#seatintegrations)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `enabled` _boolean_ | enabled is whether the seat has its own Google Cloud service account.<br />False disables the account and removes its roles from every project;<br />the account and its audit history stay, and true again enables it and<br />grants its roles again. Crewlet's `enabled`. |  | Required: \{\} <br /> |
-| `level` _[GoogleCloudLevel](#googlecloudlevel)_ | level is what the account is granted on each of its projects. Unset is<br />Viewer. Crewlet's `level`. |  | Enum: [Viewer Operator Administer] <br />Optional: \{\} <br /> |
-| `projects` _string array_ | projects are the Google Cloud project IDs the seat's level is granted<br />on, each one prepared for Crewlet, the first also the Google Cloud<br />CLI's default project in the seat's box. Required while the seat is on:<br />an empty list is no project, never every project. Crewlet's<br />`projects`. |  | MaxItems: 128 <br />items:MaxLength: 284 <br />items:MinLength: 6 <br />items:Pattern: `^([a-z0-9][a-z0-9.-]*[a-z0-9]:)?[a-z][a-z0-9-]\{4,28\}[a-z0-9]$` <br />Optional: \{\} <br /> |
-
-
 #### GrowthSpend
 
 
@@ -2290,11 +2212,11 @@ _Appears in:_
 
 
 
-Integration connects a company to a vendor (Jira, Confluence, Google Cloud or
-an Atlassian organization) or to a module it installed: the company-wide
-settings, the credentials that verify the vendor's webhooks, and, where the
-engine creates the seats' accounts, the credential it does so with.
-Credentials that belong to one seat are on the Seat.
+Integration connects a company to a vendor (Jira, Confluence or an Atlassian
+organization) or to a module it installed: the company-wide settings, the
+credentials that verify the vendor's webhooks, and, where the engine creates
+the seats' accounts, the credential it does so with. Credentials that belong
+to one seat are on the Seat.
 
 
 
@@ -2317,10 +2239,9 @@ IntegrationSpec connects a company to one vendor. Exactly one vendor member
 is set; the Integration's kind of vendor cannot change, and a company has at
 most one Integration per vendor (a second is reported as a conflict).
 
-The vendor says who creates the seats' accounts there. At Google Cloud and in
-an Atlassian organization the engine does, with the credential the vendor
-member references; a seat names what is minted for it at Atlassian as
-provisioned values, and is issued its token at use at Google Cloud. At
+The vendor says who creates the seats' accounts there. In an Atlassian
+organization the engine does, with the credential the vendor member
+references, and a seat names what is minted for it as provisioned values. At
 Jira and Confluence someone else does, and each seat's credentials come
 from Secrets its Seat references. A module says it of its own app.
 
@@ -2334,7 +2255,6 @@ _Appears in:_
 | `companyRef` _[CompanyReference](#companyreference)_ | companyRef names the Company this integration belongs to. Immutable. |  | Required: \{\} <br /> |
 | `jira` _[JiraIntegration](#jiraintegration)_ | jira connects Jira. |  | Optional: \{\} <br /> |
 | `confluence` _[ConfluenceIntegration](#confluenceintegration)_ | confluence connects Confluence. |  | Optional: \{\} <br /> |
-| `googleCloud` _[GoogleCloudIntegration](#googlecloudintegration)_ | googleCloud connects a company's Google Cloud. |  | Optional: \{\} <br /> |
 | `atlassian` _[AtlassianIntegration](#atlassianintegration)_ | atlassian connects an Atlassian Cloud organization. |  | Optional: \{\} <br /> |
 | `module` _[ModuleIntegration](#moduleintegration)_ | module connects an integration the company installed, one its<br />Company's spec.modules lists. |  | Optional: \{\} <br /> |
 
@@ -2355,7 +2275,7 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Accepted (the Company exists and has no other<br />Integration for the vendor), ResolvedRefs (every Secret key exists),<br />Applied (the integration is in the revision the engine runs) and<br />Healthy (the engine's own check of the vendor passes). |  | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `observedGeneration` _integer_ | observedGeneration is the metadata.generation this status describes. |  | Minimum: 1 <br />Optional: \{\} <br /> |
-| `webhookURL` _string_ | webhookURL is the company-wide URL the vendor delivers webhooks to,<br />when the company is exposed and the vendor has one:<br /><publicBaseURL>/webhooks/<vendor> for Jira and Confluence (a Data Center instance's; Confluence Cloud delivers to<br /><webhookURL>/<event>, a hook the engine registers per event).<br />Google Cloud and Atlassian have none.<br />For a module it is <publicBaseURL>/webhooks/<connection>, where the app<br />delivers if the module takes events at all; one that gives each agent an<br />address of its own takes them at <webhookURL>/<handle>. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `webhookURL` _string_ | webhookURL is the company-wide URL the vendor delivers webhooks to,<br />when the company is exposed and the vendor has one:<br /><publicBaseURL>/webhooks/<vendor> for Jira and Confluence (a Data Center instance's; Confluence Cloud delivers to<br /><webhookURL>/<event>, a hook the engine registers per event).<br />Atlassian has none.<br />For a module it is <publicBaseURL>/webhooks/<connection>, where the app<br />delivers if the module takes events at all; one that gives each agent an<br />address of its own takes them at <webhookURL>/<handle>. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 
 
 #### IssueReportsSettings
@@ -3028,7 +2948,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `kind` _[SeatCredentialKind](#seatcredentialkind)_ | kind is the integration whose seat credential the server reads.<br />Crewlet's `kind`. |  | Enum: [Atlassian GoogleCloud] <br />Required: \{\} <br /> |
+| `kind` _[SeatCredentialKind](#seatcredentialkind)_ | kind is the integration whose seat credential the server reads.<br />Crewlet's `kind`. |  | Enum: [Atlassian] <br />Required: \{\} <br /> |
 | `field` _[SeatCredentialField](#seatcredentialfield)_ | field is which of the account's credentials: an Atlassian account's<br />Token or Email. Unset is the integration's credential itself, an<br />Atlassian account's Token. Crewlet's `field`. |  | Enum: [Token Email] <br />Optional: \{\} <br /> |
 | `key` _string_ | key is the variable (Stdio) or header (HTTP) the server reads it<br />under, which the server's transport decides. Crewlet's `key`. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9!#$%&'*+.^_\|~-]+$` <br />Required: \{\} <br /> |
 | `prefix` _string_ | prefix is text the value follows, such as "Bearer " for an<br />Authorization header. Crewlet's `prefix`. |  | MaxLength: 32 <br />MinLength: 1 <br />Optional: \{\} <br /> |
@@ -4329,10 +4249,10 @@ _Underlying type:_ _string_
 
 SeatCredentialKind is an integration whose per-seat credential a tool
 server can read. It maps onto Crewlet's seat_credentials[].kind (Atlassian
-is `atlassian`, GoogleCloud `google_cloud`).
+is `atlassian`).
 
 _Validation:_
-- Enum: [Atlassian GoogleCloud]
+- Enum: [Atlassian]
 
 _Appears in:_
 - [MCPSeatCredential](#mcpseatcredential)
@@ -4340,7 +4260,6 @@ _Appears in:_
 | Field | Description |
 | --- | --- |
 | `Atlassian` |  |
-| `GoogleCloud` |  |
 
 
 #### SeatCredentialSource
@@ -4404,7 +4323,6 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `jira` _[JiraSeatIntegration](#jiraseatintegration)_ | jira is the seat's access on Jira. |  | Optional: \{\} <br /> |
 | `confluence` _[ConfluenceSeatIntegration](#confluenceseatintegration)_ | confluence is the seat's access on Confluence. |  | Optional: \{\} <br /> |
-| `googleCloud` _[GoogleCloudSeatIntegration](#googlecloudseatintegration)_ | googleCloud is the seat's own service account on Google Cloud. |  | Optional: \{\} <br /> |
 | `modules` _[ModuleSeatIntegration](#moduleseatintegration) array_ | modules is the seat's part in the modules the company connected, by<br />the connection's name. |  | MaxItems: 100 <br />Optional: \{\} <br /> |
 
 
@@ -4745,7 +4663,7 @@ _Appears in:_
 | `manages` _[ManagedReference](#managedreference) array_ | manages names the seats and units this seat manages; a unit stands<br />for every seat in it and below it. Crewlet's `manages`, which names a<br />Seat by its handle and a Unit by its metadata.name, the Unit's key; a<br />key that is also a seat's handle reads as the seat, so a Unit named so<br />is refused here as a Conflict. |  | MaxItems: 64 <br />Optional: \{\} <br /> |
 | `tokenBudget` _[TokenBudget](#tokenbudget)_ | tokenBudget caps the tokens this seat may spend per window, on top of<br />the Company's caps. Crewlet refuses a window below<br />turn_engine.executor_min_budget_tokens (Crewlet's default unless the<br />Company's spec.engineConfig sets turn_engine) on an Agent seat: an<br />executor launch needs that much of the window left, so the seat would<br />never launch one. The refusal comes from the engine's dry run, Invalid<br />on the Seat. Crewlet's `token_budget`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `llm` _[SeatLLM](#seatllm)_ | llm is the model providers the seat runs on. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
-| `mcp` _[MCPCredentials](#mcpcredentials) array_ | mcp are the seat's own tool-server credentials, which make it act as<br />itself on each server, and its own settings, such as the path of a cache<br />no other seat may share. They are merged<br />over its unit's, per variable. One entry per server, keyed by its<br />name. A credential of a vendor the engine provisions for the company<br />(Google Cloud, an Atlassian organization) is never given here: the engine hands the seat's own to<br />that vendor's server itself, and refuses one given here, which the engine's dry run reports as Invalid on the<br />Seat. A credential given here is the seat's alone: Crewlet refuses a<br />Secret key another seat or an Integration names too. An entry holds<br />values for a server that reaches the seat (the MCPServer's access) and<br />grants nothing: one for a server that does not reach it is refused the<br />same way, unless the server is named<br />atlassian, jira or confluence, which Crewlet reads itself. Crewlet's<br />`mcp_env`, a credential position. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
+| `mcp` _[MCPCredentials](#mcpcredentials) array_ | mcp are the seat's own tool-server credentials, which make it act as<br />itself on each server, and its own settings, such as the path of a cache<br />no other seat may share. They are merged<br />over its unit's, per variable. One entry per server, keyed by its<br />name. A credential of a vendor the engine provisions for the company<br />(an Atlassian organization) is never given here: the engine hands the seat's own to<br />that vendor's server itself, and refuses one given here, which the engine's dry run reports as Invalid on the<br />Seat. A credential given here is the seat's alone: Crewlet refuses a<br />Secret key another seat or an Integration names too. An entry holds<br />values for a server that reaches the seat (the MCPServer's access) and<br />grants nothing: one for a server that does not reach it is refused the<br />same way, unless the server is named<br />atlassian, jira or confluence, which Crewlet reads itself. Crewlet's<br />`mcp_env`, a credential position. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 | `mcpLimits` _[MCPLimit](#mcplimit) array_ | mcpLimits narrow the tool servers granted to this seat: a server<br />turned off for it, a tool held at Approve or Blocked. One entry per<br />server, keyed by its name. They never widen a grant: the seat is held<br />to the strictest of its own limits, every enclosing unit's and the<br />MCPServer's own. Agent seats only. Crewlet's `mcp_limits`, which the<br />engine lets the seat's lead narrow and only an administrator lift. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 | `sandbox` _[SeatSandbox](#seatsandbox)_ | sandbox is the seat's own settings for its executor's box, which runs<br />whether or not it is set. Unset takes the Company's spec.sandbox alone.<br />Agent seats only. Crewlet's `sandbox`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `placement` _[SeatPlacement](#seatplacement)_ | placement is where the seat runs. Unset runs it in the Company's<br />spec.topology.defaultSeatPool. |  | Optional: \{\} <br /> |
@@ -4837,7 +4755,6 @@ appears in the company document, in a pod template or in any status.
 _Appears in:_
 - [AtlassianIntegration](#atlassianintegration)
 - [ConfluenceIntegration](#confluenceintegration)
-- [GoogleCloudIntegration](#googlecloudintegration)
 - [HarnessAuth](#harnessauth)
 - [JiraIntegration](#jiraintegration)
 - [ModuleSetting](#modulesetting)

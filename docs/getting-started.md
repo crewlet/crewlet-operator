@@ -378,6 +378,6 @@ bin/kind delete cluster --name crewlet
 - [How the Operator Models a Company](concepts/overview.md) — the kinds, and how they become one document
 - [Running Seats on a Harness](guides/harnesses.md) — the image with the harness, and how each harness signs in
 - [Supplying Credentials](guides/credentials.md) — the Secret behind each credential
-- [Connecting Integrations](guides/integrations.md) — Jira, Google Cloud and the
-  other vendors, and installed modules such as Slack's
+- [Connecting Integrations](guides/integrations.md) — Jira and the other
+  vendors, and installed modules such as Slack's
 - [Troubleshooting](guides/troubleshooting.md) — every condition and reason an object reports

@@ -255,7 +255,7 @@ const (
 	msgStdioOnly                   = "args and env apply to transport Stdio only"
 	msgHTTPURL                     = "url is required with transport HTTP and not allowed with Stdio"
 	msgOneVendor                   = "exactly one member (jira, confluence, " +
-		"googleCloud, atlassian or module) " +
+		"atlassian or module) " +
 		"must be set"
 	msgCompanyRefFrozen = "companyRef is immutable"
 	msgVendorFrozen     = "an Integration's vendor cannot change"

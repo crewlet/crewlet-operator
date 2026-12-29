@@ -192,7 +192,7 @@ func TestMCPServerValidation(t *testing.T) {
 			mutate: asHTTP(func(s *v1.MCPServer) {
 				s.Spec.Shared = new(false)
 				s.Spec.SeatCredentials = []v1.MCPSeatCredential{
-					{Kind: v1.SeatCredentialGoogleCloud, Key: headerAuthorization, Prefix: "Bearer "},
+					{Kind: v1.SeatCredentialAtlassian, Key: headerAuthorization, Prefix: "Bearer "},
 				}
 			}),
 		},
@@ -222,7 +222,7 @@ func TestMCPServerValidation(t *testing.T) {
 			name: "a grant on a server reading a vendor's seat credential is refused",
 			mutate: func(s *v1.MCPServer) {
 				s.Spec.Shared = new(false)
-				s.Spec.SeatCredentials = []v1.MCPSeatCredential{{Kind: v1.SeatCredentialGoogleCloud, Key: envWikiToken}}
+				s.Spec.SeatCredentials = []v1.MCPSeatCredential{{Kind: v1.SeatCredentialAtlassian, Key: envWikiToken}}
 				s.Spec.Access = &v1.MCPServerAccess{SeatRefs: []v1.LocalObjectReference{{Name: "pm"}}}
 			},
 			want: msgAccessSeatCredentials,
@@ -233,7 +233,7 @@ func TestMCPServerValidation(t *testing.T) {
 			name: "an empty grant on a server reading a vendor's seat credential is refused",
 			mutate: func(s *v1.MCPServer) {
 				s.Spec.Shared = new(false)
-				s.Spec.SeatCredentials = []v1.MCPSeatCredential{{Kind: v1.SeatCredentialGoogleCloud, Key: envWikiToken}}
+				s.Spec.SeatCredentials = []v1.MCPSeatCredential{{Kind: v1.SeatCredentialAtlassian, Key: envWikiToken}}
 				s.Spec.Access = &v1.MCPServerAccess{}
 			},
 			want: msgAccessSeatCredentials,
@@ -278,19 +278,9 @@ func TestMCPServerValidation(t *testing.T) {
 		{
 			name: "seat credentials on a shared server are refused",
 			mutate: func(s *v1.MCPServer) {
-				s.Spec.SeatCredentials = []v1.MCPSeatCredential{{Kind: v1.SeatCredentialGoogleCloud, Key: envWikiToken}}
+				s.Spec.SeatCredentials = []v1.MCPSeatCredential{{Kind: v1.SeatCredentialAtlassian, Key: envWikiToken}}
 			},
 			want: "seatCredentials applies to a server with shared false",
-		},
-		{
-			name: "a field of an integration other than Atlassian is refused",
-			mutate: func(s *v1.MCPServer) {
-				s.Spec.Shared = new(false)
-				s.Spec.SeatCredentials = []v1.MCPSeatCredential{
-					{Kind: v1.SeatCredentialGoogleCloud, Field: v1.SeatCredentialToken, Key: envWikiToken},
-				}
-			},
-			want: "field applies to Atlassian",
 		},
 		{
 			name: "an integration with no seat credential is refused",
@@ -306,7 +296,7 @@ func TestMCPServerValidation(t *testing.T) {
 				s.Spec.Shared = new(false)
 				s.Spec.SeatCredentials = []v1.MCPSeatCredential{
 					{Kind: v1.SeatCredentialAtlassian, Field: v1.SeatCredentialToken, Key: headerAuthorization},
-					{Kind: v1.SeatCredentialGoogleCloud, Key: headerLower},
+					{Kind: v1.SeatCredentialAtlassian, Field: v1.SeatCredentialEmail, Key: headerLower},
 				}
 			}),
 			want: "seatCredentials names each header once",
@@ -316,7 +306,7 @@ func TestMCPServerValidation(t *testing.T) {
 			mutate: func(s *v1.MCPServer) {
 				s.Spec.Shared = new(false)
 				s.Spec.SeatCredentials = []v1.MCPSeatCredential{
-					{Kind: v1.SeatCredentialGoogleCloud, Key: envWikiToken, Prefix: "${PREFIX}"},
+					{Kind: v1.SeatCredentialAtlassian, Key: envWikiToken, Prefix: "${PREFIX}"},
 				}
 			},
 			want: "prefix may not hold a ${NAME} reference",
