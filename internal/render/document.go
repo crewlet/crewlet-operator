@@ -191,7 +191,6 @@ type integrationsDoc struct {
 	Confluence           *confluenceDoc  `json:"confluence,omitempty"`
 	GoogleCloud          *googleCloudDoc `json:"google_cloud,omitempty"`
 	MetaAds              *metaAdsDoc     `json:"meta_ads,omitempty"`
-	GooglePlay           *googlePlayDoc  `json:"google_play,omitempty"`
 	Atlassian            *atlassianDoc   `json:"atlassian,omitempty"`
 	CheckIntervalSeconds int32           `json:"check_interval_seconds,omitempty"`
 	// Connections are the connected modules, by the connection's name.
@@ -221,7 +220,6 @@ type confluenceDoc struct {
 type googleCloudDoc struct {
 	Enabled      bool                       `json:"enabled"`
 	Provisioning googleCloudProvisioningDoc `json:"provisioning"`
-	SignInClient *googleOAuthClientDoc      `json:"sign_in_client,omitempty"`
 }
 
 type googleCloudProvisioningDoc struct {
@@ -229,11 +227,6 @@ type googleCloudProvisioningDoc struct {
 	Provider        string `json:"provider,omitempty"`
 	AtlasRead       bool   `json:"atlas_read,omitempty"`
 	FederationKey   string `json:"federation_key"`
-}
-
-type googleOAuthClientDoc struct {
-	ClientID     string `json:"client_id"`
-	ClientSecret string `json:"client_secret"`
 }
 
 type growthSpendDoc struct {
@@ -261,17 +254,6 @@ type metaAdsDoc struct {
 	BusinessID           string          `json:"business_id,omitempty"`
 	AdAccounts           []string        `json:"ad_accounts,omitempty"`
 	Spend                *growthSpendDoc `json:"spend,omitempty"`
-}
-
-// googlePlayDoc holds no credential: the seats sign in as the growth
-// identities the Google Cloud connection makes them.
-type googlePlayDoc struct {
-	Enabled           bool                  `json:"enabled"`
-	Apps              []string              `json:"apps,omitempty"`
-	DeveloperAccounts []string              `json:"developer_accounts,omitempty"`
-	ReportsBuckets    []string              `json:"reports_buckets,omitempty"`
-	OAuth             *googleOAuthClientDoc `json:"oauth,omitempty"`
-	Approvers         []string              `json:"approvers,omitempty"`
 }
 
 type atlassianDoc struct {
@@ -454,7 +436,6 @@ type roleIntegrationsDoc struct {
 	Confluence  *roleConfluenceDoc  `json:"confluence,omitempty"`
 	GoogleCloud *roleGoogleCloudDoc `json:"google_cloud,omitempty"`
 	MetaAds     *roleMetaAdsDoc     `json:"meta_ads,omitempty"`
-	GooglePlay  *roleGooglePlayDoc  `json:"google_play,omitempty"`
 	// Connections are the seat's part in the connected modules.
 	Connections map[string]roleConnectionDoc `json:"-"`
 }
@@ -484,10 +465,4 @@ type roleMetaAdsDoc struct {
 	AdAccounts        []string `json:"ad_accounts,omitempty"`
 	BusinessResources bool     `json:"business_resources,omitempty"`
 	Identity          string   `json:"identity,omitempty"`
-}
-
-type roleGooglePlayDoc struct {
-	Enabled bool     `json:"enabled"`
-	Level   string   `json:"level,omitempty"`
-	Apps    []string `json:"apps,omitempty"`
 }

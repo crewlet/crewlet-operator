@@ -254,8 +254,8 @@ const (
 	msgStdioCommand                = "command is required with transport Stdio and not allowed with HTTP"
 	msgStdioOnly                   = "args and env apply to transport Stdio only"
 	msgHTTPURL                     = "url is required with transport HTTP and not allowed with Stdio"
-	msgOneVendor                   = "exactly one member (jira, " +
-		"confluence, googleCloud, googlePlay, metaAds, atlassian or module) " +
+	msgOneVendor                   = "exactly one member (jira, confluence, " +
+		"googleCloud, metaAds, atlassian or module) " +
 		"must be set"
 	msgCompanyRefFrozen = "companyRef is immutable"
 	msgVendorFrozen     = "an Integration's vendor cannot change"

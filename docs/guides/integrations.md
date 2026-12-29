@@ -1,7 +1,7 @@
 # Connecting Integrations
 
 An Integration connects a company to one vendor: Jira, Confluence, Google Cloud,
-Google Play, Meta Ads, or an Atlassian Cloud organization. It also connects a
+Meta Ads, or an Atlassian Cloud organization. It also connects a
 [module](#modules): an integration somebody published, which the company
 installs.
 
@@ -56,7 +56,6 @@ seat's credential comes from:
 | Atlassian Cloud organization | a service account each, made by the engine | minted by the engine into its own store, under a name it gives it for the seat |
 | Google Cloud | a service account each, made by the engine | none is kept: the engine issues an access token at use, for an hour |
 | Jira or Confluence without an Atlassian organization | made by someone else: a person, or a platform's own flow | a Secret its Seat references, the seat's alone |
-| Google Play | the identity the Google Cloud Integration makes it | none to name: it signs in as that identity |
 | Meta Ads | none, but a seat's own where its `identity` is `Own` | none in a Secret: the engine makes every call itself ([Meta Ads](#meta-ads)) |
 | A module | the module says it | the module says it ([Modules](#modules)) |
 
@@ -132,10 +131,6 @@ spec:                       # Seat sre
       enabled: true
       level: Operate                               # unset is Read
       adAccounts: ["act_1112223333"]
-    googlePlay:
-      enabled: true
-      level: Operate                               # unset is Read
-      apps: ["com.acme.app"]
 ```
 
 - **`enabled` is a stored setting, and every block states it.** A vendor with no
@@ -146,12 +141,11 @@ spec:                       # Seat sre
   keeps its author and turning it back on needs nobody (but at a module whose
   app only a person lets an agent into, such as Slack's). At Google Cloud
   `false` disables the seat's service account and removes its roles from every
-  project; the account and its audit history stay. At Google Play `false` takes
-  the seat's access away at once, and turns its Google growth identity off. At
-  Meta Ads no Secret holds a token of the seat's, so `false` stops the engine
-  making its calls, and gives up the seat's own identity where its `identity` is
-  `Own`. Removing the account is a separate, confirmed action in the engine's
-  dashboard, offered only while the seat is off.
+  project; the account and its audit history stay. At Meta Ads no Secret holds a
+  token of the seat's, so `false` stops the engine making its calls, and gives
+  up the seat's own identity where its `identity` is `Own`. Removing the account
+  is a separate, confirmed action in the engine's dashboard, offered only while
+  the seat is off.
 - **Access is in the vendor's own terms.** Each field takes the identifier
   the vendor's API takes, shown in the engine's dashboard under the vendor's
   exact name:
@@ -162,17 +156,15 @@ spec:                       # Seat sre
   | Confluence | `spaceRole`: a space role id, where the site has role-based access; `operations` (`read:space`, `create:page`) where it does not | `spaces`, by key, among those a Unit's or a Seat's `spec.space` names |
   | Google Cloud | `level`: `Viewer` (read the project, Compute, GKE, Cloud Run, Cloud SQL, DNS, buckets, metrics and logs, and call Google's MCP tools), `Operator` (Viewer, plus restarting and scaling VMs, pods and Cloud SQL, running Cloud Run jobs, editing alerting and reading and writing Cloud Storage objects) or `Administer` (Operator, plus managing VMs, networks, firewalls, clusters, Cloud SQL, DNS and buckets); unset is `Viewer` | `projects`, by project ID, each one prepared for Crewlet; at least one while the seat is on |
   | Meta Ads | `level`: `Read` (ad accounts, campaigns, ad sets, ads, creatives, audiences and insights), `Operate` (Read, plus, at once, a change that raises no spend and shows nobody anything new, such as a pause or a lowered budget or bid, and asking an administrator for any spend or anything customers see) or `Administer` (Operate, plus asking for account changes and deletes); unset is `Read` | `adAccounts`, each `act_` and its digits or its digits alone, among the Integration's `adAccounts` where it lists them, at least one while the seat is on; `businessResources: true` for what no ad account owns; `identity: Own` for calls as the seat's own system user, unset or `Company` the company's |
-  | Google Play | `level`: `Read` (reviews, listings, releases, products, vitals and reports, nothing changed), `Operate` (Read, plus draft releases, halted rollouts, tester groups and draft products made at once, and asking an administrator to approve each review reply, listing change, release, price and refund) or `Administer` (Operate, plus asking an administrator to approve user, access, key, deletion and other irreversible changes); unset is `Read` | `apps`, by package name, within the Integration's `apps` where it lists them; at least one while the seat is on |
 
   While a seat is on, its access is required: a Jira `projectRole` where the
   seat lists `projects`, and a Confluence `spaceRole` or `operations` where it
   lists `spaces` (with neither, the seat holds the product's access alone); a
-  Google Cloud, Google Play or Meta Ads `level` may be left unset, which is the
-  vendor's least access, and a Google Cloud seat names at least one of its
-  `projects`, a Google Play seat one of its `apps`, and a Meta Ads seat one of
-  its `adAccounts`, since an empty list is none, never every one. A fixed set
-  (Google Cloud's, Google Play's and Meta Ads' levels) is checked when the Seat
-  is written, and so is each required field; a scope outside the company's reach
+  Google Cloud or Meta Ads `level` may be left unset, which is the vendor's
+  least access, and a Google Cloud seat names at least one of its `projects`,
+  and a Meta Ads seat one of its `adAccounts`, since an empty list is none,
+  never every one. A fixed set (Google Cloud's and Meta Ads' levels) is checked
+  when the Seat is written, and so is each required field; a scope outside the company's reach
   is refused by the engine's dry run, `Invalid` on the Seat. A role read live
   from the vendor (Jira's project roles, Confluence's space roles) is checked by
   the engine on every pass, and one the vendor no longer has is reported, never
@@ -183,9 +175,9 @@ spec:                       # Seat sre
   "Keep the vendor's setting" and "Keep off" offers are changes to the Seat;
   "Turn back on", which acts at the vendor, still runs. Whoever may write a Seat
   grants any role it names, the administration ones included (Jira
-  Administrators, Confluence Admin, Google Cloud `Operator` and `Administer`,
-  Google Play `Operate` and `Administer`), which the dashboard gates behind a
-  fresh sign-in: hold the Seat to the same review with RBAC.
+  Administrators, Confluence Admin, Google Cloud `Operator` and `Administer`),
+  which the dashboard gates behind a fresh sign-in: hold the Seat to the same
+  review with RBAC.
 - **A credential is the engine's where the engine provisions the vendor, and the
   seat's own Secret where it does not.** Under an Integration of Google Cloud or
   an Atlassian organization, the engine mints the seat's credential, seals it
@@ -194,9 +186,7 @@ spec:                       # Seat sre
   to the vendor's per-seat tool server itself, under the variable or header the
   server reads. The Seat names none, in `spec.mcp` or in `spec.integrations`,
   and Crewlet refuses one it names there: the refusal comes from the engine's
-  dry run, `Invalid` on the Seat. At Google Play there is no credential to name:
-  the seat signs in as its Google growth identity, whose tokens the engine mints
-  inside itself at use. For Jira and Confluence without an Atlassian
+  dry run, `Invalid` on the Seat. For Jira and Confluence without an Atlassian
   organization the seat's credential is a Secret its Seat references, in
   `spec.integrations` or `spec.mcp`, and the Secret key is the seat's alone:
   Crewlet refuses one another seat or an Integration names too. There `enabled`
@@ -219,7 +209,6 @@ exact address its vendor delivers to, `<publicBaseURL>/webhooks/<vendor>`:
 | Atlassian | none: the organization is where accounts are made | — |
 | Google Cloud | none: the engine only makes the seats' service accounts and issues their tokens | nobody |
 | Meta Ads | none: the engine only makes the agents' calls | nobody |
-| Google Play | none: agents reach it through the engine's own tools | nobody |
 | A module | `status.webhookURL`, `<publicBaseURL>/webhooks/<connection>`, and per agent, where the module gives each agent an app of its own, `<webhookURL>/<handle>` | the engine where the module registers its webhook; you otherwise |
 
 Without a public address an Integration whose vendor delivers webhooks
@@ -337,9 +326,6 @@ spec:
     provider: projects/123456789012/locations/global/workloadIdentityPools/crewlet/providers/crewlet-engine
     atlasRead: false                            # true lets the atlas search what each project runs
     federationKeySecretRef: {name: acme-google-cloud, key: federationKey}
-    signInClient:                               # optional: the OAuth client every Google sign-in is made as
-      clientID: 123456789012-abc123def456.apps.googleusercontent.com
-      clientSecretRef: {name: google-oauth, key: clientSecret}
 ```
 
 No service account key is ever made. The engine signs in as the provisioner
@@ -386,14 +372,6 @@ role in; the engine then lists what those projects run for the
 [atlas](https://github.com/crewlet/crewlet/blob/main/docs/integrations/google-cloud.md#see-more-in-atlas-what-each-project-runs).
 One step: set it and run the block again. To undo it, set it back to `false`
 and delete the `crewlet-atlas` service account.
-
-`signInClient` is optional: the company's own OAuth client, which the Play
-Console admin who adds agents' identities signs in as where the [Google
-Play](#google-play) Integration names no `oauth` of its own. Make it as that
-section describes. `clientSecretRef` is its one credential. Name a client here
-or in that Integration's `oauth`, never the same one in both. Changing
-`signInClient.clientID` ends the sign-in made as it, and the admin signs in
-again.
 
 For every agent seat that is on Google Cloud, the engine makes the seat's own
 service account, grants it the seat's level on each of its `projects`, and
@@ -534,115 +512,6 @@ Crewlet's
 lists what each token and each level may do, the agents' tools, how a change
 is classed, and the limits Meta sets.
 
-## Google Play
-
-```yaml
-apiVersion: crewlet.ai/v1alpha1
-kind: Integration
-metadata:
-  name: google-play
-spec:
-  companyRef: {name: acme}
-  googlePlay:
-    apps: ["com.acme.app", "com.acme.reader"]   # unset is every app an agent's identity is invited to
-    developerAccounts: ["5732191048837265001"]   # accounts whose users and permissions may be asked about
-    reportsBuckets: ["pubsite_prod_rev_5732191048837265001"]  # each account's monthly reports bucket
-    oauth:                                      # optional: a client for this sign-in alone, in place of signInClient
-      clientID: 123456789012-abc123def456.apps.googleusercontent.com
-      clientSecretRef: {name: google-oauth, key: clientSecret}
-    approverRefs:                               # Human Seats an agent's held acts are routed to first
-      - name: jane
-```
-
-Google Play holds no agent's credential, and the engine creates nothing there:
-each agent signs in as its own Google growth identity, a service account the
-engine makes in the identity project of the company's [Google
-Cloud](#google-cloud) Integration, and the engine mints its tokens inside itself
-at use, so none reaches an agent's box. Agents reach the Google Play Android
-Developer API, the Play Developer Reporting API and the monthly reports: reviews
-and replies, store listings and images, releases and staged rollouts, testers,
-in-app products and subscriptions, orders and refunds, vitals and the developer
-account's users. The Integration needs that Google Cloud Integration, and the
-engine's dry run refuses it without one, `Invalid` on this Integration. No
-project needs preparing for it. Setting it up:
-
-1. Apply this Integration beside the Google Cloud one, then run the Cloud
-   Shell block on the engine's Google Cloud card again: it turns on the
-   Google Play Android Developer and Developer Reporting APIs in the identity
-   project and makes the company reader, the identity the engine reads the
-   company's figures and the monthly reports as.
-2. Invite the company reader's email, shown on the engine's Google Play
-   card, in Play Console (Users and permissions) with View app information
-   for all apps, and View financial data for the financial reports.
-3. Turn agents on in their Seats, each with its apps, and set up each agent's
-   identity in its box on the engine's Agents tab: invite its email with the
-   permissions its level needs on those apps, or press Add it for me once a
-   Play Console admin has signed in. The engine checks each agent's access on
-   every pass, and the agent reads Needs you until it passes.
-
-A Play Console admin who signs in on the engine's dashboard lets the engine
-add each agent's identity to its apps itself, in the developer account
-`developerAccounts` names that holds each app. The sign-in is made as the
-Google Cloud Integration's `signInClient`, or as `oauth` where the Integration
-names one, which overrides it; with neither, a person invites each identity.
-The sign-in signs no agent's call. `oauth` is optional, its `clientSecretRef`
-the Integration's one credential. No other field of the company may reference
-that Secret key, `signInClient` included: the engine's dry run refuses one,
-`Invalid` on the object that names it.
-
-To make the client, turn on the Google Play Android Developer API in a Google
-Cloud project the company controls and make an OAuth client of type Web
-application there. Add the engine's callback,
-`<publicBaseURL>/webhooks/mcp-oauth`, as an authorized redirect URI, and publish
-the consent screen (or make the app Internal on Google Workspace): an external
-app left in Testing loses its sign-in after seven days. The sign-in returns to
-the engine's public address, so it needs the Company exposed ([Choose how
-webhooks arrive](exposure.md#choose-how-webhooks-arrive)): with
-`exposure.webhooks.mode: None` its only address is the in-cluster one, which no
-browser reaches and Google does not accept as a redirect. Google renews a
-sign-in only for the client it was made as, so changing the client's ID ends it.
-
-`apps` narrows what agents may be given: at most 200, each an Android package
-name (`com.acme.app`) of at most 150 characters. Unset, an agent may be given
-any app its identity is invited to. `developerAccounts` names, by the digits
-after `/developers/` in a Play Console address, at most 20 developer accounts
-whose users and permissions an agent at `Administer` may ask to change, and
-whose account-wide reports an agent that reaches every listed app may read.
-`reportsBuckets` names each account's monthly reports bucket, at most 20, as
-Play Console's Download reports page copies it without `gs://`
-(`pubsite_prod_rev_` and digits). `approverRefs` names the Human Seats an
-agent's held acts are routed to first: a review reply, a listing or image
-change, a release that reaches users, a price or offer, a refund, and user,
-access, key, tax and irreversible changes. Only an administrator answers one,
-at a fresh sign-in, and with no approvers every administrator is asked. A
-Seat there that does not exist, or an Agent seat, holds the document
-(`RefNotFound`, `AgentSeat`), as Crewlet refuses an approver that is not a
-person's seat.
-
-For every agent seat that is on Google Play, the engine holds each call to
-the seat's level and apps before Google is asked:
-
-```yaml
-spec:                       # Seat mobile-lead
-  integrations:
-    googlePlay:
-      enabled: true
-      level: Operate                            # unset is Read
-      apps: ["com.acme.app"]
-```
-
-The seat holds its level in every app it names. A seat that is on names at
-least one app, each within the Integration's `apps` where it lists them; the
-engine's dry run refuses another, `Invalid` on the Seat. The Play Console
-permissions a person gives the agent's identity on each app are Google's own
-ceiling beside it, and a call needs both. Building and uploading releases
-stays with Expo or your pipeline: the agents promote, roll out and halt the
-version codes they upload.
-
-The agents reach Google Play through the engine's own tools, so it needs no
-`MCPServer`. Crewlet's
-[Google Play page](https://github.com/crewlet/crewlet/blob/main/docs/integrations/google-play.md)
-lists every tool, what each level may do, and the permission each needs.
 
 ## Modules
 

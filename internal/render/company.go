@@ -886,11 +886,8 @@ const (
 	VendorGoogleCloud = "google_cloud"
 	// VendorMetaAds is spelled with an underscore, as Crewlet's integrations
 	// block and seat lane spell it.
-	VendorMetaAds = "meta_ads"
-	// VendorGooglePlay is spelled with an underscore too, as Crewlet's
-	// integrations block and its seat access lane spell it.
-	VendorGooglePlay = "google_play"
-	VendorAtlassian  = "atlassian"
+	VendorMetaAds   = "meta_ads"
+	VendorAtlassian = "atlassian"
 )
 
 // Vendor is the vendor an Integration connects: the key of the block of
@@ -909,8 +906,6 @@ func Vendor(in *v1alpha1.Integration) string {
 		return VendorGoogleCloud
 	case spec.MetaAds.AppID != "":
 		return VendorMetaAds
-	case spec.GooglePlay != nil:
-		return VendorGooglePlay
 	}
 	return VendorAtlassian
 }
@@ -966,24 +961,10 @@ func (r *renderer) integration(doc *integrationsDoc, in *v1alpha1.Integration) {
 				AtlasRead:       g.AtlasRead != nil && *g.AtlasRead,
 				FederationKey:   ref(g.FederationKeySecretRef),
 			},
-			SignInClient: r.googleClient(g.SignInClient),
 		}
 	case VendorAtlassian:
 		a := &spec.Atlassian
 		doc.Atlassian = &atlassianDoc{OrgID: a.OrgID, APIKey: ref(a.APIKeySecretRef)}
-	default:
-		r.growthIntegration(doc, in)
-	}
-}
-
-// growthIntegration renders one growth Integration's block into doc: a lane
-// whose agents reach the vendor through the engine's own tools, as a Google
-// growth identity or in calls the engine makes itself. integration hands it
-// every vendor it does not render itself.
-func (r *renderer) growthIntegration(doc *integrationsDoc, in *v1alpha1.Integration) {
-	spec := &in.Spec
-	ref := r.secretRef
-	switch Vendor(in) {
 	case VendorMetaAds:
 		m := &spec.MetaAds
 		doc.MetaAds = &metaAdsDoc{
@@ -999,26 +980,7 @@ func (r *renderer) growthIntegration(doc *integrationsDoc, in *v1alpha1.Integrat
 			AdAccounts:           m.AdAccounts,
 			Spend:                growthSpend(m.Spend),
 		}
-	case VendorGooglePlay:
-		g := spec.GooglePlay
-		doc.GooglePlay = &googlePlayDoc{
-			Enabled:           true,
-			Apps:              g.Apps,
-			DeveloperAccounts: g.DeveloperAccounts,
-			ReportsBuckets:    g.ReportsBuckets,
-			OAuth:             r.googleClient(g.OAuth),
-			Approvers:         r.approvers(in, "googlePlay", g.ApproverRefs),
-		}
 	}
-}
-
-// googleClient is an OAuth client a Google sign-in is made as, nil where the
-// Integration names none.
-func (r *renderer) googleClient(c v1alpha1.GoogleOAuthClient) *googleOAuthClientDoc {
-	if c.ClientID == "" {
-		return nil
-	}
-	return &googleOAuthClientDoc{ClientID: c.ClientID, ClientSecret: r.secretRef(c.ClientSecretRef)}
 }
 
 // growthApprovers renders a growth Integration's approvers (Meta Ads') as the
@@ -1055,14 +1017,13 @@ func growthSpend(s v1alpha1.GrowthSpend) *growthSpendDoc {
 	return doc
 }
 
-// approvers renders a growth Integration's approvers: the handles of the
-// Human seats refs, its member's approverRefs, name. Every growth product
-// routes held acts the same way: Crewlet refuses an approver that is not a
+// approvers renders a module Integration's approvers: the handles of the
+// Human seats its approverRefs name. Crewlet refuses an approver that is not a
 // person's seat on every write, and a Seat that does not exist has no handle.
-func (r *renderer) approvers(in *v1alpha1.Integration, member string, refs []v1alpha1.LocalObjectReference) []string {
+func (r *renderer) approvers(in *v1alpha1.Integration) []string {
 	var out []string
-	for i, ref := range refs {
-		field := fmt.Sprintf("spec.%s.approverRefs[%d].name", member, i)
+	for i, ref := range in.Spec.Module.ApproverRefs {
+		field := fmt.Sprintf("spec.module.approverRefs[%d].name", i)
 		switch s := r.seats[ref.Name]; {
 		case s == nil:
 			r.errs.notFound(EngineRefuses, KindIntegration, in.Name, field, r.noSeat(ref.Name))
