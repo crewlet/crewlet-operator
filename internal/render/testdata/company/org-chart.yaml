@@ -103,7 +103,8 @@ units:
       lead: smith
       name: Alloys Squad
       roles:
-      - handle: smith
+      - email: forge@acme.example
+        handle: smith
         kind: agent
         manages:
         - welder
@@ -111,7 +112,8 @@ units:
         placement:
           labels:
             crewlet.ai/pool: data
-      - handle: welder
+      - email: forge@acme.example
+        handle: welder
         kind: agent
         name: welder
         placement:
