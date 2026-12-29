@@ -626,7 +626,7 @@ func TestAPauseGoesBeforeTheCredentials(t *testing.T) {
 	}
 	get(req.NamespacedName, company)
 	get(ana, seat)
-	company.Spec.Modules = []crewletaiv1alpha1.CompanyModule{{Name: signInPager, Version: "0.1.0", Digest: e.AddModule(t, []byte(askedModule))}}
+	company.Spec.Modules = []crewletaiv1alpha1.CompanyModule{{Name: signInPager, Version: "0.1.0", Digest: e.AddModule(t, []byte(askedModule), nil)}}
 	seat.Spec.Integrations.Modules = []crewletaiv1alpha1.ModuleSeatIntegration{{Connection: signInPager, Enabled: new(true),
 		Settings: []crewletaiv1alpha1.ModuleSetting{{Name: signInKey, SecretKeyRef: crewletaiv1alpha1.SecretKeyReference{Name: signInSecret, Key: signInKey}}}}}
 	token := &corev1.Secret{Namespace: req.Namespace, Name: signInSecret, Data: map[string][]byte{signInKey: []byte(signInValue)}}
