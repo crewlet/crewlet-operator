@@ -51,8 +51,6 @@ func trackerBackend(t v1alpha1.TrackerSettings) string {
 	switch t.Backend {
 	case v1alpha1.TrackerWorklet:
 		return "worklet"
-	case v1alpha1.TrackerJira:
-		return "jira"
 	case v1alpha1.TrackerModule:
 		return t.Connection
 	case v1alpha1.TrackerNone:
@@ -65,8 +63,6 @@ func knowledgeBackend(k *v1alpha1.KnowledgeSettings) string {
 	switch k.Backend {
 	case v1alpha1.KnowledgeDoclet:
 		return "doclet"
-	case v1alpha1.KnowledgeConfluence:
-		return "confluence"
 	case v1alpha1.KnowledgeModule:
 		return k.Connection
 	case v1alpha1.KnowledgeNone:
@@ -279,42 +275,6 @@ func secondFactor(f v1alpha1.SecondFactor) string {
 	return ""
 }
 
-// provisionedVendor maps onto the vendor's name in the engine's own name for a
-// credential it mints, which is also the key of its integrations block.
-func provisionedVendor(v v1alpha1.ProvisionedVendor) string {
-	if v == v1alpha1.ProvisionedAtlassian {
-		return VendorAtlassian
-	}
-	return ""
-}
-
-// The fields of the engine's own names for the credentials it mints.
-const (
-	sealedToken = "TOKEN"
-	sealedEmail = "EMAIL"
-)
-
-// provisionedField maps onto the field in the engine's own name for a
-// credential it mints.
-func provisionedField(f v1alpha1.ProvisionedField) string {
-	switch f {
-	case v1alpha1.ProvisionedToken:
-		return sealedToken
-	case v1alpha1.ProvisionedEmail:
-		return sealedEmail
-	}
-	return ""
-}
-
-// seatCredentialKind maps onto the integration's name in Crewlet's
-// seat_credentials.
-func seatCredentialKind(k v1alpha1.SeatCredentialKind) string {
-	if k == v1alpha1.SeatCredentialAtlassian {
-		return VendorAtlassian
-	}
-	return ""
-}
-
 // moduleIdentity is whose account an agent works with at a module's app, "" for unset.
 func moduleIdentity(i v1alpha1.ModuleIdentity) string {
 	switch i {
@@ -322,18 +282,6 @@ func moduleIdentity(i v1alpha1.ModuleIdentity) string {
 		return "own"
 	case v1alpha1.ModuleIdentityCompany:
 		return "company"
-	}
-	return ""
-}
-
-// seatCredentialField maps onto the field of Crewlet's seat_credentials,
-// which is the field of the engine's own name for the credential.
-func seatCredentialField(f v1alpha1.SeatCredentialField) string {
-	switch f {
-	case v1alpha1.SeatCredentialToken:
-		return sealedToken
-	case v1alpha1.SeatCredentialEmail:
-		return sealedEmail
 	}
 	return ""
 }

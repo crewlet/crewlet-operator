@@ -75,8 +75,8 @@ that is someone else's (`NameConflict`) as harm beyond the object.
 
 ## Consequences
 
-A seat pinned to a pool the Company does not declare and a provisioned
-credential nothing provisions yet no longer hold the rest of the company. The
+A seat pinned to a pool the Company does not declare does not hold the rest of
+the company. The
 cost is that a reported finding can sit unnoticed by a health check that reads
 only the Company's `Ready`, which is why it is on the affected object's own
 `Ready` where it stops the object entirely, and why each comes with an event. A
@@ -90,7 +90,5 @@ parent), so the basis belongs to the place, not the reason. The obvious
 alternative, holding every finding, makes the whole company's next revision
 depend on its least-configured seat; the other obvious one, writing what the
 render can and leaving the rest out, writes a company nobody asked for. This
-record supersedes one clause of ADR-0004's decision, that a seat names a
-provisioned value only while its vendor's Integration provisions: such a seat is
-now applied and reported (`NoProvisioner`). It does not decide which conditions
+record does not decide which conditions
 exist, nor how the engine treats a refused run.

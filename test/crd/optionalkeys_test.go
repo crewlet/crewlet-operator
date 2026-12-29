@@ -92,20 +92,14 @@ func TestMCPServerOptionalKeysValidation(t *testing.T) {
 }
 
 // TestSeatSandboxOptionalKeysValidation covers a Seat's spec.sandbox
-// optionalKeys: a variable of its env, read from a Secret or provisioned, and
+// optionalKeys: a variable of its env, and
 // nothing else, which would leave nothing out.
 func TestSeatSandboxOptionalKeysValidation(t *testing.T) {
 	sandbox := func(keys ...string) func(*v1.Seat) {
 		return func(s *v1.Seat) {
 			s.Spec.Sandbox = v1.SeatSandbox{
 				Env: []v1.SeatEnvVar{
-					{Name: envDatabaseURL, ValueFrom: seatFromSecret("ana-sandbox", "database")},
-					{
-						Name: envJiraToken,
-						ValueFrom: v1.SeatCredentialSource{Provisioned: v1.ProvisionedCredential{
-							Vendor: v1.ProvisionedAtlassian, Field: v1.ProvisionedToken,
-						}},
-					},
+					{Name: envDatabaseURL, ValueFrom: fromSecret("ana-sandbox", "database")},
 				},
 				OptionalKeys: keys,
 			}
@@ -113,7 +107,6 @@ func TestSeatSandboxOptionalKeysValidation(t *testing.T) {
 	}
 	runCreateCases(t, seat, []createCase[*v1.Seat]{
 		{name: "a variable read from a Secret is accepted", mutate: sandbox(envDatabaseURL)},
-		{name: "a provisioned variable is accepted", mutate: sandbox(envJiraToken)},
 		{name: "a variable env does not hold is refused", mutate: sandbox("PROXY_URL"), want: msgOptionalSeatEnv},
 		{
 			name:   "an optional key with no env is refused",

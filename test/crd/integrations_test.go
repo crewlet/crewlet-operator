@@ -6,15 +6,6 @@ import (
 	v1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
 )
 
-// The messages of the rules over a vendor's own fields.
-const (
-	msgOneSite      = "url and cloudID are two ways to name one site: give one"
-	msgSeatSource   = "exactly one of secretKeyRef and provisioned must be set"
-	msgURLScheme    = "url must be an absolute URL starting with http:// or https://"
-	msgURLReference = "url may not hold a ${NAME} reference"
-	msgSiteURL      = "siteURL must be an absolute URL starting with http:// or https://"
-)
-
 // modulePager is the module the cases connect, settingRegion a question of its
 // form, and moduleBudget an account at its app that the company caps.
 const (
@@ -35,520 +26,137 @@ const msgModuleBackend = "connection is required with backend Module and not all
 // moduleApprover is the approver a module's fullest case names.
 const moduleApprover = "omar"
 
-// nameUpperCaseURL names the case that offers a vendor's url with its scheme
-// in upper case: Crewlet reads a vendor's scheme as written and refuses
-// HTTPS://, so the API does too, rather than admit an Integration the engine
-// will not apply.
-const nameUpperCaseURL = "a url with an upper-case scheme is refused"
-
-// The case name, the refusals and the zone several cases repeat.
-const (
-	// secondVendorRefused names the case that sets another vendor beside
-	// the one a vendor's cases are about.
-	secondVendorRefused = "a second vendor beside it is refused"
-	nimbusZone          = "nimbus.example"
-)
-
 // accountCap is both caps of the account id, in euros.
 func accountCap(id string) v1.GrowthSpendCap {
 	return v1.GrowthSpendCap{Account: id, Currency: "EUR", PerChange: "50.00", Daily: "200"}
-}
-
-// The names the vendor fixtures share.
-const (
-	siteCloudID = "4f3e2d1c-0b9a"
-)
-
-// vendorIntegration is the smallest valid Integration of one vendor, set by
-// member.
-func vendorIntegration(member func(*v1.IntegrationSpec)) func(namespace, name string) *v1.Integration {
-	return func(namespace, name string) *v1.Integration {
-		i := moduleIntegration(namespace, name)
-		i.Spec.Module = v1.ModuleIntegration{}
-		member(&i.Spec)
-		return i
-	}
-}
-
-func moduleMember(s *v1.IntegrationSpec) {
-	s.Module = v1.ModuleIntegration{Name: modulePager}
 }
 
 func moduleSetting(setting *v1.ModuleSetting) func(*v1.Integration) {
 	return func(i *v1.Integration) { i.Spec.Module.Settings = []v1.ModuleSetting{*setting} }
 }
 
-func jiraMember(s *v1.IntegrationSpec) {
-	s.Jira = v1.JiraIntegration{URL: "https://jira.example.com", TokenSecretRef: secretKey("jira", "token")}
-}
-
-func confluenceMember(s *v1.IntegrationSpec) {
-	s.Confluence = v1.ConfluenceIntegration{CloudID: siteCloudID, TokenSecretRef: secretKey("confluence", "token")}
-}
-
-func atlassianMember(s *v1.IntegrationSpec) {
-	s.Atlassian = v1.AtlassianIntegration{OrgID: "1a2b3c4d-5e6f", APIKeySecretRef: secretKey("atlassian", "apiKey")}
-}
-
-func TestIntegrationVendors(t *testing.T) {
-	type vendor struct {
-		name   string
-		member func(*v1.IntegrationSpec)
-		cases  []createCase[*v1.Integration]
-	}
-	for _, v := range []vendor{
+// TestModuleIntegrations covers what an Integration says of the module it
+// connects.
+func TestModuleIntegrations(t *testing.T) {
+	runCreateCases(t, moduleIntegration, []createCase[*v1.Integration]{
+		{name: "the smallest one is accepted"},
 		{
-			name: "Jira", member: jiraMember,
-			cases: []createCase[*v1.Integration]{
-				{
-					name: "on Cloud by its id, with every setting",
-					mutate: func(i *v1.Integration) {
-						i.Spec.Jira.URL = ""
-						i.Spec.Jira.CloudID = siteCloudID
-						i.Spec.Jira.SiteURL = "https://nimbus.atlassian.net"
-						i.Spec.Jira.Email = "admin@nimbus.example"
-						i.Spec.Jira.WebhookSecretRef = secretKey("jira", "webhookSecret")
-						i.Spec.Jira.WebhookName = companyName
-					},
-				},
-				{
-					name:   "a site the Atlassian organization discovers",
-					mutate: func(i *v1.Integration) { i.Spec.Jira.URL = "" },
-				},
-				{
-					name:   "a url and a cloudID are refused",
-					mutate: func(i *v1.Integration) { i.Spec.Jira.CloudID = siteCloudID },
-					want:   msgOneSite,
-				},
-				{
-					name:   "a siteURL that is no URL is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Jira.SiteURL = "nimbus.atlassian.net" },
-					want:   msgSiteURL,
-				},
-				{
-					name:   nameUpperCaseURL,
-					mutate: func(i *v1.Integration) { i.Spec.Jira.URL = "HTTP://jira.example.com" },
-					want:   msgURLScheme,
-				},
-				{
-					name:   "a siteURL with an upper-case scheme is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Jira.SiteURL = "HTTPS://nimbus.atlassian.net" },
-					want:   msgSiteURL,
-				},
-				{
-					name:   "a siteURL naming a variable of the engine is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Jira.SiteURL = "https://${JIRA_HOST}" },
-					want:   "siteURL" + msgReference,
-				},
-				{
-					name:   "a webhook name naming a variable of the engine is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Jira.WebhookName = "nimbus-${HOOK}" },
-					want:   "webhookName" + msgReference,
-				},
-			},
-		},
-		{
-			name: "Confluence", member: confluenceMember,
-			cases: []createCase[*v1.Integration]{
-				{
-					name: "with its webhook credentials",
-					mutate: func(i *v1.Integration) {
-						i.Spec.Confluence.WebhookSecretRef = secretKey("confluence", "webhookSecret")
-						i.Spec.Confluence.WebhookTokenSecretRef = secretKey("confluence", "webhookToken")
-					},
-				},
-				{
-					name:   "a url and a cloudID are refused",
-					mutate: func(i *v1.Integration) { i.Spec.Confluence.URL = "https://wiki.example.com" },
-					want:   msgOneSite,
-				},
-				{
-					name:   "no token is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Confluence.TokenSecretRef = v1.SecretKeyReference{} },
-					want:   "spec.confluence.tokenSecretRef: Required value",
-				},
-				{
-					name:   "a siteURL is accepted",
-					mutate: func(i *v1.Integration) { i.Spec.Confluence.SiteURL = "https://nimbus.atlassian.net" },
-				},
-				{
-					name:   "a siteURL that is no URL is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Confluence.SiteURL = "nimbus.atlassian.net" },
-					want:   msgSiteURL,
-				},
-				{
-					name:   "a siteURL with an upper-case scheme is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Confluence.SiteURL = "HTTPS://nimbus.atlassian.net" },
-					want:   msgSiteURL,
-				},
-				{
-					name: nameUpperCaseURL,
-					mutate: func(i *v1.Integration) {
-						i.Spec.Confluence.CloudID = ""
-						i.Spec.Confluence.URL = "HTTPS://wiki.example.com"
-					},
-					want: msgURLScheme,
-				},
-				{
-					name:   "a siteURL naming a variable of the engine is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Confluence.SiteURL = "https://${WIKI_HOST}" },
-					want:   "siteURL" + msgReference,
-				},
-			},
-		},
-		{
-			name: "Atlassian", member: atlassianMember,
-			cases: []createCase[*v1.Integration]{
-				{
-					name:   "no organization key is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Atlassian.APIKeySecretRef = v1.SecretKeyReference{} },
-					want:   "spec.atlassian.apiKeySecretRef: Required value",
-				},
-			},
-		},
-		{
-			name: "a module", member: moduleMember,
-			cases: []createCase[*v1.Integration]{
-				{
-					name: "with an answer of every kind, a connection and an approver",
-					mutate: func(i *v1.Integration) {
-						i.Spec.Module.Connection = modulePagerUS
-						i.Spec.Module.ApproverRefs = []v1.LocalObjectReference{{Name: moduleApprover}}
-						i.Spec.Module.Settings = []v1.ModuleSetting{
-							{Name: settingRegion, Text: "us"},
-							{Name: "wake_at_night", Toggle: new(false)},
-							{Name: "teams", List: []string{unitName}},
-							{Name: "first_responder", SeatRef: v1.LocalObjectReference{Name: "on-call"}},
-							{Name: "api_key", SecretKeyRef: secretKey(modulePager, "apiKey")},
-						}
-					},
-				},
-				{
-					name:   "one of its products, at the connection of its own name",
-					mutate: func(i *v1.Integration) { i.Spec.Module.Product = productRota },
-				},
-				{
-					name: "one of its products, at another connection",
-					mutate: func(i *v1.Integration) {
-						i.Spec.Module = v1.ModuleIntegration{
-							Name: modulePager, Product: productRota, Base: modulePagerUS, Connection: "rota_us",
-						}
-					},
-				},
-				{
-					name:   "a base for no product is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Module.Base = modulePagerUS },
-					want:   "set product too, or leave base out",
-				},
-				{
-					name: "caps on accounts as its app writes them, one with neither cap",
-					mutate: func(i *v1.Integration) {
-						i.Spec.Module.Spend.Accounts = []v1.GrowthSpendCap{
-							accountCap(moduleBudget), {Account: "urn:li:sponsoredAccount:518645095"},
-						}
-					},
-				},
-				{
-					name: "caps on one of its accounts twice are refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.Module.Spend.Accounts = []v1.GrowthSpendCap{accountCap(moduleBudget), accountCap(moduleBudget)}
-					},
-					want: "spec.module.spend.accounts[1]: Duplicate value",
-				},
-				{
-					name: "caps on an account that a variable names are refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.Module.Spend.Accounts = []v1.GrowthSpendCap{accountCap("${BUDGET}")}
-					},
-					want: "spec.module.spend.accounts[0].account: Invalid value",
-				},
-				{
-					name: "a negative cap is refused",
-					mutate: func(i *v1.Integration) {
-						negative := accountCap(moduleBudget)
-						negative.Daily = "-1"
-						i.Spec.Module.Spend.Accounts = []v1.GrowthSpendCap{negative}
-					},
-					want: "spec.module.spend.accounts[0].daily: Invalid value",
-				},
-				{
-					name: "a currency that is no ISO 4217 code is refused",
-					mutate: func(i *v1.Integration) {
-						lower := accountCap(moduleBudget)
-						lower.Currency = "eur"
-						i.Spec.Module.Spend.Accounts = []v1.GrowthSpendCap{lower}
-					},
-					want: "spec.module.spend.accounts[0].currency: Invalid value",
-				},
-				{
-					name: "a cap with more than six decimals is refused",
-					mutate: func(i *v1.Integration) {
-						precise := accountCap(moduleBudget)
-						precise.PerChange = "50.0000001"
-						i.Spec.Module.Spend.Accounts = []v1.GrowthSpendCap{precise}
-					},
-					want: "spec.module.spend.accounts[0].perChange: Invalid value",
-				},
-				{
-					name: "an approver listed twice is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.Module.ApproverRefs = []v1.LocalObjectReference{{Name: moduleApprover}, {Name: moduleApprover}}
-					},
-					want: "spec.module.approverRefs[1]: Duplicate value",
-				},
-				{
-					name: "a cap without an account is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.Module.Spend.Accounts = []v1.GrowthSpendCap{{Daily: "10"}}
-					},
-					want: "spec.module.spend.accounts[0].account: Required value",
-				},
-				{
-					name:   "a second answer to one question is refused",
-					mutate: moduleSetting(&v1.ModuleSetting{Name: settingRegion, Text: "us", List: []string{"eu"}}),
-					want:   msgOneAnswer,
-				},
-				{
-					name:   "a setting with no answer is refused",
-					mutate: moduleSetting(&v1.ModuleSetting{Name: settingRegion}),
-					want:   msgOneAnswer,
-				},
-				{
-					name:   "a connection with a dash is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Module.Connection = "pager-us" },
-					want:   "spec.module.connection: Invalid value",
-				},
-				{
-					name:   secondVendorRefused,
-					mutate: func(i *v1.Integration) { jiraMember(&i.Spec) },
-					want:   msgOneVendor,
-				},
-			},
-		},
-	} {
-		t.Run(v.name, func(t *testing.T) {
-			// The first case is the base, unchanged: it must be accepted,
-			// or every refusal below would pass for the wrong reason.
-			runCreateCases(t, vendorIntegration(v.member),
-				append([]createCase[*v1.Integration]{{name: "the smallest one is accepted"}}, v.cases...))
-		})
-	}
-}
-
-func TestIntegrationVendorsAreImmutable(t *testing.T) {
-	runUpdateCases(t, vendorIntegration(jiraMember), []updateCase[*v1.Integration]{
-		{
-			name:   "the vendor's settings can change",
-			mutate: func(i *v1.Integration) { i.Spec.Jira.WebhookName = companyName },
-		},
-		{
-			name: "Jira cannot become a module",
+			name: "with an answer of every kind, a connection and an approver",
 			mutate: func(i *v1.Integration) {
-				i.Spec.Jira = v1.JiraIntegration{}
-				moduleMember(&i.Spec)
+				i.Spec.Module.Connection = modulePagerUS
+				i.Spec.Module.ApproverRefs = []v1.LocalObjectReference{{Name: moduleApprover}}
+				i.Spec.Module.Settings = []v1.ModuleSetting{
+					{Name: settingRegion, Text: "us"},
+					{Name: "wake_at_night", Toggle: new(false)},
+					{Name: "teams", List: []string{unitName}},
+					{Name: "first_responder", SeatRef: v1.LocalObjectReference{Name: "on-call"}},
+					{Name: "api_key", SecretKeyRef: secretKey(modulePager, "apiKey")},
+				}
 			},
-			want: msgVendorFrozen,
+		},
+		{
+			name:   "one of its products, at the connection of its own name",
+			mutate: func(i *v1.Integration) { i.Spec.Module.Product = productRota },
+		},
+		{
+			name: "one of its products, at another connection",
+			mutate: func(i *v1.Integration) {
+				i.Spec.Module = v1.ModuleIntegration{
+					Name: modulePager, Product: productRota, Base: modulePagerUS, Connection: "rota_us",
+				}
+			},
+		},
+		{
+			name:   "a base for no product is refused",
+			mutate: func(i *v1.Integration) { i.Spec.Module.Base = modulePagerUS },
+			want:   "set product too, or leave base out",
+		},
+		{
+			name: "caps on accounts as its app writes them, one with neither cap",
+			mutate: func(i *v1.Integration) {
+				i.Spec.Module.Spend.Accounts = []v1.GrowthSpendCap{
+					accountCap(moduleBudget), {Account: "urn:li:sponsoredAccount:518645095"},
+				}
+			},
+		},
+		{
+			name: "caps on one of its accounts twice are refused",
+			mutate: func(i *v1.Integration) {
+				i.Spec.Module.Spend.Accounts = []v1.GrowthSpendCap{accountCap(moduleBudget), accountCap(moduleBudget)}
+			},
+			want: "spec.module.spend.accounts[1]: Duplicate value",
+		},
+		{
+			name: "caps on an account that a variable names are refused",
+			mutate: func(i *v1.Integration) {
+				i.Spec.Module.Spend.Accounts = []v1.GrowthSpendCap{accountCap("${BUDGET}")}
+			},
+			want: "spec.module.spend.accounts[0].account: Invalid value",
+		},
+		{
+			name: "a negative cap is refused",
+			mutate: func(i *v1.Integration) {
+				negative := accountCap(moduleBudget)
+				negative.Daily = "-1"
+				i.Spec.Module.Spend.Accounts = []v1.GrowthSpendCap{negative}
+			},
+			want: "spec.module.spend.accounts[0].daily: Invalid value",
+		},
+		{
+			name: "a currency that is no ISO 4217 code is refused",
+			mutate: func(i *v1.Integration) {
+				lower := accountCap(moduleBudget)
+				lower.Currency = "eur"
+				i.Spec.Module.Spend.Accounts = []v1.GrowthSpendCap{lower}
+			},
+			want: "spec.module.spend.accounts[0].currency: Invalid value",
+		},
+		{
+			name: "a cap with more than six decimals is refused",
+			mutate: func(i *v1.Integration) {
+				precise := accountCap(moduleBudget)
+				precise.PerChange = "50.0000001"
+				i.Spec.Module.Spend.Accounts = []v1.GrowthSpendCap{precise}
+			},
+			want: "spec.module.spend.accounts[0].perChange: Invalid value",
+		},
+		{
+			name: "an approver listed twice is refused",
+			mutate: func(i *v1.Integration) {
+				i.Spec.Module.ApproverRefs = []v1.LocalObjectReference{{Name: moduleApprover}, {Name: moduleApprover}}
+			},
+			want: "spec.module.approverRefs[1]: Duplicate value",
+		},
+		{
+			name: "a cap without an account is refused",
+			mutate: func(i *v1.Integration) {
+				i.Spec.Module.Spend.Accounts = []v1.GrowthSpendCap{{Daily: "10"}}
+			},
+			want: "spec.module.spend.accounts[0].account: Required value",
+		},
+		{
+			name:   "a second answer to one question is refused",
+			mutate: moduleSetting(&v1.ModuleSetting{Name: settingRegion, Text: "us", List: []string{"eu"}}),
+			want:   msgOneAnswer,
+		},
+		{
+			name:   "a setting with no answer is refused",
+			mutate: moduleSetting(&v1.ModuleSetting{Name: settingRegion}),
+			want:   msgOneAnswer,
+		},
+		{
+			name:   "a connection with a dash is refused",
+			mutate: func(i *v1.Integration) { i.Spec.Module.Connection = "pager-us" },
+			want:   "spec.module.connection: Invalid value",
 		},
 	})
 }
 
-func TestProvisionedCredentials(t *testing.T) {
-	provisioned := func(vendor v1.ProvisionedVendor, field v1.ProvisionedField) v1.SeatCredentialSource {
-		return v1.SeatCredentialSource{Provisioned: v1.ProvisionedCredential{Vendor: vendor, Field: field}}
-	}
-	minted := provisioned(v1.ProvisionedAtlassian, v1.ProvisionedToken)
-	t.Run("Seat", func(t *testing.T) {
-		runCreateCases(t, seat, []createCase[*v1.Seat]{
-			{name: "a seat with no credentials is accepted"},
-			{
-				name: "a provisioned sandbox credential is accepted",
-				mutate: func(s *v1.Seat) {
-					s.Spec.Sandbox = v1.SeatSandbox{Env: []v1.SeatEnvVar{
-						{Name: envJiraToken, ValueFrom: minted},
-						{Name: "NPM_TOKEN", ValueFrom: seatFromSecret("ana-npm", "token")},
-					}}
-				},
-			},
-			{
-				name: "a credential both from a Secret and provisioned is refused",
-				mutate: func(s *v1.Seat) {
-					source := minted
-					source.SecretKeyRef = secretKey("ana-atlassian", "token")
-					s.Spec.Sandbox = v1.SeatSandbox{Env: []v1.SeatEnvVar{{Name: envJiraToken, ValueFrom: source}}}
-				},
-				want: msgSeatSource,
-			},
-			{
-				name: "every credential the engine mints is accepted",
-				mutate: func(s *v1.Seat) {
-					s.Spec.Sandbox = v1.SeatSandbox{Env: []v1.SeatEnvVar{
-						{Name: envJiraToken, ValueFrom: minted},
-						{Name: "JIRA_USERNAME", ValueFrom: provisioned(v1.ProvisionedAtlassian, v1.ProvisionedEmail)},
-					}}
-				},
-			},
-			{
-				name: "a credential the engine mints nowhere is refused",
-				mutate: func(s *v1.Seat) {
-					s.Spec.Sandbox = v1.SeatSandbox{Env: []v1.SeatEnvVar{
-						{Name: envJiraToken, ValueFrom: provisioned(v1.ProvisionedAtlassian, "SecretKey")},
-					}}
-				},
-				want: `provisioned.field: Unsupported value: "SecretKey"`,
-			},
-			{
-				name: "a vendor the engine provisions no account at is refused",
-				mutate: func(s *v1.Seat) {
-					s.Spec.Sandbox = v1.SeatSandbox{Env: []v1.SeatEnvVar{
-						{Name: envWikiToken, ValueFrom: provisioned("Wiki", v1.ProvisionedToken)},
-					}}
-				},
-				want: `provisioned.vendor: Unsupported value: "Wiki"`,
-			},
-		})
-	})
-	t.Run("Unit", func(t *testing.T) {
-		runCreateCases(t, unit, []createCase[*v1.Unit]{
-			{
-				name: "a unit's credentials from Secrets are accepted",
-				mutate: func(u *v1.Unit) {
-					u.Spec.MCP = []v1.MCPCredentials{mcpCredentials(linearServer)}
-				},
-			},
-			{
-				name: "a unit's setting as a literal value is accepted",
-				mutate: func(u *v1.Unit) {
-					u.Spec.MCP = []v1.MCPCredentials{{Name: "atlassian", Env: []v1.MCPCredentialValue{
-						{Name: envJiraURL, Value: new("https://jira.example.com")},
-					}}}
-				},
-			},
-		})
-	})
-}
-
-// TestSeatIntegrationAccess holds each vendor block of a Seat's
-// spec.integrations to the access the vendor offers, in the vendor's own
-// terms, as Crewlet's document rules hold roles[].integrations.
-func TestSeatIntegrationAccess(t *testing.T) {
-	on := new(true)
-	runCreateCases(t, seat, []createCase[*v1.Seat]{
-		{
-			name: "every vendor's access is accepted",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations = v1.SeatIntegrations{
-					Jira: v1.JiraSeatIntegration{Enabled: on, ProjectRole: "10101", Projects: []string{"PLAT"}},
-					Confluence: v1.ConfluenceSeatIntegration{
-						Enabled: on, SpaceRole: spaceRoleID, Spaces: []string{spaceENG, "~ana"},
-					},
-				}
-			},
-		},
-		{
-			name: "every vendor turned off with its access kept is accepted",
-			mutate: func(s *v1.Seat) {
-				off := new(false)
-				s.Spec.Integrations = v1.SeatIntegrations{
-					Jira:       v1.JiraSeatIntegration{Enabled: off},
-					Confluence: v1.ConfluenceSeatIntegration{Enabled: off},
-				}
-			},
-		},
-		{
-			name: "a seat on Jira and Confluence with product access only is accepted",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.Jira = v1.JiraSeatIntegration{Enabled: on}
-				s.Spec.Integrations.Confluence = v1.ConfluenceSeatIntegration{Enabled: on}
-			},
-		},
-		{
-			name: "a seat on Jira in projects without a project role is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.Jira = v1.JiraSeatIntegration{Enabled: on, Projects: []string{"PLAT"}}
-			},
-			want: "a seat that is on Jira in projects needs the project role it holds there",
-		},
-		{
-			name: "a seat on Confluence in spaces without its access is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.Confluence = v1.ConfluenceSeatIntegration{Enabled: on, Spaces: []string{spaceENG}}
-			},
-			want: "a seat that is on Confluence in spaces needs its access there",
-		},
-		{
-			name:   "a Jira block without enabled is refused",
-			mutate: func(s *v1.Seat) { s.Spec.Integrations.Jira = v1.JiraSeatIntegration{ProjectRole: "10101"} },
-			want:   "spec.integrations.jira.enabled: Required value",
-		},
-		{
-			name: "a Jira project role that is no id is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.Jira = v1.JiraSeatIntegration{Enabled: on, ProjectRole: "Developers"}
-			},
-			want: "spec.integrations.jira.projectRole: Invalid value",
-		},
-		{
-			name: "a Jira project that is no key is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.Jira = v1.JiraSeatIntegration{Enabled: on, Projects: []string{"plat"}}
-			},
-			want: "spec.integrations.jira.projects[0]: Invalid value",
-		},
-		{
-			name: "Confluence space permissions by operation are accepted",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.Confluence = v1.ConfluenceSeatIntegration{
-					Enabled: on, Operations: []string{"read:space", "create:page"}, Spaces: []string{spaceENG},
-				}
-			},
-		},
-		{
-			name: "a Confluence space role beside operations is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.Confluence = v1.ConfluenceSeatIntegration{
-					Enabled: on, SpaceRole: spaceRoleID, Operations: []string{"read:space"},
-				}
-			},
-			want: "spaceRole and operations are two ways to grant the seat's access",
-		},
-		{
-			name: "a Confluence operation without its target is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.Confluence = v1.ConfluenceSeatIntegration{Enabled: on, Operations: []string{"read"}}
-			},
-			want: "spec.integrations.confluence.operations[0]: Invalid value",
-		},
-		{
-			name: "a Jira block without enabled is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.Jira = v1.JiraSeatIntegration{ProjectRole: "10101", Projects: []string{"OPS"}}
-			},
-			want: "spec.integrations.jira.enabled: Required value",
-		},
-	})
-}
-
-const (
-	// envJiraToken is the variable mcp-atlassian reads a Jira token from,
-	// and spaceENG a Confluence space's key.
-	envJiraToken = "JIRA_API_TOKEN" //nolint:gosec // G101: a variable's name, which holds no credential.
-	spaceENG     = "ENG"
-	// spaceRoleID is a space role id as Confluence's space roles return one.
-	spaceRoleID = "b3f1c2d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
-)
-
-// TestTrackerAndKnowledgeBackends: Jira and Confluence are a company's
-// tracker and knowledge base once their Integrations exist.
+// TestTrackerAndKnowledgeBackends: a company's tracker and knowledge base are
+// the engine's own or the app of a connected module.
 func TestTrackerAndKnowledgeBackends(t *testing.T) {
 	runCreateCases(t, company, []createCase[*v1.Company]{
 		{name: "the default backends are accepted"},
-		{
-			name: "Jira and Confluence are accepted",
-			mutate: func(c *v1.Company) {
-				c.Spec.Tracker.Backend = v1.TrackerJira
-				c.Spec.Knowledge.Backend = v1.KnowledgeConfluence
-			},
-		},
 		{
 			name: "the apps of modules are accepted by their connections",
 			mutate: func(c *v1.Company) {
@@ -588,7 +196,7 @@ func TestTrackerAndKnowledgeBackends(t *testing.T) {
 // under its name, so a renamed one would be a connection with none.
 func TestAConnectionsNameIsImmutable(t *testing.T) {
 	const frozen = "is immutable: what the engine keeps for a connection is under it"
-	runUpdateCases(t, vendorIntegration(moduleMember), []updateCase[*v1.Integration]{
+	runUpdateCases(t, moduleIntegration, []updateCase[*v1.Integration]{
 		{
 			name:   "its settings can change",
 			mutate: moduleSetting(&v1.ModuleSetting{Name: settingRegion, Text: "us"}),
@@ -611,14 +219,6 @@ func TestAConnectionsNameIsImmutable(t *testing.T) {
 			name:   "nor can it become one of its module's products",
 			mutate: func(i *v1.Integration) { i.Spec.Module.Product = productRota },
 			want:   frozen,
-		},
-		{
-			name: "a module cannot become Jira",
-			mutate: func(i *v1.Integration) {
-				i.Spec.Module = v1.ModuleIntegration{}
-				jiraMember(&i.Spec)
-			},
-			want: msgVendorFrozen,
 		},
 	})
 }

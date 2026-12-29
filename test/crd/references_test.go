@@ -86,18 +86,6 @@ func TestReferencesInModelProviders(t *testing.T) {
 	})
 }
 
-func TestReferencesInIntegrations(t *testing.T) {
-	runCreateCases(t, vendorIntegration(jiraMember), []createCase[*v1.Integration]{
-		{
-			name: "a reference in a Jira URL is refused",
-			mutate: func(in *v1.Integration) {
-				in.Spec.Jira.URL = "https://jira.example.com/" + leak
-			},
-			want: "url" + msgReference,
-		},
-	})
-}
-
 func TestReferencesInCompanies(t *testing.T) {
 	sandbox := func(change func(*v1.SandboxSettings)) func(*v1.Company) {
 		return func(c *v1.Company) { change(&c.Spec.Sandbox) }

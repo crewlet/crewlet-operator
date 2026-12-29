@@ -88,9 +88,6 @@ const (
 	perEnvOrHead = "one `SecretKeyReference` per variable or header"
 	perSetting   = "one `SecretKeyReference` per setting"
 	oneKey       = "`SecretKeyReference`"
-	// provisioned is a seat's credential the engine mints into its own
-	// store, which no Secret holds.
-	provisioned = "`ProvisionedCredential`: no Secret; the engine mints the value into its own store"
 )
 
 // forPlatformModel qualifies the sources of a model's positions that an
@@ -147,10 +144,6 @@ var credentialPositions = []credentialPosition{
 	}},
 	{Tier: tierCompany, Path: "roles[].sandbox.env.*", Sources: []credentialSource{
 		{Field: "Seat.spec.sandbox.env[].valueFrom.secretKeyRef", Reference: perVariable},
-		{
-			Field: "Seat.spec.sandbox.env[].valueFrom.provisioned", Reference: provisioned,
-			When: "under the vendor's Integration",
-		},
 	}},
 	{Tier: tierCompany, Path: "roles[].sandbox.setup[].files.*", Sources: []credentialSource{
 		{Field: "Seat.spec.sandbox.setup[].files[].valueFrom.secretKeyRef", Reference: perFile},
@@ -158,26 +151,8 @@ var credentialPositions = []credentialPosition{
 	{Tier: tierCompany, Path: "roles[].sandbox.setup[].env.*", Sources: []credentialSource{
 		{Field: "Seat.spec.sandbox.setup[].env[].valueFrom.secretKeyRef", Reference: perVariable},
 	}},
-	{Tier: tierCompany, Path: "integrations.jira.token", Sources: []credentialSource{
-		{Field: "Integration.spec.jira.tokenSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.jira.webhook_secret", Sources: []credentialSource{
-		{Field: "Integration.spec.jira.webhookSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.confluence.token", Sources: []credentialSource{
-		{Field: "Integration.spec.confluence.tokenSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.confluence.webhook_secret", Sources: []credentialSource{
-		{Field: "Integration.spec.confluence.webhookSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.confluence.webhook_token", Sources: []credentialSource{
-		{Field: "Integration.spec.confluence.webhookTokenSecretRef", Reference: oneKey},
-	}},
 	{Tier: tierCompany, Path: "integrations.*.settings.*", Sources: []credentialSource{
 		{Field: "Integration.spec.module.settings[].secretKeyRef", Reference: perSetting},
-	}},
-	{Tier: tierCompany, Path: "integrations.atlassian.api_key", Sources: []credentialSource{
-		{Field: "Integration.spec.atlassian.apiKeySecretRef", Reference: oneKey},
 	}},
 	{Tier: tierCompany, Path: "integrations.ssh.provisioning.certificate_authority", Unsupported: notOfferedSSH},
 	{Tier: tierCompany, Path: "integrations.ssh.provisioning.next_certificate_authority", Unsupported: notOfferedSSH},

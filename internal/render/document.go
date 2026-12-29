@@ -187,32 +187,9 @@ type setupStepDoc struct {
 }
 
 type integrationsDoc struct {
-	Jira                 *jiraDoc       `json:"jira,omitempty"`
-	Confluence           *confluenceDoc `json:"confluence,omitempty"`
-	Atlassian            *atlassianDoc  `json:"atlassian,omitempty"`
-	CheckIntervalSeconds int32          `json:"check_interval_seconds,omitempty"`
+	CheckIntervalSeconds int32 `json:"check_interval_seconds,omitempty"`
 	// Connections are the connected modules, by the connection's name.
 	Connections map[string]connectionDoc `json:"-"`
-}
-
-type jiraDoc struct {
-	URL           string `json:"url,omitempty"`
-	CloudID       string `json:"cloud_id,omitempty"`
-	SiteURL       string `json:"site_url,omitempty"`
-	Email         string `json:"email,omitempty"`
-	Token         string `json:"token"`
-	WebhookSecret string `json:"webhook_secret,omitempty"`
-	WebhookName   string `json:"webhook_name,omitempty"`
-}
-
-type confluenceDoc struct {
-	URL           string `json:"url,omitempty"`
-	CloudID       string `json:"cloud_id,omitempty"`
-	SiteURL       string `json:"site_url,omitempty"`
-	Email         string `json:"email,omitempty"`
-	Token         string `json:"token"`
-	WebhookSecret string `json:"webhook_secret,omitempty"`
-	WebhookToken  string `json:"webhook_token,omitempty"`
 }
 
 type growthSpendDoc struct {
@@ -224,11 +201,6 @@ type growthCapDoc struct {
 	Currency  string `json:"currency,omitempty"`
 	PerChange string `json:"per_change,omitempty"`
 	Daily     string `json:"daily,omitempty"`
-}
-
-type atlassianDoc struct {
-	OrgID  string `json:"org_id"`
-	APIKey string `json:"api_key"`
 }
 
 type mcpServerDoc struct {
@@ -246,7 +218,6 @@ type mcpServerDoc struct {
 	OAuth                 *mcpOAuthDoc                  `json:"oauth,omitempty"`
 	OptionalKeys          []string                      `json:"optional_keys,omitempty"`
 	ToolPrefix            string                        `json:"tool_prefix,omitempty"`
-	SeatCredentials       []seatCredentialDoc           `json:"seat_credentials,omitempty"`
 	ToolAnnotations       map[string]toolAnnotationsDoc `json:"tool_annotations,omitempty"`
 	Tools                 *toolsDoc                     `json:"tools,omitempty"`
 	StartupTimeoutSeconds int32                         `json:"startup_timeout_seconds,omitempty"`
@@ -274,16 +245,6 @@ type mcpOAuthDoc struct {
 	ClientID     string   `json:"client_id,omitempty"`
 	ClientSecret string   `json:"client_secret,omitempty"`
 	Scopes       []string `json:"scopes,omitempty"`
-}
-
-// seatCredentialDoc is one per-seat credential a server reads. Its as is left
-// out: Crewlet takes the server's transport's, which is the only value it
-// accepts.
-type seatCredentialDoc struct {
-	Kind   string `json:"kind"`
-	Field  string `json:"field,omitempty"`
-	Key    string `json:"key"`
-	Prefix string `json:"prefix,omitempty"`
 }
 
 // toolsDoc is the level each tool of a server runs at, levels keyed by the
@@ -398,25 +359,9 @@ type placementDoc struct {
 }
 
 // roleIntegrationsDoc is a seat's blocks of Crewlet's role integrations.
-// Each block carries enabled whatever it says, since Crewlet requires it in
-// every block: a block is a stored setting, never inferred from what else the
-// seat holds.
 type roleIntegrationsDoc struct {
-	Jira       *roleJiraDoc       `json:"jira,omitempty"`
-	Confluence *roleConfluenceDoc `json:"confluence,omitempty"`
-	// Connections are the seat's part in the connected modules.
+	// Connections are the seat's part in the connected modules. Each carries
+	// enabled whatever it says: a block is a stored setting, never inferred
+	// from what else the seat holds.
 	Connections map[string]roleConnectionDoc `json:"-"`
-}
-
-type roleJiraDoc struct {
-	Enabled     bool     `json:"enabled"`
-	ProjectRole string   `json:"project_role,omitempty"`
-	Projects    []string `json:"projects,omitempty"`
-}
-
-type roleConfluenceDoc struct {
-	Enabled    bool     `json:"enabled"`
-	SpaceRole  string   `json:"space_role,omitempty"`
-	Operations []string `json:"operations,omitempty"`
-	Spaces     []string `json:"spaces,omitempty"`
 }

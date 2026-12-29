@@ -199,9 +199,8 @@ sign-in was configured with. So a run that goes without the seat's own sign-in,
 or without the address the seat sets beside it, starts signed in to no model,
 the provider's sign-in and login both kept out of its box, and the engine logs
 the variables (`sandbox_run_not_signed_in`). A run goes without a value that is
-empty, whether or not `optionalKeys` lists its key, one whose Secret or key is
-missing under a key `optionalKeys` lists, and a provisioned one while the
-company has no Integration of the vendor. A sign-in `optionalKeys` lists gives
+empty, whether or not `optionalKeys` lists its key, and one whose Secret or key
+is missing under a key `optionalKeys` lists. A sign-in `optionalKeys` lists gives
 way to the provider's instead, at the provider's address, unless the seat sets
 the address it is for. Every other variable of the provider's `env` is added
 beneath the seat's variables, so a seat variable of the same name wins.
@@ -216,43 +215,11 @@ the provider's `env`.
 
 ### The integrations
 
-Jira's and Confluence's administrator tokens and webhook secrets, and the
-administrator credentials the engine creates the seats' accounts with, are each
-a `SecretKeyReference` of the vendor's `Integration`; [Connecting
-integrations](integrations.md) shows every one.
-
 A [module's](integrations.md#modules) credentials are `secretKeyRef` settings,
 the company's on its `Integration` and an agent's own on its Seat, under
 `spec.integrations.modules[].settings`. The engine asks the app about an agent's
 own before it keeps it, so a refused one leaves the agent with the last one
 that worked, and the Seat's `SignedIn` condition gives the reason.
-
-### Credentials the engine provisions
-
-Under an `Integration` of an Atlassian organization, the engine creates the account of each agent seat that is on the vendor and mints its
-credential itself, into its own secret store, under a name it gives it for the
-seat. No Secret holds that value, and the engine hands it to the vendor's tool
-server itself, so the Seat names none of that vendor's. The credentials a
-[module](integrations.md#modules) gives an agent's box, such as a git host's
-token, are not named: the engine puts them there itself while the seat is on,
-and a provisioned line under the same name is ignored for it and reported as an
-advisory ([An agent's own integration
-credentials](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#an-agents-own-integration-credentials)).
-A seat's executor runs, which get no tool server's environment, name any other
-one in `spec.sandbox.env` as **provisioned**:
-
-```yaml
-spec:                       # Seat lead
-  sandbox:
-    env:
-      - name: JIRA_API_TOKEN
-        valueFrom:
-          provisioned: {vendor: Atlassian, field: Token}
-```
-
-The engine rotates and heals it; the operator never writes, rewrites or
-deletes it. [Credential Positions](../concepts/credentials.md#credentials-the-engine-provisions)
-says how it is named.
 
 ### A harness's login
 
@@ -559,7 +526,6 @@ onto the new keyring
 | `RuntimeReady=False OperateCredentialInvalid` | A supplied `<company>-operate` lacks its credential, holds one the operate routes should not be guarded by, or holds an API token; the message says which. |
 | `Integration` `Healthy=False CheckFailed` | The engine reached the vendor and the credential did not work; the message carries the vendor's answer. |
 | `ResolvedRefs=False SecretValueEmpty` | A Secret key the object gives a tool server or a seat's executor run holds an empty value, under a key no `optionalKeys` lists: the object is applied, and the engine does not start the server, or starts each run without the value, until the key holds a value. The message names the Secret, the key, the variable, and the `optionalKeys` that could list it where Crewlet offers one: never for a Seat's or a Unit's value for a tool server, the identity the seat's instance acts as. The Company's own setup steps say it in `SecretsSynced`. |
-| `Seat` `ResolvedRefs=False NoProvisioner` | The Seat names a provisioned credential, and its company has no Integration of the vendor to create it. The seat is applied; until it has, the engine starts none of its tool servers that take the value, unless the MCPServer's `optionalKeys` lets them go without it, and its executor runs and its chat app run without it. |
 
 [Troubleshooting](troubleshooting.md) lists every condition.
 
