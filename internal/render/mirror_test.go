@@ -514,32 +514,6 @@ const (
 	//     did not answer from one it refused (crewlet/crewlet@387ed35c9).
 	tenLogsRead = "v0.1.1-0.20261102031859-ec453fd43cc8"
 
-	// chatLogRead is crewlet's main at abd826b859, where crewlet#142 merged
-	// Chatlet, the engine's own chat, as a ninth state log every data node
-	// runs, and crewlet#478 merged per-seat integration access. The chat log
-	// is one more in the register, so each step of the boot that reads the
-	// logs one at a time reads one more, as with the Dashboard Assistant's
-	// log before it: the join's listings of the trim floors, one more of them
-	// and one more row in each, and one more log's stats, and the admission's
-	// read of one more maintenance window. dataPodBootSeconds followed it,
-	// counted from dataPodStateLogs, to 1766 seconds before the object store,
-	// where eight logs had taken 1646. Every other boot step it moved reads
-	// what it read: the inbox relay became the live relay, one registration
-	// for every domain's announcements where it was one for the inbox's;
-	// armHistory builds no reader on a node without data, which registered
-	// nothing before either; armPresence times its moves; the join's refusal
-	// names its logs in words; startStateLog and a log's start hand the
-	// seat-claim gate a hook the apply loop calls; createKey marks a write
-	// that went out unanswered; and a boot's handshake, which replaced the
-	// call to admit, is admit alone in the normal mode every engine pod runs
-	// in. A launch now asks the turn's fence again of every refusal it meets,
-	// and classes a refusal of the configuration's, both after every decision
-	// the render copies; a Confluence webhook carries its body's source and
-	// author beside the actor it names as before; and seatCredentialFields
-	// reads one per-kind table that also holds the values only the engine
-	// reads, keeping the same fields a tool server may read.
-	chatLogRead = "v0.1.1-0.20261030170958-abd826b8591e"
-
 	// The engine files most of the bounds on a boot are read from, and the
 	// guide that quotes the windows they add up to.
 	jsprovisionGo     = "internal/jsprovision/jsprovision.go"
@@ -582,10 +556,6 @@ const (
 	// designs alone.
 	kindSummariesRead = "v0.1.1-0.20261224175518-c34d7b063d0e"
 
-	// seatAccessRead is the engine of per-seat integration access, which
-	// stores each seat's access at each vendor in the vendor's own terms
-	// and refuses a level outside the vendor's fixed set.
-	seatAccessRead = "v0.1.1-0.20261030031001-d520e92d60f7"
 	// entryRulesRead is crewlet#534's engine, read on crewlet's main where it
 	// merged (1ecc48d5ca), which holds an MCP server's name, tool prefix, url
 	// and value keys to what every client can use. sandboxMCP gives no box a
@@ -1022,8 +992,6 @@ const (
 	// and give take and give back, are named by what they hold (memory, not
 	// data or space). What either does is unchanged, so no operator copy moves.
 	rebuildRoomFieldsRead = "v0.1.1-0.20261220212530-cd72c2ba7224"
-	// toolBindingGo is where the engine names the seat credential kinds.
-	toolBindingGo = "internal/config/toolbinding.go"
 	// growthCapsRead is the engine at 839759fe42 (crewlet/crewlet#1894), where the
 	// rules over a block's spending caps and the shapes of an amount and a
 	// currency were read.

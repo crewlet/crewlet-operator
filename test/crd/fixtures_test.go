@@ -255,7 +255,8 @@ const (
 	msgPauseDetails                = "pauseReason and stopRunning describe a pause: they apply only while paused is true"
 	msgPoolName                    = `should match '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'`
 	msgPoolsAllowedOnly            = "allowPerSeat, maxPods and defaults apply to policy Allowed only"
-	msgPoolsCapped                 = "a class that allows seat pools caps them: set maxPods, the most seat pods one company may run"
+	msgPoolsCapped                 = "a class that allows seat pools caps them: set maxPods, " +
+		"the most seat pods one company may run"
 	// msgScratchFloor is a seat pod's floor, and msgDataScratchFloor the data
 	// pods' own, said of what they keep there rather than of a seat pod's
 	// native library. Both name the room every executor session Crewlet keeps

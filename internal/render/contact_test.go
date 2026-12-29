@@ -14,10 +14,6 @@ import (
 	"github.com/crewlet/crewlet-operator/internal/engine/enginetest"
 )
 
-// janeAccount is the account the tests claim for the sample company's
-// founder, on whichever surface.
-const janeAccount = "jane.founder"
-
 // TestContactKeysAreTheEngines holds the keys the render writes a contact
 // under to the engine's schema of a role's contact, in both directions: a
 // key Crewlet adds fails here until SeatContact has a field for it, or a

@@ -271,7 +271,8 @@ var _ = Describe("Company", Ordered, func() {
 			// those for a path nothing serves.
 			status, body = ask(g, http.MethodPost, "/webhooks/pager")
 			g.Expect(status).To(Equal(http.StatusNotFound))
-			g.Expect(body).To(ContainSubstring("no connection of this company"), "the public listener does not serve the webhooks")
+			g.Expect(body).To(ContainSubstring("no connection of this company"),
+				"the public listener does not serve the webhooks")
 		}).WithTimeout(time.Minute).Should(Succeed())
 	})
 
