@@ -135,7 +135,8 @@ type CompanyEmail struct {
 
 	// contact is where somebody who wrote to an agent can turn when that went
 	// wrong: an https address, such as https://example.com/contact, or an email
-	// address outside domain. Every refusal names it.
+	// address outside domain. A refusal names it, but for an email over 25 MB or
+	// one that no mail server could read.
 	// +optional
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=254
@@ -228,7 +229,7 @@ type EmailChecks struct {
 
 	// neverSend is what must never leave the company in an email, in your own
 	// words, such as prices you have not published: the check of each email that
-	// goes out reads it. Crewlet's `never_send`.
+	// goes to somebody outside the company reads it. Crewlet's `never_send`.
 	// +optional
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=4000
