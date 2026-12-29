@@ -27,6 +27,13 @@ spec:
   # it.
   chat:
     typingStatus: Addressed
+  # The integrations the company installs beside Crewlet's own, each held to the
+  # digest of its package. The sample Integration connects this one.
+  modules:
+    - name: google_cloud
+      source: ghcr.io/crewlet/integrations/google_cloud
+      version: 0.10.0
+      digest: sha256:f5cb81cc2f4a5d07993ce087403ab6204cb3fd06e78702f82e4ea94f07b8695e
   tokenBudget:
     day: 3000000
     month: 40000000

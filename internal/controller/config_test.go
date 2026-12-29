@@ -480,6 +480,12 @@ var _ = Describe("Company config", Ordered, func() {
 				c.Spec.EngineClassName = class.Name
 			}
 		}
+		// The engine holds the module already, cut down to what the samples
+		// say of it, so nothing is fetched from a registry.
+		definition, err := os.ReadFile(filepath.Join("..", "render", "testdata", "modules", "google_cloud.yaml"))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(nimbus.Spec.Modules).To(HaveLen(1))
+		nimbus.Spec.Modules[0].Source, nimbus.Spec.Modules[0].Digest = "", e.AddModule(GinkgoT(), definition, nil)
 		values := map[string]string{}
 		probe := inputOf(append([]client.Object{class}, objects...))
 		probeDoc, err := render.Company(probe)
@@ -598,7 +604,7 @@ var _ = Describe("Company config", Ordered, func() {
 				g.Expect(reasonOf(in, crewletaiv1alpha1.ConditionHealthy)(g)).To(Equal(want))
 			}).WithTimeout(settle).Should(Succeed())
 			want := ""
-			if vendor := render.Vendor(in); companyWebhook(vendor) {
+			if vendor := render.Vendor(in); companyWebhook(vendor) || in.Spec.Module.Name != "" {
 				want = baseURL + "/webhooks/" + vendor
 			}
 			Expect(in.Status.WebhookURL).To(Equal(want))

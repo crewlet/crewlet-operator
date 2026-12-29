@@ -1,7 +1,7 @@
 # Connecting Integrations
 
-An Integration connects a company to one vendor: Jira, Confluence, Google Cloud,
-or an Atlassian Cloud organization. It also connects a
+An Integration connects a company to one vendor: Jira, Confluence, or an
+Atlassian Cloud organization. It also connects a
 [module](#modules): an integration somebody published, which the company
 installs.
 
@@ -54,7 +54,6 @@ seat's credential comes from:
 | Vendor | The seats' accounts | A seat's credential |
 |---|---|---|
 | Atlassian Cloud organization | a service account each, made by the engine | minted by the engine into its own store, under a name it gives it for the seat |
-| Google Cloud | a service account each, made by the engine | none is kept: the engine issues an access token at use, for an hour |
 | Jira or Confluence without an Atlassian organization | made by someone else: a person, or a platform's own flow | a Secret its Seat references, the seat's alone |
 | A module | the module says it | the module says it ([Modules](#modules)) |
 
@@ -70,9 +69,7 @@ Integration references, and heals them on every reconcile pass.
 > runs. A seat steered by a prompt injection, or a compromised MCP package, is
 > then one step from administering the vendor. Give the provisioner the
 > narrowest credential it accepts: an Atlassian API key scoped to the
-> organization's user management. Google Cloud's federation key acts as its
-> provisioner, whose grants the Cloud Shell blocks hold to the agents' levels
-> ([Google Cloud](#google-cloud)). [Credential
+> organization's user management. [Credential
 > Positions](../concepts/credentials.md) says where each one goes.
 
 Where the engine mints a seat's credential, it hands it to the vendor's tool
@@ -122,10 +119,6 @@ spec:                       # Seat sre
       enabled: true
       spaceRole: 8f3b6c1e-2d4a-4e5f-9a0b-1c2d3e4f5a6b
       spaces: [ENG]
-    googleCloud:
-      enabled: true
-      level: Operator                              # unset is Viewer
-      projects: [acme-prod]
 ```
 
 - **`enabled` is a stored setting, and every block states it.** A vendor with no
@@ -134,11 +127,9 @@ spec:                       # Seat sre
   disable one, and on Jira and Confluence taken out of its project roles or
   space access with its token narrowed, its product access kept. Its history
   keeps its author and turning it back on needs nobody (but at a module whose
-  app only a person lets an agent into, such as Slack's). At Google Cloud
-  `false` disables the seat's service account and removes its roles from every
-  project; the account and its audit history stay. Removing the account is a
-  separate, confirmed action in the engine's dashboard, offered only while the
-  seat is off.
+  app only a person lets an agent into, such as Slack's). Removing the account
+  is a separate, confirmed action in the engine's dashboard, offered only while
+  the seat is off.
 - **Access is in the vendor's own terms.** Each field takes the identifier
   the vendor's API takes, shown in the engine's dashboard under the vendor's
   exact name:
@@ -147,17 +138,13 @@ spec:                       # Seat sre
   |---|---|---|
   | Jira | `projectRole`: a project role id of the site; what it may do is each project's permission scheme | `projects`, by key, among those a Unit's or a Seat's `spec.project` names |
   | Confluence | `spaceRole`: a space role id, where the site has role-based access; `operations` (`read:space`, `create:page`) where it does not | `spaces`, by key, among those a Unit's or a Seat's `spec.space` names |
-  | Google Cloud | `level`: `Viewer` (read the project, Compute, GKE, Cloud Run, Cloud SQL, DNS, buckets, metrics and logs, and call Google's MCP tools), `Operator` (Viewer, plus restarting and scaling VMs, pods and Cloud SQL, running Cloud Run jobs, editing alerting and reading and writing Cloud Storage objects) or `Administer` (Operator, plus managing VMs, networks, firewalls, clusters, Cloud SQL, DNS and buckets); unset is `Viewer` | `projects`, by project ID, each one prepared for Crewlet; at least one while the seat is on |
 
   While a seat is on, its access is required: a Jira `projectRole` where the
   seat lists `projects`, and a Confluence `spaceRole` or `operations` where it
   lists `spaces` (with neither, the seat holds the product's access alone); a
-  Google Cloud `level` may be left unset, which is the least access, and a
-  Google Cloud seat names at least one of its `projects`, since an empty list is
-  none, never every one. A fixed set (Google Cloud's levels) is checked when the
-  Seat is written, and so is each required field; a scope outside the company's
-  reach is refused by the engine's dry run, `Invalid` on the Seat. A role read
-  live from the vendor (Jira's project roles, Confluence's space roles) is checked by
+  scope outside the company's reach is refused by the engine's dry run,
+  `Invalid` on the Seat. A role read live
+  from the vendor (Jira's project roles, Confluence's space roles) is checked by
   the engine on every pass, and one the vendor no longer has is reported, never
   replaced by another.
 - **The Seat is where access changes.** Under the Company's `Enforce` policy the
@@ -166,15 +153,13 @@ spec:                       # Seat sre
   "Keep the vendor's setting" and "Keep off" offers are changes to the Seat;
   "Turn back on", which acts at the vendor, still runs. Whoever may write a Seat
   grants any role it names, the administration ones included (Jira
-  Administrators, Confluence Admin, Google Cloud `Operator` and `Administer`),
-  which the dashboard gates behind a fresh sign-in: hold the Seat to the same
+  Administrators, Confluence Admin, a module's administering levels), which the dashboard gates behind a fresh sign-in: hold the Seat to the same
   review with RBAC.
 - **A credential is the engine's where the engine provisions the vendor, and the
-  seat's own Secret where it does not.** Under an Integration of Google Cloud or
-  an Atlassian organization, the engine mints the seat's credential, seals it
-  under a name it gives it for the seat (such as `ATLASSIAN_TOKEN_SRE`; at
-  Google Cloud it issues the token at use instead, and seals none), and hands it
-  to the vendor's per-seat tool server itself, under the variable or header the
+  seat's own Secret where it does not.** Under an Integration of an
+  Atlassian organization, the engine mints the seat's credential, seals it
+  under a name it gives it for the seat (such as `ATLASSIAN_TOKEN_SRE`), and
+  hands it to the vendor's per-seat tool server itself, under the variable or header the
   server reads. The Seat names none, in `spec.mcp` or in `spec.integrations`,
   and Crewlet refuses one it names there: the refusal comes from the engine's
   dry run, `Invalid` on the Seat. For Jira and Confluence without an Atlassian
@@ -196,7 +181,6 @@ exact address its vendor delivers to, `<publicBaseURL>/webhooks/<vendor>`:
 | Jira | `status.webhookURL` | the engine, with the administrator token |
 | Confluence | `status.webhookURL` (Data Center), `status.webhookURL/<event>` (Cloud) | the engine, with the administrator token |
 | Atlassian | none: the organization is where accounts are made | — |
-| Google Cloud | none: the engine only makes the seats' service accounts and issues their tokens | nobody |
 | A module | `status.webhookURL`, `<publicBaseURL>/webhooks/<connection>`, and per agent, where the module gives each agent an app of its own, `<webhookURL>/<handle>` | the engine where the module registers its webhook; you otherwise |
 
 Without a public address an Integration whose vendor delivers webhooks
@@ -299,94 +283,6 @@ spec:                       # Seat lead
 
 A Data Center deployment has no organization: leave this Integration out
 and give each seat its token from a Secret.
-
-## Google Cloud
-
-```yaml
-apiVersion: crewlet.ai/v1alpha1
-kind: Integration
-metadata:
-  name: google-cloud
-spec:
-  companyRef: {name: acme}
-  googleCloud:
-    identityProject: acme-crewlet-id
-    provider: projects/123456789012/locations/global/workloadIdentityPools/crewlet/providers/crewlet-engine
-    atlasRead: false                            # true lets the atlas search what each project runs
-    federationKeySecretRef: {name: acme-google-cloud, key: federationKey}
-```
-
-No service account key is ever made. The engine signs in as the provisioner
-service account, `crewlet-provisioner@<identityProject>.iam.gserviceaccount.com`,
-through Workload Identity Federation, with a federation key of its own whose
-public half the provider holds, and makes each agent's service account in the
-identity project `identityProject` names, which holds nothing else. Setting it
-up:
-
-1. Choose the identity project for Crewlet's accounts: a new, empty project
-   beside the projects agents will work on, with nothing else enabled in it,
-   since the provisioner can act as any service account there. Set
-   `identityProject` to its ID, as the console shows it under the project's
-   name, never a domain-scoped `example.com:id`; the Cloud Shell block of
-   step 3 creates the project if it does not exist.
-2. Make the federation key, a P-256 key in PKCS#8 PEM, into the Secret the
-   Integration references, and leave no copy behind:
-
-   ```sh
-   openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out federation-key.pem
-   kubectl create secret generic acme-google-cloud --from-file=federationKey=federation-key.pem
-   rm federation-key.pem
-   ```
-
-3. Apply the Integration without `provider`. The engine's Google Cloud card
-   (Company › Integrations › Google Cloud) then shows a Cloud Shell block made
-   from the key's public half and the identity project. Run it in Cloud Shell:
-   it creates the identity project if it is missing, then the provisioner, a
-   workload identity pool and a provider pinned to this company, lets the
-   engine act as the provisioner, and prints the provider's full name as its
-   last line.
-4. Set `provider` to that name. Until it is set, the engine makes no agent's
-   account and reports the step that is missing.
-5. Prepare each project an agent may use, once, as Crewlet's
-   [Google Cloud page](https://github.com/crewlet/crewlet/blob/main/docs/integrations/google-cloud.md#prepare-a-project-for-crewlet)
-   shows: it lets the provisioner grant the agents' levels on the project and
-   nothing else.
-
-`atlasRead` is optional and no agent depends on it. Set to `true`, the Cloud
-Shell block on the engine's card also makes the service account
-`crewlet-atlas` in the identity project and grants it one permission, to
-search resources by name and type, on each project the provisioner holds a
-role in; the engine then lists what those projects run for the
-[atlas](https://github.com/crewlet/crewlet/blob/main/docs/integrations/google-cloud.md#see-more-in-atlas-what-each-project-runs).
-One step: set it and run the block again. To undo it, set it back to `false`
-and delete the `crewlet-atlas` service account.
-
-For every agent seat that is on Google Cloud, the engine makes the seat's own
-service account, grants it the seat's level on each of its `projects`, and
-changes the roles when the level or the projects change. Turning the seat off
-disables the account and removes its roles; the account and its audit history
-stay:
-
-```yaml
-spec:                       # Seat sre
-  integrations:
-    googleCloud:
-      enabled: true
-      level: Operator
-      projects: [acme-prod, acme-staging]
-```
-
-The engine seals no token for the seat. It issues the account's access token
-at use, for an hour, by impersonation, and hands it to the seat's instance of
-each of Google's managed `MCPServer`s as `Authorization: Bearer <token>`
-([Google Cloud's servers](tool-servers.md#google-cloud)). In the seat's box it
-writes the token to `.config/crewlet/gcloud-token` under the box's home, keeps
-it current while the run lasts, and sets `CLOUDSDK_AUTH_ACCESS_TOKEN_FILE` to
-its path and `CLOUDSDK_CORE_PROJECT` to the seat's first project, beneath the
-seat's own `spec.sandbox.env`, so the Google Cloud CLI in the box image runs as
-the seat. Crewlet's
-[Google Cloud page](https://github.com/crewlet/crewlet/blob/main/docs/integrations/google-cloud.md)
-lists the roles each level grants, and the ones no level does.
 
 ## Modules
 
@@ -572,6 +468,45 @@ Slack lets only a person add an app to a workspace, so the engine's dashboard
 asks somebody to approve each agent's app once. Slack delivers to the company's
 public address, so the module needs one. A person's account there is their
 member ID, such as `U0123ABCD`.
+
+### Google Cloud
+
+Google Cloud is another ([its
+page](https://github.com/crewlet/integrations/tree/main/modules/google_cloud#readme)).
+It makes each agent a service account of its own, in a project that is kept for
+Crewlet alone. No key of an account is made, and the engine makes the key that it
+signs in with and keeps it, so the Integration references no Secret:
+
+```yaml
+apiVersion: crewlet.ai/v1alpha1
+kind: Integration
+metadata: {name: acme-google-cloud}
+spec:
+  companyRef: {name: acme}
+  module:
+    name: google_cloud
+    settings:
+      - {name: identity_project, text: acme-crewlet-id}
+      - {name: projects, list: [acme-prod, acme-staging]}
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Seat
+metadata: {name: sre}
+spec:
+  companyRef: {name: acme}
+  integrations:
+    modules:
+      - {connection: google_cloud, enabled: true, level: operator, scope: [acme-staging]}
+```
+
+The engine's card for it (Company › Integrations) then shows a script. Run it in
+Cloud Shell as an Owner of the projects, and add the last line that it prints as
+the setting `provider`. Until then no agent has an account, and the card says
+what is missing.
+
+An agent's `scope` is the projects it works on, at least one. Google's own tool
+servers come with the module, so no `MCPServer` is declared for them, and in the
+agent's box `gcloud` works as the agent.
 
 ## A person's accounts
 

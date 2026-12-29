@@ -454,11 +454,6 @@ func (r *renderer) roleIntegrations(s *v1alpha1.Seat) roleIntegrationsDoc {
 			Enabled: *c.Enabled, SpaceRole: c.SpaceRole, Operations: c.Operations, Spaces: c.Spaces,
 		}
 	}
-	if g := &in.GoogleCloud; g.Enabled != nil {
-		doc.GoogleCloud = &roleGoogleCloudDoc{
-			Enabled: *g.Enabled, Level: googleCloudLevel(g.Level), Projects: g.Projects,
-		}
-	}
 	doc.Connections = r.roleConnections(s)
 	return doc
 }

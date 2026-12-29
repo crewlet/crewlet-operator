@@ -1035,14 +1035,6 @@ const (
 	rebuildRoomFieldsRead = "v0.1.1-0.20261220212530-cd72c2ba7224"
 	// toolBindingGo is where the engine names the seat credential kinds.
 	toolBindingGo = "internal/config/toolbinding.go"
-	// googleCloudRead is crewlet's Google Cloud integration, read on crewlet's
-	// main where crewlet/crewlet#645 merged (992ae3f944), after #641, #632, #631
-	// and #643: each agent seat's own service account, granted its level on the
-	// projects it names, with an access token the engine issues at use and seals
-	// nowhere. Google Cloud joins the lanes and the seat credential kinds, whose
-	// one field, ACCESS_TOKEN, a tool server reads. The shapes the API's patterns
-	// copy are compiled at first use there, their patterns unchanged.
-	googleCloudRead = "v0.1.1-0.20261104035040-992ae3f94420"
 	// growthCapsRead is the engine at 839759fe42 (crewlet/crewlet#1894), where the
 	// rules over a block's spending caps and the shapes of an amount and a
 	// currency were read.
@@ -1063,10 +1055,7 @@ const (
 	renderEnumsGo = "internal/render/enums.go"
 	// commonTypesGo is the API's shared types and condition reasons.
 	commonTypesGo = "api/v1alpha1/common_types.go"
-	// googleCloudGo is where the engine states Google Cloud's levels and the
-	// shapes of its provider and a project ID, and integrationTypesGo the API
-	// that copies them as an Integration's provider and identity project.
-	googleCloudGo      = "internal/config/googlecloud.go"
+	// integrationTypesGo is the Integration API.
 	integrationTypesGo = "api/v1alpha1/integration_types.go"
 	// growthGo is where the engine holds a connection's spending caps to their
 	// rules, and growthMoneyGo where it states the shapes of an amount and a
@@ -1236,9 +1225,6 @@ const (
 	// and Integration fields that copied it; and where resolveServer hands a
 	// tool server its own values and the seat's alone.
 	noDatadogRead = "v0.1.1-0.20261227134900-21d3643a5297"
-	// noScalewayRead is where scopeRequiredLanes loses Scaleway, an installed
-	// module since.
-	noScalewayRead = "v0.1.1-0.20261227195042-fd688749d7d1"
 	// noAWSRead is where Lanes loses AWS too, an installed module since, and
 	// seatSpecs and boxHolds the server whose requests the engine signed with
 	// a seat's session.
@@ -1246,13 +1232,13 @@ const (
 	// noGitHubRead is where Lanes and SeatCredentialKinds lose GitHub, an
 	// installed module since, and seatFields the values of a seat's app.
 	noGitHubRead = "v0.1.1-0.20261228100811-da81003f9646"
-	// noSlackRead is where Lanes, SeatCredentialKinds and SeatFields lose Slack,
-	// an installed module there.
-	noSlackRead = "v0.1.1-0.20261228192138-2d2d5e4377df"
 	// noMetaAdsRead is where Lanes loses Meta Ads, an installed module since as
 	// Google Play, AdMob and AdSense are, and SeatScopeRequired asks
 	// scopeRequiredLanes alone.
 	noMetaAdsRead = "v0.1.1-0.20261228220520-7f6a1a1d4e2f"
+	// noGoogleCloudRead is where Lanes, SeatCredentialKinds, SeatFields and
+	// scopeRequiredLanes lose Google Cloud, an installed module since.
+	noGoogleCloudRead = "v0.1.1-0.20261229024346-fdb4e3ffd1b6"
 	// fleetSettingsRead is crewlet/crewlet#3988's engine, where an administrator of
 	// a company sets the streams' copies and the event age for all its nodes. A boot
 	// reads both before it makes its streams, under the ceiling that those are made
@@ -1762,14 +1748,9 @@ const (
 	maintenanceModeGo = "internal/engine/maintenance_mode.go"
 )
 
-// seatAccess is every operator file that copies a vendor's fixed set of what
-// a seat may hold: the Seat API, which offers and refuses it, the render,
-// which writes it in the vendor's identifiers, and the guide that lists it.
 // keptBoxesCopies are the operator files that render the kept boxes' budget
 // from an engine pod's sandboxes limit, or say how.
 var keptBoxesCopies = []string{"internal/render/keptboxes.go", engineClassGo, runtimeMd}
-
-var seatAccess = []string{seatTypesGo, "internal/render/org.go", renderEnumsGo, integrationsMd}
 
 // adr0008Md is the record of where a seat's executor runs, and
 // credentialsConceptMd the page that says what reaches an engine pod and a
@@ -5245,17 +5226,17 @@ var mirrored = []mirror{
 	{
 		file: "internal/seataccess/seataccess.go", name: "Lanes",
 		against: []string{renderCompanyGo, seatTypesGo},
-		decides: "a seat holds per-seat access on the lanes jira, confluence, google_cloud " +
-			"and ssh; no Seat renders an ssh block, as v1alpha1 does not offer the SSH integration",
-		digest: "c143162b300b8c168ac378c94c1117ded577374b3defc01be14a8f635b920cbe",
-		read:   noMetaAdsRead,
+		decides: "a seat holds per-seat access on the lanes jira, confluence and " +
+			"ssh; no Seat renders an ssh block, as v1alpha1 does not offer the SSH integration",
+		digest: "94eedae42d80d5959686f3e2298c8c792c08264d0f24eb71f0e918f69bd0243b",
+		read:   noGoogleCloudRead,
 	},
 	{
 		file: toolBindingGo, name: "SeatCredentialKinds",
 		against: []string{mcpServerTypesGo, renderEnumsGo, toolServersMd},
-		decides: "a tool server reads the seat credential of atlassian or google_cloud",
-		digest:  "1ec3d566568b3409b3d19a466178dec5a9e02ffe3dc5ca59146b6d8e7cd2c1f9",
-		read:    noSlackRead,
+		decides: "a tool server reads the seat credential of atlassian alone",
+		digest:  "f4708b0d8a0f553a60b582e99c606f59ca93f2f410666992a4238db94ecbc975",
+		read:    noGoogleCloudRead,
 	},
 	{
 		// An integration gaining a second value its tool reads moves this
@@ -5265,8 +5246,8 @@ var mirrored = []mirror{
 		decides: "each integration's seat credential is one field, but an Atlassian account's two, TOKEN and EMAIL, " +
 			"the credential first and each one a tool server may read, so seat_credentials names a field for that " +
 			"one alone and a seat's box reads both as provisioned values",
-		digest: "63e676ce68faccef4e2bddb9590c59fec9b81de283e92c8fec740d15bf2388cb",
-		read:   noSlackRead,
+		digest: "d7ce2719eeca7d6d150dbe7629d98759b195e36b468ee0b9527de1e054ed1c62",
+		read:   noGoogleCloudRead,
 	},
 	{
 		file: envrefGo, name: "NameGrammar",
@@ -5327,41 +5308,14 @@ var mirrored = []mirror{
 	{
 		file: roleAccessGo, name: "scopeRequiredLanes",
 		against: []string{seatTypesGo, integrationsMd},
-		decides: "a seat that is on at google_cloud must name at least one project, which the " +
-			"GoogleCloudSeatIntegration projects rule requires, and one on at ssh at " +
-			"least one host, which no Seat renders, as v1alpha1 does not offer the SSH integration",
-		digest: "9857de86cee09103b8c29639275f38d9c8dc00cd883b2ccf2c2379a093253a66",
-		read:   noScalewayRead,
+		decides: "a seat that is on at ssh must name at least one host, which no Seat " +
+			"renders, as v1alpha1 does not offer the SSH integration",
+		digest: "cb62a78ebd599389388d54c4ab3a87f6dd0ffe55cb53206c9e57b7e09f85f3e7",
+		read:   noGoogleCloudRead,
 	},
-	{
-		file: googleCloudGo, name: "GoogleCloudLevels",
-		against: seatAccess,
-		decides: "a seat's Google Cloud service account is granted viewer, operator or administer on its " +
-			"projects, least access first, an unset level reading as viewer",
-		digest: "dcb49b3339ee794d065cada900c207756f112487e477128c95c68c7649dc6367",
-		read:   googleCloudRead,
-	},
-	{
-		// THE SHAPES THE API'S PATTERNS COPY, each a value the engine
-		// refuses otherwise: an Integration or a Seat the API admits outside
-		// one would be held with EngineRefuses rather than refused on write.
-		file: googleCloudGo, name: "googleProvider",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "a federation provider is named projects/<number>/locations/global/workloadIdentityPools/" +
-			"<pool>/providers/<provider>, the number of up to 20 digits, the pool and the provider each of 4 to 32 " +
-			"lowercase letters, digits and hyphens",
-		digest: "a056b99fb4149b4d7fd204acef5d722f0bfd1a13d0a52e3d044882fd124dae07",
-		read:   googleCloudRead,
-	},
-	{
-		file: googleCloudGo, name: "googleProjectID",
-		against: []string{seatTypesGo, integrationTypesGo, integrationsMd},
-		decides: "a project ID is 6 to 30 lowercase letters, digits and hyphens from a letter, or a legacy " +
-			"domain-scoped one, <domain>:<id>: a seat's project either, an Integration's identity project the " +
-			"first alone, which a service account's email can name",
-		digest: "2d1a76b897a8138cc1c86b6c12c022c2904b00daaac92557e50f60fd12a761d5",
-		read:   googleCloudRead,
-	},
+	// THE SHAPES THE API'S PATTERNS COPY, each a value the engine refuses
+	// otherwise: an Integration or a Seat the API admits outside one would be
+	// held with EngineRefuses rather than refused on write.
 	{
 		file: modulePlanGo, name: "IsRef",
 		against: []string{integrationTypesGo},

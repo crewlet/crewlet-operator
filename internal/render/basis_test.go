@@ -944,12 +944,14 @@ func codeSpans(text string) []string {
 // operator holding a company the engine would run. Every place of the basis
 // must have a case.
 func TestContractEngineRefusesWhatItHolds(t *testing.T) {
-	client := enginetest.Start(t).Client()
+	e := enginetest.Start(t)
+	client := e.Client()
 	covered := map[site]bool{}
 	for _, c := range engineCases(t) {
 		covered[c.site] = true
 		t.Run(c.name, func(t *testing.T) {
 			in := companyCaseNamed(t, c.input).input(t)
+			addModules(t, e, in)
 			base, err := Company(in)
 			if err != nil {
 				t.Fatalf("the unbroken input is refused: %v", err)
@@ -1003,12 +1005,14 @@ func TestContractEngineRefusesWhatItHolds(t *testing.T) {
 // strictness over one object. An engine that starts refusing one fails here.
 // Every place of the basis must have a case.
 func TestContractReportedIsApplied(t *testing.T) {
-	client := enginetest.Start(t).Client()
+	e := enginetest.Start(t)
+	client := e.Client()
 	covered := map[string]bool{}
 	for _, c := range reportedCases() {
 		covered[c.fn+" "+c.want[0].reason] = true
 		t.Run(c.name, func(t *testing.T) {
 			in := companyCaseNamed(t, c.input).input(t)
+			addModules(t, e, in)
 			c.mutate(in)
 			doc, err := Company(in)
 			if err != nil {
