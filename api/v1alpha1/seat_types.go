@@ -678,12 +678,12 @@ type SeatSpec struct {
 	// engine as theirs. It applies to Human seats only, and is optional: a
 	// person who works only through the engine's dashboard has no account to
 	// name, and signs in on the seat through the engine's own identity
-	// directory. On a company that talks on a vendor's chat the engine warns
+	// directory. On a company whose chat is a module's app the engine warns
 	// of a Human seat with no account there (one of accounts, by the
 	// connection's name), since nothing addressed to it there
 	// reaches anybody; an account anywhere else does not count, and the
 	// operator records the warning as an EngineWarnings event on the Company.
-	// On Chatlet, which a company connected to no other chat talks on, the
+	// On Chatlet, which a company that names no other chat talks on, the
 	// person reads the rooms on the dashboard as their seat, and nothing is
 	// warned.
 	// +optional

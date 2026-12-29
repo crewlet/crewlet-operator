@@ -75,12 +75,12 @@ func knowledgeBackend(k *v1alpha1.KnowledgeSettings) string {
 	return ""
 }
 
-func chatBackend(b v1alpha1.ChatBackend) string {
-	switch b {
+func chatBackend(c *v1alpha1.ChatSettings) string {
+	switch c.Backend {
 	case v1alpha1.ChatChatlet:
 		return "chatlet"
-	case v1alpha1.ChatVendor:
-		return "vendor"
+	case v1alpha1.ChatModule:
+		return c.Connection
 	case v1alpha1.ChatNone:
 		return crewletNone
 	}

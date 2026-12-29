@@ -225,7 +225,7 @@ const (
 	msgS3EndpointNoHost            = "endpoint names no host, so no request reaches a bucket"
 	msgS3EndpointLoopback          = "endpoint's host may not be the pod's own"
 	msgUnitID                      = "a Unit's name is its Crewlet unit id"
-	msgChatlet                     = "chatlet applies to backend Chatlet only, or to no backend"
+	msgChatlet                     = "chatlet applies to backend Chatlet only"
 	msgChatRetention               = "messageRetentionDays must be 0, which keeps messages for ever, or 30 to 3650"
 	msgDuplicate                   = "Duplicate value"
 	msgAccessSeatCredentials       = "access does not apply to a server with seatCredentials"
