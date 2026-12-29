@@ -29,7 +29,7 @@ func TestNoEnginePodTemplateReadsThePublicAddress(t *testing.T) {
 	pods := map[string]func(*crewletaiv1alpha1.Company) (*corev1ac.PodTemplateSpecApplyConfiguration, error){
 		"a data pod": func(c *crewletaiv1alpha1.Company) (*corev1ac.PodTemplateSpecApplyConfiguration, error) {
 			return podTemplate(c, class, &workload{
-				image: engineImageV020, bootstrap: &render.BootstrapDocument{}, startupSeconds: dataPodBootWindow(class),
+				image: engineImageV020, bootstrap: &render.BootstrapDocument{}, startupSeconds: dataPodBootWindow,
 			})
 		},
 		"a seat pod": func(c *crewletaiv1alpha1.Company) (*corev1ac.PodTemplateSpecApplyConfiguration, error) {
