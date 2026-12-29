@@ -1383,7 +1383,7 @@ routable address sends passwords unencrypted. An `https` address with no proxy
 listed shows every caller as the proxy. A class may let people sign in with a
 password alone at a routable address, which it acknowledged. A company may have
 no human seat anyone can sign in to, a token ceiling another leaves idle, a
-person nobody can mention in the vendor's chat the company talks in, or, on
+person nobody can mention in the app that is the company's chat, or, on
 Chatlet, no unit with a `channel`, and so no team with a room the chart keeps.
 It also notes a company whose agent seats hold no `health_tools`, the grant that
 wakes an agent for a node's alarm, which a Seat does not offer in v1alpha1, so

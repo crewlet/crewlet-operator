@@ -1,4 +1,5 @@
 chat:
+  backend: lounge
   status_phrases:
     default:
     - thinking...

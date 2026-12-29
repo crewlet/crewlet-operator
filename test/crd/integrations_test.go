@@ -708,6 +708,7 @@ func TestTrackerAndKnowledgeBackends(t *testing.T) {
 			mutate: func(c *v1.Company) {
 				c.Spec.Tracker = v1.TrackerSettings{Backend: v1.TrackerModule, Connection: "board"}
 				c.Spec.Knowledge = v1.KnowledgeSettings{Backend: v1.KnowledgeModule, Connection: "shelf"}
+				c.Spec.Chat = v1.ChatSettings{Backend: v1.ChatModule, Connection: "lounge"}
 			},
 		},
 		{
@@ -718,6 +719,16 @@ func TestTrackerAndKnowledgeBackends(t *testing.T) {
 		{
 			name:   "a connection beside the engine's own knowledge base is refused",
 			mutate: func(c *v1.Company) { c.Spec.Knowledge.Connection = "shelf" },
+			want:   msgModuleBackend,
+		},
+		{
+			name:   "a module's chat without its connection is refused",
+			mutate: func(c *v1.Company) { c.Spec.Chat.Backend = v1.ChatModule },
+			want:   msgModuleBackend,
+		},
+		{
+			name:   "a connection beside the engine's own chat is refused",
+			mutate: func(c *v1.Company) { c.Spec.Chat.Connection = "lounge" },
 			want:   msgModuleBackend,
 		},
 		{

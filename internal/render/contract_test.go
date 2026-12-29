@@ -1899,7 +1899,7 @@ func TestContractGettingStarted(t *testing.T) {
 	for _, k := range doc.Refs {
 		env[secretsync.StoreName(k)] = dummyCredential(k)
 	}
-	// The guide's company declares no vendor chat, so it runs on Chatlet,
+	// The guide's company names no other chat, so it runs on Chatlet,
 	// where its reader's Human seat is reached in the dashboard and its unit
 	// names the channel of its team's room. Crewlet says only what it says of
 	// any chart of agents: none holds the health grant, which a Seat does not
@@ -2031,15 +2031,11 @@ func TestContractScheduleRefusalsReachTheSchedule(t *testing.T) {
 }
 
 // TestContractChatSettingsFollowTheEngine has the engine's dry run judge the
-// chat settings no API rule can, because each turns on whether an Integration's
-// module is a chat. Chatlet beside one would split the company's conversations
-// between two surfaces, Vendor on a company with none has nothing to talk
-// through, and a chatlet block with no backend beside one sets a policy for a
-// chat the company does not run: each is refused where Crewlet says, and the
-// document attributes it to the Company, which is where the controller reports
-// it. A chatlet block with no backend on a company with no module that is a
-// chat is Chatlet's policy, which the API admits as the engine does, and the
-// engine takes it.
+// chat settings no API rule can, because each turns on what the company
+// connected. A connection it doesn't have can't be its chat: the engine refuses
+// it at chat.backend, and the document attributes that to the Company, which is
+// where the controller reports it. An app that people talk on may be connected
+// and not be the company's chat, with Chatlet's policy beside it.
 func TestContractChatSettingsFollowTheEngine(t *testing.T) {
 	e := enginetest.Start(t)
 	chatlet := v1alpha1.ChatletSettings{DefaultChannelPrivate: new(true)}
@@ -2050,20 +2046,20 @@ func TestContractChatSettingsFollowTheEngine(t *testing.T) {
 		refusedAt string
 	}{
 		{
-			name: "Chatlet beside a module that is a chat", from: caseChatModule,
-			chat: v1alpha1.ChatSettings{Backend: v1alpha1.ChatChatlet}, refusedAt: "chat.backend",
+			name: "Chatlet and its policy beside a module that is a chat", from: caseChatModule,
+			chat: v1alpha1.ChatSettings{Backend: v1alpha1.ChatChatlet, Chatlet: chatlet},
 		},
 		{
-			name: "Vendor with no module that is a chat", from: caseMinimal,
-			chat: v1alpha1.ChatSettings{Backend: v1alpha1.ChatVendor}, refusedAt: "chat.backend",
+			name: "a connection that the company doesn't have", from: caseMinimal,
+			chat: v1alpha1.ChatSettings{Backend: v1alpha1.ChatModule, Connection: "lounge"}, refusedAt: "chat.backend",
 		},
 		{
-			name: "a chatlet block with no backend beside a module that is a chat", from: caseChatModule,
-			chat: v1alpha1.ChatSettings{Chatlet: chatlet}, refusedAt: "chat.chatlet",
+			name: "no chat beside a module that is one", from: caseChatModule,
+			chat: v1alpha1.ChatSettings{Backend: v1alpha1.ChatNone},
 		},
 		{
-			name: "a chatlet block with no backend and no module that is a chat", from: caseMinimal,
-			chat: v1alpha1.ChatSettings{Chatlet: chatlet},
+			name: "Chatlet and its policy alone", from: caseMinimal,
+			chat: v1alpha1.ChatSettings{Backend: v1alpha1.ChatChatlet, Chatlet: chatlet},
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {

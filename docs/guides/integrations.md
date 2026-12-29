@@ -21,22 +21,30 @@ Every credential is a Secret reference ([Supplying credentials](credentials.md))
 [Credential Positions](../concepts/credentials.md) lists every position and
 the field that fills it.
 
-A company connected to no chat talks on Chatlet, Crewlet's own, which needs no
+A company talks on Chatlet, Crewlet's own chat, unless it names another, which needs no
 Integration: the engine opens a room for each unit's `channel`, whose members
 follow the org chart, and its seats and people talk there, a person on the
 dashboard as their seat
 ([Chatlet](https://github.com/crewlet/crewlet/blob/main/docs/concepts/chatlet.md)).
-Connecting a [module](#modules) that is a chat, such as Slack's, moves the
-company onto that one. The Company's `spec.chat` names the backend instead of
-leaving the engine to derive it (`None` turns chat off), and says for whichever
-chat it is when a seat shows that it is working (`typingStatus`, `Always` by
-default) and in what words (`statusPhrases`). It sets the policy of Chatlet
-under `chatlet`, beside `Chatlet` or no backend at all: how long a message is
-kept (`messageRetentionDays`, 365 by default, `0` for ever) and whether a room
-is private unless its creator says otherwise (`defaultChannelPrivate`). The
-engine's dry run refuses, on the Company, `Chatlet` beside such an Integration,
-two of them, `Vendor` without one, and a `chatlet` block on a company whose chat
-is a vendor's, which nothing would read.
+In the app of a connected [module](#modules) that people talk on, such as
+Slack's, a seat named in a message answers there, and nothing else moves. To make
+that app the company's chat, name its connection in the Company's `spec.chat`:
+
+```yaml
+spec:
+  chat:
+    backend: Module
+    connection: slack
+```
+
+`None` is a company with no chat of its own. For every chat a seat is written to
+on, `spec.chat` says when the seat shows that it is working (`typingStatus`,
+`Always` by default) and in what words (`statusPhrases`). It sets the policy of
+Chatlet under `chatlet`, with that backend only: how long a message is kept
+(`messageRetentionDays`, 365 by default, `0` for ever) and whether a room is
+private unless its creator says otherwise (`defaultChannelPrivate`). The engine's
+dry run refuses, on the Company, a connection that the company doesn't have, or
+one to an app that people don't talk on.
 
 An Integration connects the engine to the vendor. An agent acts at a module's
 app, its chat replies included, through the module's own tools, which are in its
@@ -582,12 +590,12 @@ and what the person does there, a post, a comment or a review, reaches the
 engine as theirs. A Human seat takes one field for each chat surface or tool it
 is reached on, and needs none: a person who works only through the engine's
 dashboard has no account to name, and signs in on their seat through the
-engine's identity directory ([Bringing people in](people.md)). A company with a
-[module](#modules) that is a chat talks there, and the engine warns of a Human
+engine's identity directory ([Bringing people in](people.md)). On a company whose
+chat is a [module](#modules)'s app, the engine warns of a Human
 seat with no account there (one of `accounts`), since a message addressed to it
 there reaches nobody; the operator records the warning as an `EngineWarnings`
-event on the Company. A company with none talks on Chatlet, the engine's own
-chat in its dashboard, where every Human seat is reached without a contact. The
+event on the Company. On Chatlet, the engine's own
+chat in its dashboard, every Human seat is reached without a contact. The
 fields:
 
 | Field | Surface | The value | Where to find it |
