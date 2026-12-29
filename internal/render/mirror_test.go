@@ -78,20 +78,6 @@ const (
 	// declaration says (refGap.hold), and no document the operator renders
 	// asks for one.
 	optionalKeysRead = "v0.1.1-0.20261021054645-37bd6f2e0c50"
-	// seatAppTokenRead is crewlet#395's engine, read at the head of its branch
-	// before that change merged, which every mirror it moved was read again
-	// at. A seat whose GitHub App is installed is issued its installation
-	// token at use, as ${GITHUB_APP_TOKEN_<HANDLE>}, and only the seat's own
-	// resolution answers it: runEnvironment, sandboxMCP and seatSpecs read the
-	// seat's values through that resolution, resolveServer and refGap.hold
-	// take what is minted or issued for the seat as one set, and a value
-	// naming the token waits for the app's installation as a minted one waits
-	// for its seal. Every layer, every merge order and every optional_keys
-	// rule is as it was. The operator follows it by writing nothing: the API
-	// refuses every ${NAME} the operator did not write, and the render writes
-	// no ${GITHUB_APP_TOKEN_<HANDLE>}, so no value it renders is one the
-	// engine issues, and each copy below holds for every document it renders.
-	seatAppTokenRead = "v0.1.1-0.20261026223946-d58ab9ddf7af"
 	// toolCredentialsGo is where the engine decides what a value that
 	// resolves to nothing does to a tool server or an executor run.
 	toolCredentialsGo = "internal/engine/toolcredentials.go"
@@ -576,21 +562,13 @@ const (
 	// seat through one grant on its entry (ADR-0076). mcp_servers[].access
 	// absent reaches every agent seat, and written reaches the seats it names,
 	// a unit standing for every agent seat beneath it at any depth
-	// (placeSeats); a server reading a vendor's per-seat credential reaches
-	// the seats on at that integration's lane instead (markAccessLanes), and
-	// refuses access (MCPServer.Reach). Grants is Reach on a server that is on,
+	// (placeSeats). Grants is Reach on a server that is on,
 	// so a per-seat server starts a child for every agent seat it reaches,
 	// whether or not the seat holds an mcp_env block for it (seatSpecs, which
 	// asks Grants, is unchanged), and sandboxMCP gives a box only a server its
 	// seat is granted. The render follows it: markStarted starts a seat's
 	// instance and box by reaches, and the API's access renders the grant.
 	mcpAccessRead = "v0.1.1-0.20261102112847-60028e53a804"
-	// moduleLanesRead is crewlet/crewlet#3767's engine, read at its merge
-	// (0456a4a643), where a seat's lanes are Crewlet's own and then the
-	// connections of installed modules the seat names. The render writes none of
-	// those, and a server reading a vendor's per-seat credential is granted by
-	// Crewlet's own lanes alone, so whom the render finds it reaches still holds.
-	moduleLanesRead = "v0.1.1-0.20261227014222-0456a4a6430e"
 	// mcpAccessGo is where the engine decides whom a tool server reaches.
 	mcpAccessGo = "internal/config/mcpaccess.go"
 	// toolApprovalRead is crewlet/crewlet#591's engine, read on crewlet's main
@@ -1177,9 +1155,6 @@ const (
 	// kubeBoxName names every box pod box- and 12 lowercase hexadecimal
 	// digits, and the engine execs into a pod it reached by such a name alone.
 	boxExecRead = "v0.1.1-0.20261209064243-10adb8555a05"
-	// noDatadogRead is where resolveServer hands a tool server its own values
-	// and the seat's alone, Datadog being an installed module since.
-	noDatadogRead = "v0.1.1-0.20261227134900-21d3643a5297"
 	// noAWSRead is where seatSpecs and boxHolds lose the server whose requests
 	// the engine signed with a seat's session, AWS being an installed module
 	// since.
@@ -1194,6 +1169,11 @@ const (
 	// noGoogleCloudRead is where Lanes and scopeRequiredLanes lose Google Cloud,
 	// an installed module since.
 	noGoogleCloudRead = "v0.1.1-0.20261229024346-fdb4e3ffd1b6"
+	// noAtlassianRead is where Lanes loses Jira and Confluence, products of an
+	// installed module since, and with them goes a tool server's value that is a
+	// seat's credential at a vendor: Reach grants every server by its access,
+	// and resolveServer lays a seat's block over the server's own values alone.
+	noAtlassianRead = "v0.1.1-0.20261229050620-eb74af7ed5d8"
 	// fleetSettingsRead is crewlet/crewlet#3988's engine, where an administrator of
 	// a company sets the streams' copies and the event age for all its nodes. A boot
 	// reads both before it makes its streams, under the ceiling that those are made
@@ -1996,15 +1976,13 @@ var bootWindows = []string{
 // Two decide what a value that resolves to nothing costs a seat:
 // runEnvironment, which lays a run's environment and leaves out a key the
 // layer that wins declares optional, and refGap.hold, which waits for a value
-// a provisioning pass mints for the seat whatever the declaration says. The
-// render's start values copy them; what a
-// tool server is started with is shown by a running engine instead
-// (TestContractAnOptionalKeyIsLeftOut). Which values each instance of a tool
+// the engine issues the seat whatever the declaration says. The render's start
+// values copy them; what a tool server is started with is shown by a running
+// engine instead (TestContractAnOptionalKeyIsLeftOut). Which values each instance of a tool
 // server is started with, which the render's StartValue.Started copies and the
-// config reconciler reports an empty value by, is decided by eight more:
+// config reconciler reports an empty value by, is decided by seven more:
 // startSharedServers, seatSpecs and Grants (which instances run, the company's
-// and the seats'), Reach with the seat facts it reads, placeSeats (the units a
-// seat sits in) and markAccessLanes (the integrations it is on at), which
+// and the seats'), Reach and placeSeats (the units a seat sits in), which
 // decide whom a server reaches, inheritMCPEnv (a unit's block under its
 // members') and sandboxMCP (an executor's box), which gives no box a server
 // not every tool of which runs at allow (MCPToolPolicy.AllowsEveryTool), a
@@ -2437,8 +2415,8 @@ var mirrored = []mirror{
 			"whole, and logged, while the agent still needs something at it; and git's counted entries close up over " +
 			"one left out; and a host that git signs in to with one of those files is returned apart (gitHosts), " +
 			"with whom the commits there are by",
-		digest: "6e97404874109b0686d56a9ba7047842854101634ebb0f6e5727c3dd30ce99ce",
-		read:   boxGitRead,
+		digest: "c8d8216a6bc137f7104d496d14833f9f15420342b9ded181b11e41596d6900ae",
+		read:   noAtlassianRead,
 	},
 	{
 		file: toolCredentialsGo, name: "resolveServer",
@@ -2449,17 +2427,17 @@ var mirrored = []mirror{
 			"where the server's optional_keys lists its key, whichever layer wrote it, and holds the server back " +
 			"otherwise; and a url that resolves to nothing holds it back whatever optional_keys says (and, for a " +
 			"server signed in to with OAuth, which the operator does not render, its client secret too)",
-		digest: "4bbbc9ef6bbe9d2f83a692b07b352845e65dd8bb5dba034141922c77851fce31",
-		read:   noDatadogRead,
+		digest: "a1fa2b1c107a8e538c25b99a2ba6d7964605979a2b86eccdf46b29e27edeb8a2",
+		read:   noAtlassianRead,
 	},
 	{
 		file: toolCredentialsGo, name: "(*refGap).hold",
 		against: []string{renderCompanyGo, mcpServerTypesGo, seatTypesGo},
-		decides: "a value a provisioning pass mints or the engine issues for the seat holds a tool server back, and " +
-			"is logged as awaited where it is missing from an executor run, whatever optional_keys says, and a " +
-			"declared key's value that nothing mints or issues is left out",
-		digest: "1aa6cffd1765e774ef6b019ed89ebfefcd385c60a585307f017e631d33e369bd",
-		read:   seatAppTokenRead,
+		decides: "a value the engine issues the seat holds a tool server back, and is logged as awaited where it is " +
+			"missing from an executor run, whatever optional_keys says, and a declared key's value that it does " +
+			"not issue is left out",
+		digest: "80a1a232937673f2c748af54f7294a8b2292f386a117ec283cc086669fbb2020",
+		read:   noAtlassianRead,
 	},
 	{
 		file: engineMCPGo, name: "(*Engine).startSharedServers",
@@ -2490,12 +2468,11 @@ var mirrored = []mirror{
 	{
 		file: mcpAccessGo, name: "(*MCPServer).Reach",
 		against: []string{renderOptionalGo, configOptionalGo, mcpServerTypesGo, toolServersMd},
-		decides: "a server reading a vendor's per-seat credential reaches the agent seats on at a lane of that " +
-			"integration, and any other server every agent seat when it has no access, else a seat access.seats " +
-			"names, else none access.except names, else one in or beneath a unit access.units names; seats wins " +
-			"over except, and a person's seat is reached by nothing",
-		digest: "9f3dedc242744c73900474381223ea831e139004e724c0e9436c7995e5b2a5a3",
-		read:   mcpAccessRead,
+		decides: "a server reaches every agent seat when it has no access, else a seat access.seats names, else " +
+			"none access.except names, else one in or beneath a unit access.units names; seats wins over except, " +
+			"and a person's seat is reached by nothing",
+		digest: "21a66ccc22b5a580e325c1f63c28cb712dd88efc2fb81c0c49c2ca47da065439",
+		read:   noAtlassianRead,
 	},
 	{
 		file: orgGo, name: "(*Organization).placeSeats",
@@ -2504,14 +2481,6 @@ var mirrored = []mirror{
 			"a unit is matched against",
 		digest: "5eb18739035ebf9838d2fc3009bd01d0ea02384fbcf296c1686da494e35f3bb7",
 		read:   mcpAccessRead,
-	},
-	{
-		file: mcpAccessGo, name: "(*Company).markAccessLanes",
-		against: []string{renderOptionalGo, mcpServerTypesGo},
-		decides: "an agent seat's lanes are the integrations it is on at (roles[].integrations.<lane>.enabled true), " +
-			"which a server reading a vendor's per-seat credential is granted by",
-		digest: "a9ddb6885d604e916b88ca82115b62b93c9907696af986f198dd8ddbbe614595",
-		read:   moduleLanesRead,
 	},
 	{
 		file: orgGo, name: "(*Organization).inheritMCPEnv",
@@ -4993,10 +4962,10 @@ var mirrored = []mirror{
 	{
 		file: "internal/seataccess/seataccess.go", name: "Lanes",
 		against: []string{renderCompanyGo, seatTypesGo},
-		decides: "a seat holds per-seat access on the lanes jira, confluence and " +
-			"ssh; no Seat renders an ssh block, as v1alpha1 does not offer the SSH integration",
-		digest: "94eedae42d80d5959686f3e2298c8c792c08264d0f24eb71f0e918f69bd0243b",
-		read:   noGoogleCloudRead,
+		decides: "a seat holds per-seat access at one of the engine's own integrations on the lane ssh alone; no " +
+			"Seat renders an ssh block, as v1alpha1 does not offer the SSH integration",
+		digest: "06de32ba668e4a64dd9b74c971756edb58c9313f08753ced7d048a64d72e8f9d",
+		read:   noAtlassianRead,
 	},
 	{
 		file: envrefGo, name: "NameGrammar",
