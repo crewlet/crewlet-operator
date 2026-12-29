@@ -25,7 +25,7 @@ mcp_servers:
 mission: Turn any hardware into cloud-native infrastructure.
 modules:
   google_cloud:
-    digest: sha256:d7589c32ef466568f06dda301ab631bf0d64c0ea1dab6e6d9d8c6a7cac9dbc30
+    digest: sha256:f5cb81cc2f4a5d07993ce087403ab6204cb3fd06e78702f82e4ea94f07b8695e
     source: ghcr.io/crewlet/integrations/google_cloud
     version: 0.10.0
 name: Nimbus
