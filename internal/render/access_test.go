@@ -98,46 +98,67 @@ func TestAToolServerReachesTheSeatsItsAccessNames(t *testing.T) {
 	}
 }
 
-// TestContractAToolServerReachesWhomTheEngineGrants applies the sample company,
-// with a tool server of every shape of grant beside its own, to a running
-// engine, and holds the seats the render counts each server as reaching
-// (markStarted's reaches) to the ones the engine's GET /mcp-servers/{name}
-// says it reaches: a server with no access, an empty one, units with and
-// without a seat left out, a seat, one turned off, and one declaring the
-// seat credentials it reads, which the seats on at that integration's lane
-// get.
+// TestContractAToolServerReachesWhomTheEngineGrants applies a company with a
+// tool server of every shape of grant beside its own to a running engine, and
+// holds the seats the render counts each server as reaching (markStarted's
+// reaches) to the ones the engine's GET /mcp-servers/{name} says it reaches: a
+// server with no access, an empty one, units with and without a seat left out, a
+// seat, one turned off, and one declaring the seat credentials it reads, which
+// the seats on at that integration's lane get.
 func TestContractAToolServerReachesWhomTheEngineGrants(t *testing.T) {
-	in := companyCaseNamed(t, sampleCompany).input(t)
 	probe := func(name string, shared, enabled bool, access *v1alpha1.MCPServerAccess) v1alpha1.MCPServer {
 		return v1alpha1.MCPServer{
-			Name: name, Namespace: in.Company.Namespace,
+			Name: name,
 			Spec: v1alpha1.MCPServerSpec{
-				CompanyRef: v1alpha1.CompanyReference{Name: in.Company.Name},
-				Transport:  v1alpha1.MCPTransportStdio, Command: "probe-mcp",
+				Transport: v1alpha1.MCPTransportStdio, Command: "probe-mcp",
 				Shared: new(shared), Enabled: new(enabled), Access: access,
 			},
 		}
 	}
-	cloud := probe("cloud", false, true, nil)
-	cloud.Spec.SeatCredentials = []v1alpha1.MCPSeatCredential{{Kind: v1alpha1.SeatCredentialGoogleCloud, Key: "GOOGLE_OAUTH_ACCESS_TOKEN"}}
-	in.MCPServers = append(in.MCPServers,
-		probe("every-agent", true, true, nil),
-		probe("nobody", true, true, &v1alpha1.MCPServerAccess{}),
-		probe("engineering", false, true, &v1alpha1.MCPServerAccess{UnitRefs: localRefs(unitEngineering)}),
-		probe("platform", true, true, &v1alpha1.MCPServerAccess{UnitRefs: localRefs(unitPlatform)}),
-		probe("cto-only", false, true, &v1alpha1.MCPServerAccess{SeatRefs: localRefs(seatCTO)}),
-		probe("all-but-ana", true, true, &v1alpha1.MCPServerAccess{
-			UnitRefs: localRefs(unitEngineering), ExceptSeatRefs: localRefs(seatAna),
-		}),
-		probe("off", true, false, &v1alpha1.MCPServerAccess{SeatRefs: localRefs(seatAna)}),
-		cloud,
-	)
+	tickets := probe("tickets", false, true, nil)
+	tickets.Spec.SeatCredentials = []v1alpha1.MCPSeatCredential{{Kind: v1alpha1.SeatCredentialAtlassian, Key: envJiraToken}}
+	for company, servers := range map[string][]v1alpha1.MCPServer{
+		sampleCompany: {
+			probe("every-agent", true, true, nil),
+			probe("nobody", true, true, &v1alpha1.MCPServerAccess{}),
+			probe("engineering", false, true, &v1alpha1.MCPServerAccess{UnitRefs: localRefs(unitEngineering)}),
+			probe("platform", true, true, &v1alpha1.MCPServerAccess{UnitRefs: localRefs(unitPlatform)}),
+			probe("cto-only", false, true, &v1alpha1.MCPServerAccess{SeatRefs: localRefs(seatCTO)}),
+			probe("all-but-ana", true, true, &v1alpha1.MCPServerAccess{
+				UnitRefs: localRefs(unitEngineering), ExceptSeatRefs: localRefs(seatAna),
+			}),
+			probe("off", true, false, &v1alpha1.MCPServerAccess{SeatRefs: localRefs(seatAna)}),
+		},
+		caseAtlassian: {tickets},
+	} {
+		t.Run(company, func(t *testing.T) { reachesAsTheEngine(t, company, servers) })
+	}
+}
+
+// reachesAsTheEngine holds whom the render counts each tool server of company,
+// and each of servers beside them, as reaching to what a running engine says.
+func reachesAsTheEngine(t *testing.T, company string, servers []v1alpha1.MCPServer) {
+	t.Helper()
+	in := companyCaseNamed(t, company).input(t)
+	for i := range servers {
+		s := &servers[i]
+		s.Namespace, s.Spec.CompanyRef.Name = in.Company.Namespace, in.Company.Name
+	}
+	in.MCPServers = append(in.MCPServers, servers...)
+	if company == caseAtlassian {
+		// One more agent, on at neither of Atlassian's lanes: the credential is
+		// not everybody's.
+		off := *seat(in, "triage").DeepCopy()
+		off.Name, off.Spec.Integrations = "idle", v1alpha1.SeatIntegrations{}
+		in.Seats = append(in.Seats, off)
+	}
+	e := enginetest.Start(t)
+	addModules(t, e, in)
 	doc, err := Company(in)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	e := enginetest.Start(t)
 	client := e.Client()
 	for _, k := range doc.Refs {
 		if err := client.PutSecret(t.Context(), secretsync.StoreName(k), []byte(dummyCredential(k))); err != nil {
@@ -214,7 +235,8 @@ func engineReaches(t *testing.T, e *enginetest.Engine, server string) []string {
 // headers, its integration, or the block of an agent seat it reaches:
 // crewlet/crewlet#2091).
 func TestContractAccessRefusalsReachTheirObject(t *testing.T) {
-	client := enginetest.Start(t).Client()
+	e := enginetest.Start(t)
+	client := e.Client()
 	// recognised is a server started by the command the engine knows Atlassian's by.
 	const recognised = "work-tools"
 	// valuesFor is what a seat gives the server of that name, and nothing else.
@@ -279,6 +301,7 @@ func TestContractAccessRefusalsReachTheirObject(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			in := companyCaseNamed(t, sampleCompany).input(t)
+			addModules(t, e, in)
 			c.mutate(in)
 			doc, err := Company(in)
 			if err != nil {

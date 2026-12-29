@@ -49,8 +49,10 @@ const (
 	// sampleGitHub names the GitHub MCPServer, a per-seat server a sandbox
 	// lists.
 	sampleGitHub = "github"
-	// sampleCloud names the Google Cloud Integration.
-	sampleCloud = "google-cloud"
+	// sampleCloud names the Integration that connects sampleModule, the
+	// module the company installs.
+	sampleCloud  = "google-cloud"
+	sampleModule = "google_cloud"
 	// sampleLinear names the Linear MCPServer, a per-seat server of an
 	// integration the engine manages no account on, which a seat and a
 	// unit give credentials of their own; and sampleSetting a header that

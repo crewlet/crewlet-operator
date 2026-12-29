@@ -149,12 +149,14 @@ func TestContactKeysAreTheEngines(t *testing.T) {
 // two values that differ only in case are one account to the render exactly
 // where the engine refuses a document naming them on two seats.
 func TestContractContactAccountsCompareAsTheEngine(t *testing.T) {
-	client := enginetest.Start(t).Client()
+	e := enginetest.Start(t)
+	client := e.Client()
 	const value, twinName = janeAccount, "Jane Two"
 	other := strings.ToUpper(value)
 	for _, a := range contactAccounts {
 		t.Run(a.field, func(t *testing.T) {
 			in := companyCaseNamed(t, sampleCompany).input(t)
+			addModules(t, e, in)
 			jane := seat(in, seatJane)
 			jane.Spec.Contact = v1alpha1.SeatContact{}
 			setContact(&jane.Spec.Contact, a.field, value)

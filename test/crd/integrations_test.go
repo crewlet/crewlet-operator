@@ -51,17 +51,6 @@ const (
 	nimbusZone          = "nimbus.example"
 )
 
-// The refusals, the project and the pool the Google Cloud cases repeat.
-const (
-	googleIdentityRefused = "spec.googleCloud.identityProject: Invalid value"
-	googleProviderRefused = "spec.googleCloud.provider: Invalid value"
-	googleProjectsRefused = "spec.integrations.googleCloud.projects[0]: Invalid value"
-	googleProject         = "nimbus-prod"
-	// googleProviderPool is the workload identity pool the fixture's
-	// provider is in: a pool alone, which names no provider.
-	googleProviderPool = "projects/123456789012/locations/global/workloadIdentityPools/crewlet"
-)
-
 // accountCap is both caps of the account id, in euros.
 func accountCap(id string) v1.GrowthSpendCap {
 	return v1.GrowthSpendCap{Account: id, Currency: "EUR", PerChange: "50.00", Daily: "200"}
@@ -97,14 +86,6 @@ func jiraMember(s *v1.IntegrationSpec) {
 
 func confluenceMember(s *v1.IntegrationSpec) {
 	s.Confluence = v1.ConfluenceIntegration{CloudID: siteCloudID, TokenSecretRef: secretKey("confluence", "token")}
-}
-
-func googleCloudMember(s *v1.IntegrationSpec) {
-	s.GoogleCloud = v1.GoogleCloudIntegration{
-		IdentityProject:        "nimbus-crewlet-id",
-		Provider:               googleProviderPool + "/providers/crewlet-engine",
-		FederationKeySecretRef: secretKey("google-cloud", "federationKey"),
-	}
 }
 
 func atlassianMember(s *v1.IntegrationSpec) {
@@ -214,78 +195,6 @@ func TestIntegrationVendors(t *testing.T) {
 					name:   "a siteURL naming a variable of the engine is refused",
 					mutate: func(i *v1.Integration) { i.Spec.Confluence.SiteURL = "https://${WIKI_HOST}" },
 					want:   "siteURL" + msgReference,
-				},
-			},
-		},
-		{
-			name: "GoogleCloud", member: googleCloudMember,
-			cases: []createCase[*v1.Integration]{
-				{
-					name:   "without a provider, before it exists, is accepted",
-					mutate: func(i *v1.Integration) { i.Spec.GoogleCloud.Provider = "" },
-				},
-				{
-					name:   "with the atlas's reader asked for",
-					mutate: func(i *v1.Integration) { i.Spec.GoogleCloud.AtlasRead = new(true) },
-				},
-				{
-					name: "the provisioner's email in place of its project is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.GoogleCloud.IdentityProject = "crewlet-provisioner@nimbus-crewlet-id.iam.gserviceaccount.com"
-					},
-					want: "spec.googleCloud.identityProject: Too long",
-				},
-				{
-					name:   "an email short enough to be a project ID is refused",
-					mutate: func(i *v1.Integration) { i.Spec.GoogleCloud.IdentityProject = "ops@nimbus-crewlet-id" },
-					want:   googleIdentityRefused,
-				},
-				{
-					name:   "an identity project named with capitals and spaces is refused",
-					mutate: func(i *v1.Integration) { i.Spec.GoogleCloud.IdentityProject = "Nimbus Crewlet ID" },
-					want:   googleIdentityRefused,
-				},
-				{
-					name:   "a domain-scoped identity project, which no service account's email names, is refused",
-					mutate: func(i *v1.Integration) { i.Spec.GoogleCloud.IdentityProject = "example.com:acme" },
-					want:   googleIdentityRefused,
-				},
-				{
-					name:   "an identity project shorter than six characters is refused",
-					mutate: func(i *v1.Integration) { i.Spec.GoogleCloud.IdentityProject = "nimbo" },
-					want:   googleIdentityRefused,
-				},
-				{
-					name:   "an identity project ending in a hyphen is refused",
-					mutate: func(i *v1.Integration) { i.Spec.GoogleCloud.IdentityProject = "nimbus-crewlet-" },
-					want:   googleIdentityRefused,
-				},
-				{
-					name:   "an identity project naming a variable of the engine is refused",
-					mutate: func(i *v1.Integration) { i.Spec.GoogleCloud.IdentityProject = "${GOOGLE_PROJECT}" },
-					want:   googleIdentityRefused,
-				},
-				{
-					name: "a provider that is only a pool is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.GoogleCloud.Provider = googleProviderPool
-					},
-					want: googleProviderRefused,
-				},
-				{
-					name: "a provider named by its project ID rather than its number is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.GoogleCloud.Provider = "projects/nimbus-crewlet-id/locations/global/" +
-							"workloadIdentityPools/crewlet/providers/crewlet-engine"
-					},
-					want: googleProviderRefused,
-				},
-				{
-					name: "no federation key is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.GoogleCloud.FederationKeySecretRef = v1.SecretKeyReference{}
-					},
-					want: "spec.googleCloud.federationKeySecretRef: Required value",
 				},
 			},
 		},
@@ -534,10 +443,6 @@ func TestSeatIntegrationAccess(t *testing.T) {
 					Confluence: v1.ConfluenceSeatIntegration{
 						Enabled: on, SpaceRole: spaceRoleID, Spaces: []string{spaceENG, "~ana"},
 					},
-					GoogleCloud: v1.GoogleCloudSeatIntegration{
-						Enabled: on, Level: v1.GoogleCloudLevelAdminister,
-						Projects: []string{googleProject, "example.com:nimbus-legacy"},
-					},
 				}
 			},
 		},
@@ -550,65 +455,6 @@ func TestSeatIntegrationAccess(t *testing.T) {
 					Confluence: v1.ConfluenceSeatIntegration{Enabled: off},
 				}
 			},
-		},
-		{
-			name: "a seat on Google Cloud at its least access is accepted",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.GoogleCloud = v1.GoogleCloudSeatIntegration{
-					Enabled: on, Projects: []string{googleProject},
-				}
-			},
-		},
-		{
-			name: "a seat turned off at Google Cloud with no project is accepted",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.GoogleCloud = v1.GoogleCloudSeatIntegration{Enabled: new(false)}
-			},
-		},
-		{
-			name: "a seat on Google Cloud in no project is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.GoogleCloud = v1.GoogleCloudSeatIntegration{
-					Enabled: on, Level: v1.GoogleCloudLevelOperator,
-				}
-			},
-			want: "projects is required while the seat is on: a Google Cloud agent in no project can reach nothing",
-		},
-		{
-			name: "a Google Cloud level in the engine's spelling is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.GoogleCloud = v1.GoogleCloudSeatIntegration{
-					Enabled: on, Level: "operator", Projects: []string{googleProject},
-				}
-			},
-			want: `spec.integrations.googleCloud.level: Unsupported value: "operator"`,
-		},
-		{
-			name: "a Google Cloud project named by its number is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.GoogleCloud = v1.GoogleCloudSeatIntegration{
-					Enabled: on, Projects: []string{"123456789012"},
-				}
-			},
-			want: googleProjectsRefused,
-		},
-		{
-			name: "a Google Cloud project ID with a capital letter is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.GoogleCloud = v1.GoogleCloudSeatIntegration{
-					Enabled: on, Projects: []string{"Nimbus-prod"},
-				}
-			},
-			want: googleProjectsRefused,
-		},
-		{
-			name: "a Google Cloud project listed twice is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.GoogleCloud = v1.GoogleCloudSeatIntegration{
-					Enabled: on, Projects: []string{googleProject, googleProject},
-				}
-			},
-			want: "spec.integrations.googleCloud.projects[1]: Duplicate value",
 		},
 		{
 			name: "a seat on Jira and Confluence with product access only is accepted",

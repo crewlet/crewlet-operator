@@ -1613,7 +1613,13 @@ func TestContractCompany(t *testing.T) {
 	config := write(t, "crewlet.yaml", tierA.YAML)
 	for _, c := range companyCases() {
 		t.Run(c.name, func(t *testing.T) {
-			doc, err := Company(c.input(t))
+			in := c.input(t)
+			// With a source, the engine would fetch the module's package
+			// from its registry.
+			for i := range in.Company.Spec.Modules {
+				in.Company.Spec.Modules[i].Source = ""
+			}
+			doc, err := Company(in)
 			if err != nil {
 				t.Fatal(err)
 			}

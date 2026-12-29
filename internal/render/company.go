@@ -880,11 +880,7 @@ func (r *renderer) integrations() integrationsDoc {
 const (
 	VendorJira       = "jira"
 	VendorConfluence = "confluence"
-	// VendorGoogleCloud is spelled with an underscore, as Crewlet's
-	// integrations block and its seat credential kind spell it; a tool
-	// server named after it spells it google-cloud.
-	VendorGoogleCloud = "google_cloud"
-	VendorAtlassian   = "atlassian"
+	VendorAtlassian  = "atlassian"
 )
 
 // Vendor is the vendor an Integration connects: the key of the block of
@@ -899,8 +895,6 @@ func Vendor(in *v1alpha1.Integration) string {
 		return VendorJira
 	case spec.Confluence.TokenSecretRef.Name != "":
 		return VendorConfluence
-	case spec.GoogleCloud.IdentityProject != "":
-		return VendorGoogleCloud
 	}
 	return VendorAtlassian
 }
@@ -945,17 +939,6 @@ func (r *renderer) integration(doc *integrationsDoc, in *v1alpha1.Integration) {
 			Token:         ref(c.TokenSecretRef),
 			WebhookSecret: ref(c.WebhookSecretRef),
 			WebhookToken:  ref(c.WebhookTokenSecretRef),
-		}
-	case VendorGoogleCloud:
-		g := &spec.GoogleCloud
-		doc.GoogleCloud = &googleCloudDoc{
-			Enabled: true,
-			Provisioning: googleCloudProvisioningDoc{
-				IdentityProject: g.IdentityProject,
-				Provider:        g.Provider,
-				AtlasRead:       g.AtlasRead != nil && *g.AtlasRead,
-				FederationKey:   ref(g.FederationKeySecretRef),
-			},
 		}
 	case VendorAtlassian:
 		a := &spec.Atlassian

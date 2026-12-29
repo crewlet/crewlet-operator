@@ -206,14 +206,13 @@ type MCPHeader struct {
 
 // SeatCredentialKind is an integration whose per-seat credential a tool
 // server can read. It maps onto Crewlet's seat_credentials[].kind (Atlassian
-// is `atlassian`, GoogleCloud `google_cloud`).
-// +kubebuilder:validation:Enum=Atlassian;GoogleCloud
+// is `atlassian`).
+// +kubebuilder:validation:Enum=Atlassian
 type SeatCredentialKind string
 
 // The seat credential kinds.
 const (
-	SeatCredentialAtlassian   SeatCredentialKind = "Atlassian"
-	SeatCredentialGoogleCloud SeatCredentialKind = "GoogleCloud"
+	SeatCredentialAtlassian SeatCredentialKind = "Atlassian"
 )
 
 // SeatCredentialField is which of a seat's credentials at an integration whose
@@ -231,7 +230,6 @@ const (
 // MCPSeatCredential is one per-seat credential a tool server reads. It maps
 // onto one entry of Crewlet's seat_credentials. The value is the engine's to
 // give each seat's instance; nothing here names a credential.
-// +kubebuilder:validation:XValidation:rule="!has(self.field) || self.kind == 'Atlassian'",message="field applies to Atlassian, whose account holds a Token and an Email; every other integration's seat credential is one",fieldPath=".field"
 type MCPSeatCredential struct {
 	// kind is the integration whose seat credential the server reads.
 	// Crewlet's `kind`.

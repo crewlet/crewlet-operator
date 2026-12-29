@@ -412,17 +412,11 @@ func (r *renderer) reaches(s *v1alpha1.MCPServer, seat *v1alpha1.Seat) bool {
 
 // seatOnAt reports whether seat is on at any lane of kind's integration
 // (spec.integrations.<lane>.enabled true): Atlassian's lanes are Jira and
-// Confluence, and every other integration is its own one.
+// Confluence.
 func seatOnAt(seat *v1alpha1.Seat, kind v1alpha1.SeatCredentialKind) bool {
 	in := &seat.Spec.Integrations
 	on := func(enabled *bool) bool { return enabled != nil && *enabled }
-	switch kind {
-	case v1alpha1.SeatCredentialAtlassian:
-		return on(in.Jira.Enabled) || on(in.Confluence.Enabled)
-	case v1alpha1.SeatCredentialGoogleCloud:
-		return on(in.GoogleCloud.Enabled)
-	}
-	return false
+	return kind == v1alpha1.SeatCredentialAtlassian && (on(in.Jira.Enabled) || on(in.Confluence.Enabled))
 }
 
 // layer is one block of values a tool server is started with: its own, a
