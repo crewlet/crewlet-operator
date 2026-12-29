@@ -1,0 +1,65 @@
+# A company that talks on a module's chat (testdata/modules/lounge.yaml), which
+# it names by its connection: it says when a seat shows it is working, and in
+# what words. The concierge is on the chat with a credential of its own, which the
+# document never holds, and the founder is reached there by her account.
+apiVersion: crewlet.ai/v1alpha1
+kind: Company
+metadata:
+  name: chatty
+spec:
+  engineClassName: basic
+  companyName: Chatty
+  modules:
+    - name: lounge
+      version: 1.0.0
+      digest: sha256:7a6b5c4d3e2f10987a6b5c4d3e2f10987a6b5c4d3e2f10987a6b5c4d3e2f1098
+  chat:
+    backend: Module
+    connection: lounge
+    typingStatus: Always
+    statusPhrases:
+      execute: [working on it...]
+      review: [double-checking...]
+      default: [thinking...]
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Integration
+metadata:
+  name: lounge
+spec:
+  companyRef:
+    name: chatty
+  module:
+    name: lounge
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Seat
+metadata:
+  name: concierge
+spec:
+  companyRef:
+    name: chatty
+  displayName: Concierge
+  integrations:
+    modules:
+      - connection: lounge
+        enabled: true
+        settings:
+          - name: token
+            secretKeyRef:
+              name: concierge-lounge
+              key: token
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Seat
+metadata:
+  name: founder
+spec:
+  companyRef:
+    name: chatty
+  kind: Human
+  displayName: Founder
+  contact:
+    accounts:
+      - connection: lounge
+        account: M-1042

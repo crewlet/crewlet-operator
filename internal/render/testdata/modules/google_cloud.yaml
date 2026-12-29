@@ -1,0 +1,33 @@
+# The module the Nimbus samples connect (config/samples), cut down to what they
+# say of it: the company's project, and an agent's level and projects.
+format: 1
+name: google_cloud
+version: 0.10.0
+title: Google Cloud
+summary: Each agent has a service account of its own.
+category: cloud
+hosts: [cloudresourcemanager.googleapis.com]
+program:
+  protocol: 1
+company:
+  settings:
+    identity_project: {kind: text, label: Identity project ID}
+    projects: {kind: list, label: Projects to prepare, optional: true}
+    provider: {kind: text, label: Provider}
+agent:
+  keeps:
+    token: {label: Access token, secret: true, by: program}
+  access:
+    by: program
+    levels:
+      - {value: viewer, label: Viewer, note: Reads.}
+      - {value: operator, label: Operator, note: Restarts and scales too., administers: true}
+    scope: {label: Projects, one: project, required: true}
+auth:
+  agent:
+    headers: {Authorization: "Bearer {agent.token}"}
+tools:
+  project:
+    about: One project.
+    args: {id: {about: The project's id}}
+    get: https://cloudresourcemanager.googleapis.com/v1/projects/{args.id}

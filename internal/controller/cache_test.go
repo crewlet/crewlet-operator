@@ -28,9 +28,9 @@ func TestCacheKeepsNoSecretValue(t *testing.T) {
 		t.Fatal("Secrets are cached without a transform")
 	}
 	in := &metav1.PartialObjectMetadata{
-		Name: "slack",
+		Name: "registry",
 		Annotations: map[string]string{
-			corev1.LastAppliedConfigAnnotation: `{"data":{"botToken":"eG94Yi0x"}}`,
+			corev1.LastAppliedConfigAnnotation: `{"data":{"token":"cmVnLTE="}}`,
 			"team":                             "growth",
 		},
 		ManagedFields: []metav1.ManagedFieldsEntry{{Manager: "kubectl"}},

@@ -47,36 +47,36 @@ func unitType(t v1alpha1.UnitType) string {
 // crewletNone is how Crewlet spells the absence of a backend.
 const crewletNone = "none"
 
-func trackerBackend(b v1alpha1.TrackerBackend) string {
-	switch b {
+func trackerBackend(t v1alpha1.TrackerSettings) string {
+	switch t.Backend {
 	case v1alpha1.TrackerWorklet:
 		return "worklet"
-	case v1alpha1.TrackerJira:
-		return "jira"
+	case v1alpha1.TrackerModule:
+		return t.Connection
 	case v1alpha1.TrackerNone:
 		return crewletNone
 	}
 	return ""
 }
 
-func knowledgeBackend(b v1alpha1.KnowledgeBackend) string {
-	switch b {
+func knowledgeBackend(k *v1alpha1.KnowledgeSettings) string {
+	switch k.Backend {
 	case v1alpha1.KnowledgeDoclet:
 		return "doclet"
-	case v1alpha1.KnowledgeConfluence:
-		return "confluence"
+	case v1alpha1.KnowledgeModule:
+		return k.Connection
 	case v1alpha1.KnowledgeNone:
 		return crewletNone
 	}
 	return ""
 }
 
-func chatBackend(b v1alpha1.ChatBackend) string {
-	switch b {
+func chatBackend(c *v1alpha1.ChatSettings) string {
+	switch c.Backend {
 	case v1alpha1.ChatChatlet:
 		return "chatlet"
-	case v1alpha1.ChatVendor:
-		return "vendor"
+	case v1alpha1.ChatModule:
+		return c.Connection
 	case v1alpha1.ChatNone:
 		return crewletNone
 	}
@@ -176,27 +176,12 @@ func workingStatus(s v1alpha1.WorkingStatus) string {
 	return ""
 }
 
-// containerWebhookMode maps onto Crewlet's org_webhook, whose values are the
-// strings "auto", "true" and "false": a YAML boolean there would be refused.
-func containerWebhookMode(m v1alpha1.ContainerWebhookMode) string {
-	switch m {
-	case v1alpha1.ContainerWebhookAuto:
-		return "auto"
-	case v1alpha1.ContainerWebhookRequire:
-		return "true"
-	case v1alpha1.ContainerWebhookNever:
-		return "false"
-	}
-	return ""
-}
-
-// gitHubPermission maps onto the level GitHub's API takes for an app
-// permission.
-func gitHubPermission(p v1alpha1.GitHubPermission) string {
-	switch p {
-	case v1alpha1.GitHubPermissionRead:
-		return levelRead
-	case v1alpha1.GitHubPermissionWrite:
+// modulePermissionLevel maps onto Crewlet's level of a module's permission.
+func modulePermissionLevel(l v1alpha1.ModulePermissionLevel) string {
+	switch l {
+	case v1alpha1.ModulePermissionRead:
+		return "read"
+	case v1alpha1.ModulePermissionWrite:
 		return "write"
 	}
 	return ""
@@ -278,36 +263,6 @@ func harnessAuthMode(m v1alpha1.HarnessAuthMode) string {
 	return ""
 }
 
-// gitLabAccessLevel maps a GitLab role onto the integer GitLab's Members API
-// takes for it, which is what Crewlet stores. Zero is an unset role.
-func gitLabAccessLevel(l v1alpha1.GitLabAccessLevel) int32 {
-	switch l {
-	case v1alpha1.GitLabGuest:
-		return 10
-	case v1alpha1.GitLabPlanner:
-		return 15
-	case v1alpha1.GitLabReporter:
-		return 20
-	case v1alpha1.GitLabDeveloper:
-		return 30
-	case v1alpha1.GitLabMaintainer:
-		return 40
-	case v1alpha1.GitLabOwner:
-		return 50
-	}
-	return 0
-}
-
-func gitLabAccountOwner(o v1alpha1.GitLabAccountOwner) string {
-	switch o {
-	case v1alpha1.GitLabAccountOwnerGroup:
-		return "group"
-	case v1alpha1.GitLabAccountOwnerInstance:
-		return "instance"
-	}
-	return ""
-}
-
 // secondFactor maps onto Crewlet's api.auth.limits.second_factor. Required and
 // unset map to nothing, Crewlet's own reading of an absent limit (apiAuthDoc).
 func secondFactor(f v1alpha1.SecondFactor) string {
@@ -320,256 +275,13 @@ func secondFactor(f v1alpha1.SecondFactor) string {
 	return ""
 }
 
-// provisionedVendor maps onto the vendor's name in the engine's own name for a
-// credential it mints, which is also the key of its integrations block.
-func provisionedVendor(v v1alpha1.ProvisionedVendor) string {
-	switch v {
-	case v1alpha1.ProvisionedGitLab:
-		return VendorGitLab
-	case v1alpha1.ProvisionedAtlassian:
-		return VendorAtlassian
-	}
-	return ""
-}
-
-// The fields of the engine's own names for the credentials it mints.
-const (
-	sealedToken = "TOKEN"
-	sealedEmail = "EMAIL"
-)
-
-// provisionedField maps onto the field in the engine's own name for a
-// credential it mints.
-func provisionedField(f v1alpha1.ProvisionedField) string {
-	switch f {
-	case v1alpha1.ProvisionedToken:
-		return sealedToken
-	case v1alpha1.ProvisionedEmail:
-		return sealedEmail
-	}
-	return ""
-}
-
-// seatCredentialKind maps onto the integration's name in Crewlet's
-// seat_credentials.
-func seatCredentialKind(k v1alpha1.SeatCredentialKind) string {
-	switch k {
-	case v1alpha1.SeatCredentialAtlassian:
-		return VendorAtlassian
-	case v1alpha1.SeatCredentialGitHub:
-		return VendorGitHub
-	case v1alpha1.SeatCredentialGitLab:
-		return VendorGitLab
-	case v1alpha1.SeatCredentialGoogleCloud:
-		return VendorGoogleCloud
-	case v1alpha1.SeatCredentialSlack:
-		return VendorSlack
-	}
-	return ""
-}
-
-// The level names AWS's, Google Analytics', Google Ads', Search Console's, Google Play's, AdMob's, AdSense's,
-// App Store Connect's, Apple Ads' and Meta Ads' seats share in Crewlet, and read
-// is also how GitHub's API spells an app permission's level.
-const (
-	levelRead       = "read"
-	levelOperate    = "operate"
-	levelAdminister = "administer"
-)
-
-// The identities a Meta Ads seat may name in Crewlet: whose identity at Meta
-// the engine's calls for the seat go as.
-const (
-	identityOwn     = "own"
-	identityCompany = "company"
-)
-
-// accessViewer is the least level as the engine spells a Google Cloud seat's.
-const accessViewer = "viewer"
-
-// awsLevel maps onto a seat's AWS level. Unset maps to nothing, which Crewlet
-// reads as read.
-func awsLevel(l v1alpha1.AWSLevel) string {
-	switch l {
-	case v1alpha1.AWSLevelRead:
-		return levelRead
-	case v1alpha1.AWSLevelOperate:
-		return levelOperate
-	case v1alpha1.AWSLevelAdminister:
-		return levelAdminister
-	}
-	return ""
-}
-
-// googleCloudLevel maps onto a seat's Google Cloud level. Unset maps to
-// nothing, which Crewlet reads as viewer.
-func googleCloudLevel(l v1alpha1.GoogleCloudLevel) string {
-	switch l {
-	case v1alpha1.GoogleCloudLevelViewer:
-		return accessViewer
-	case v1alpha1.GoogleCloudLevelOperator:
-		return "operator"
-	case v1alpha1.GoogleCloudLevelAdminister:
-		return levelAdminister
-	}
-	return ""
-}
-
-// googleAnalyticsLevel maps onto a seat's Google Analytics level. Unset maps
-// to nothing, which Crewlet reads as read.
-func googleAnalyticsLevel(l v1alpha1.GoogleAnalyticsLevel) string {
-	switch l {
-	case v1alpha1.GoogleAnalyticsLevelRead:
-		return levelRead
-	case v1alpha1.GoogleAnalyticsLevelOperate:
-		return levelOperate
-	case v1alpha1.GoogleAnalyticsLevelAdminister:
-		return levelAdminister
-	}
-	return ""
-}
-
-// googleAnalyticsRole maps onto a seat's Google Analytics role. Unset maps to
-// nothing, which Crewlet reads as Operate's own, Editor's.
-func googleAnalyticsRole(r v1alpha1.GoogleAnalyticsRole) string {
-	if r == v1alpha1.GoogleAnalyticsRoleMarketer {
-		return "marketer"
-	}
-	return ""
-}
-
-// adMobLevel maps onto a seat's AdMob level. Unset maps to nothing, which
-// Crewlet reads as read.
-func adMobLevel(l v1alpha1.AdMobLevel) string {
-	switch l {
-	case v1alpha1.AdMobLevelRead:
-		return levelRead
-	case v1alpha1.AdMobLevelOperate:
-		return levelOperate
-	case v1alpha1.AdMobLevelAdminister:
-		return levelAdminister
-	}
-	return ""
-}
-
-// adSenseLevel maps onto a seat's AdSense level. Unset maps to nothing, which
-// Crewlet reads as read.
-func adSenseLevel(l v1alpha1.AdSenseLevel) string {
-	switch l {
-	case v1alpha1.AdSenseLevelRead:
-		return levelRead
-	case v1alpha1.AdSenseLevelOperate:
-		return levelOperate
-	case v1alpha1.AdSenseLevelAdminister:
-		return levelAdminister
-	}
-	return ""
-}
-
-// appStoreConnectLevel maps onto a seat's App Store Connect level. Unset maps
-// to nothing, which Crewlet reads as read.
-func appStoreConnectLevel(l v1alpha1.AppStoreConnectLevel) string {
-	switch l {
-	case v1alpha1.AppStoreConnectLevelRead:
-		return levelRead
-	case v1alpha1.AppStoreConnectLevelOperate:
-		return levelOperate
-	case v1alpha1.AppStoreConnectLevelAdminister:
-		return levelAdminister
-	}
-	return ""
-}
-
-// appleAdsLevel maps onto a seat's Apple Ads level. Unset maps to nothing,
-// which Crewlet reads as read.
-func appleAdsLevel(l v1alpha1.AppleAdsLevel) string {
-	switch l {
-	case v1alpha1.AppleAdsLevelRead:
-		return levelRead
-	case v1alpha1.AppleAdsLevelOperate:
-		return levelOperate
-	case v1alpha1.AppleAdsLevelAdminister:
-		return levelAdminister
-	}
-	return ""
-}
-
-// metaAdsLevel maps onto a seat's Meta Ads level. Unset maps to nothing,
-// which Crewlet reads as read.
-func metaAdsLevel(l v1alpha1.MetaAdsLevel) string {
-	switch l {
-	case v1alpha1.MetaAdsLevelRead:
-		return levelRead
-	case v1alpha1.MetaAdsLevelOperate:
-		return levelOperate
-	case v1alpha1.MetaAdsLevelAdminister:
-		return levelAdminister
-	}
-	return ""
-}
-
-// metaAdsIdentity maps onto a seat's Meta Ads identity. Unset maps to
-// nothing, which Crewlet reads as company.
-func metaAdsIdentity(i v1alpha1.MetaAdsIdentity) string {
+// moduleIdentity is whose account an agent works with at a module's app, "" for unset.
+func moduleIdentity(i v1alpha1.ModuleIdentity) string {
 	switch i {
-	case v1alpha1.MetaAdsIdentityOwn:
-		return identityOwn
-	case v1alpha1.MetaAdsIdentityCompany:
-		return identityCompany
-	}
-	return ""
-}
-
-// googleAdsLevel maps onto a seat's Google Ads level. Unset maps to nothing,
-// which Crewlet reads as read.
-func googleAdsLevel(l v1alpha1.GoogleAdsLevel) string {
-	switch l {
-	case v1alpha1.GoogleAdsLevelRead:
-		return levelRead
-	case v1alpha1.GoogleAdsLevelOperate:
-		return levelOperate
-	case v1alpha1.GoogleAdsLevelAdminister:
-		return levelAdminister
-	}
-	return ""
-}
-
-// searchConsoleLevel maps onto a seat's Search Console level. Unset maps to
-// nothing, which Crewlet reads as read.
-func searchConsoleLevel(l v1alpha1.SearchConsoleLevel) string {
-	switch l {
-	case v1alpha1.SearchConsoleLevelRead:
-		return levelRead
-	case v1alpha1.SearchConsoleLevelOperate:
-		return levelOperate
-	case v1alpha1.SearchConsoleLevelAdminister:
-		return levelAdminister
-	}
-	return ""
-}
-
-// googlePlayLevel maps onto a seat's Google Play level. Unset maps to nothing,
-// which Crewlet reads as read.
-func googlePlayLevel(l v1alpha1.GooglePlayLevel) string {
-	switch l {
-	case v1alpha1.GooglePlayLevelRead:
-		return levelRead
-	case v1alpha1.GooglePlayLevelOperate:
-		return levelOperate
-	case v1alpha1.GooglePlayLevelAdminister:
-		return levelAdminister
-	}
-	return ""
-}
-
-// seatCredentialField maps onto the field of Crewlet's seat_credentials,
-// which is the field of the engine's own name for the credential.
-func seatCredentialField(f v1alpha1.SeatCredentialField) string {
-	switch f {
-	case v1alpha1.SeatCredentialToken:
-		return sealedToken
-	case v1alpha1.SeatCredentialEmail:
-		return sealedEmail
+	case v1alpha1.ModuleIdentityOwn:
+		return "own"
+	case v1alpha1.ModuleIdentityCompany:
+		return "company"
 	}
 	return ""
 }

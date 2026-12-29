@@ -144,6 +144,34 @@ func TestLLMProviderWorkflowsValidation(t *testing.T) {
 	})
 }
 
+// msgAutoMode is the start of the message of the rule that holds autoMode to
+// the harnesses whose auto mode Crewlet turns on.
+const msgAutoMode = "autoMode takes a harness whose auto mode Crewlet turns on"
+
+// TestLLMProviderAutoModeValidation covers autoMode: on ClaudeCode it is
+// accepted, on any other harness refused, naming the field and the harness the
+// API admits it for. Off is every harness's. The render suite holds the rule's
+// list of harnesses to the engine's own verdict
+// (TestContractAutoModeFollowsTheEngine).
+func TestLLMProviderAutoModeValidation(t *testing.T) {
+	autoMode := func(harness v1.Harness, on bool) func(*v1.LLMProvider) {
+		return func(p *v1.LLMProvider) {
+			p.Spec.Harness = harness
+			p.Spec.AutoMode = new(on)
+		}
+	}
+	runCreateCases(t, llmProvider, []createCase[*v1.LLMProvider]{
+		{name: "auto mode on Claude Code is accepted", mutate: autoMode(v1.HarnessClaudeCode, true)},
+		{name: "auto mode off on Codex is accepted", mutate: autoMode(v1.HarnessCodex, false)},
+		// Mutation: widen the rule to every harness, and the API server
+		// accepts these.
+		{name: "auto mode on Codex is refused", mutate: autoMode(v1.HarnessCodex, true),
+			want: "spec.autoMode: Invalid value"},
+		{name: "auto mode on Grok is refused, naming ClaudeCode",
+			mutate: autoMode(v1.HarnessGrok, true), want: msgAutoMode + ": ClaudeCode."},
+	})
+}
+
 // msgEffort is the start of the message of the rule that holds effort to the
 // harness's own levels (TestContractEffortFollowsTheEngine holds it to the engine).
 const msgEffort = "effort takes the harness's own levels"

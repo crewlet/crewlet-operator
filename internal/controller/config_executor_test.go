@@ -68,7 +68,7 @@ func TestExecutorIsNamedOnReady(t *testing.T) {
 // decided and announced as writeStatus does, then taken as the status the
 // part has, which the next reconcile starts from.
 func reconcileStatus(run *configRun, p *part) {
-	run.decide(p, nil, nil)
+	run.decide(p, nil)
 	run.announce(p)
 	p.base = p.obj.DeepCopyObject().(client.Object)
 }

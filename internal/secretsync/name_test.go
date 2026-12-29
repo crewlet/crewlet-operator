@@ -138,7 +138,7 @@ func TestStoreNameKeepsReferencesApart(t *testing.T) {
 }
 
 // TestOwnsOnlyTheOperatorsNames: the sync deletes what Owns accepts, so it
-// must refuse every name a person or a provisioner could have chosen,
+// must refuse every name a person could have chosen,
 // including ones that merely start with the prefix.
 func TestOwnsOnlyTheOperatorsNames(t *testing.T) {
 	notOwned := []string{
@@ -163,73 +163,5 @@ func TestOwnsOnlyTheOperatorsNames(t *testing.T) {
 	}
 	if !Owns("K8S_ANA_SLACK_BOT_TOKEN_MNW3BP2PYC3D") {
 		t.Error("Owns refuses a name StoreName returns")
-	}
-}
-
-// seatAna is the handle of the seat the provisioned names are made for, and
-// the others are vendors and fields of the engine's names.
-const (
-	seatAna         = "ana"
-	vendorGitLab    = "gitlab"
-	vendorAtlassian = "atlassian"
-	fieldToken      = "TOKEN"
-	fieldEmail      = "EMAIL"
-	handleAB        = "a-b"
-)
-
-// TestProvisionedNameIsTheEnginesAlone: a provisioned credential's entry is
-// written by the engine's provisioning and by nothing of the operator's, so
-// Owns must refuse every such name, or the next Sync would delete the token
-// the engine just minted. Each name is in the store's grammar and starts with
-// the vendor's name, whatever the handle, one that reads like the operator's
-// prefix included.
-func TestProvisionedNameIsTheEnginesAlone(t *testing.T) {
-	for _, c := range []struct{ vendor, field, handle string }{
-		{vendorGitLab, fieldToken, seatAna},
-		{vendorAtlassian, fieldEmail, "sre-lead"},
-		{vendorGitLab, fieldToken, "k8s"},
-		{vendorGitLab, fieldToken, strings.Repeat("a", 63)},
-	} {
-		got := ProvisionedName(c.vendor, c.field, c.handle)
-		if !storeGrammar.MatchString(got) {
-			t.Errorf("ProvisionedName(%q, %q, %q) = %q is not a store name", c.vendor, c.field, c.handle, got)
-		}
-		if !strings.HasPrefix(got, strings.ToUpper(c.vendor)+"_") {
-			t.Errorf("ProvisionedName(%q, %q, %q) = %q does not start with the vendor", c.vendor, c.field, c.handle, got)
-		}
-		if Owns(got) {
-			t.Errorf("Owns(%q) = true: the sync would delete a credential the engine minted", got)
-		}
-	}
-}
-
-// TestProvisionedNamesDoNotCollide: two seats' handles, which a Seat holds
-// to lowercase letters, digits and '-', name two entries however they read,
-// and so do two fields of one seat.
-func TestProvisionedNamesDoNotCollide(t *testing.T) {
-	pairs := [][2][3]string{
-		{{vendorGitLab, fieldToken, handleAB}, {vendorGitLab, fieldToken, "a--b"}},
-		{{vendorGitLab, fieldToken, "ab"}, {vendorGitLab, fieldToken, handleAB}},
-		{{vendorAtlassian, fieldToken, seatAna}, {vendorAtlassian, fieldEmail, seatAna}},
-	}
-	for _, p := range pairs {
-		x, y := ProvisionedName(p[0][0], p[0][1], p[0][2]), ProvisionedName(p[1][0], p[1][1], p[1][2])
-		if x == y {
-			t.Errorf("ProvisionedName%v and ProvisionedName%v are both %q", p[0], p[1], x)
-		}
-	}
-}
-
-// TestProvisionedNameIsDeterministic pins the names the engine seals under
-// (seataccess.SinkName in Crewlet): a name that differed by one character
-// would point the seat at an entry nothing ever fills.
-func TestProvisionedNameIsDeterministic(t *testing.T) {
-	for _, c := range []struct{ vendor, field, handle, want string }{
-		{vendorGitLab, fieldToken, seatAna, "GITLAB_TOKEN_ANA"},
-		{vendorAtlassian, fieldEmail, "sre-lead", "ATLASSIAN_EMAIL_SRE_LEAD"},
-	} {
-		if got := ProvisionedName(c.vendor, c.field, c.handle); got != c.want {
-			t.Errorf("ProvisionedName(%q, %q, %q) = %q, want %q", c.vendor, c.field, c.handle, got, c.want)
-		}
 	}
 }

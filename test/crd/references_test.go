@@ -55,7 +55,7 @@ func TestReferencesInMCPServers(t *testing.T) {
 // credential there.
 func TestReferencesInToolServerSettings(t *testing.T) {
 	holdValue(t, newNamespace(t), v1.MCPEnvVar{
-		Name: envSlackChannels, Value: new("/home/crewlet/.cache/slack-mcp-server/" + leak + ".json"),
+		Name: envWikiCache, Value: new("/home/crewlet/.cache/wiki-mcp/" + leak + ".json"),
 	}, msgLiteralReference)
 }
 
@@ -82,20 +82,6 @@ func TestReferencesInModelProviders(t *testing.T) {
 				}}
 			},
 			want: "model" + msgReference,
-		},
-	})
-}
-
-func TestReferencesInIntegrations(t *testing.T) {
-	runCreateCases(t, slackIntegration, []createCase[*v1.Integration]{
-		{
-			name: "a reference in a GitHub Enterprise URL is refused",
-			mutate: func(in *v1.Integration) {
-				in.Spec.Slack = nil
-				in.Spec.GitHub = githubMember()
-				in.Spec.GitHub.URL = "https://github.example.com/" + leak
-			},
-			want: "url" + msgReference,
 		},
 	})
 }

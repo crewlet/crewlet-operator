@@ -6,55 +6,81 @@ import (
 )
 
 // TrackerBackend is which work tracker a company runs. It maps onto Crewlet's
-// tracker.backend (Worklet is `worklet`, Jira is `jira`, None is `none`).
-// +kubebuilder:validation:Enum=Worklet;Jira;None
+// tracker.backend (Worklet is `worklet`, None is `none`, and Module is the
+// name of a connection).
+// +kubebuilder:validation:Enum=Worklet;Module;None
 type TrackerBackend string
 
 // The tracker backends.
 const (
 	// TrackerWorklet is Worklet, the engine's own tracker.
 	TrackerWorklet TrackerBackend = "Worklet"
-	// TrackerJira is Jira, connected by the company's Jira Integration.
-	TrackerJira TrackerBackend = "Jira"
+	// TrackerModule is the app of an Integration with a module that keeps
+	// work, which connection names.
+	TrackerModule TrackerBackend = "Module"
 	// TrackerNone is a company with no tracker.
 	TrackerNone TrackerBackend = "None"
 )
 
 // TrackerSettings is which work tracker a company runs. It maps onto
 // Crewlet's tracker block.
+// +kubebuilder:validation:XValidation:rule="self.backend == 'Module' ? has(self.connection) : !has(self.connection)",message="connection is required with backend Module and not allowed otherwise"
 // +kubebuilder:validation:MinProperties=1
 type TrackerSettings struct {
 	// backend is which tracker the company runs.
 	// +optional
 	// +default="Worklet"
 	Backend TrackerBackend `json:"backend,omitempty"`
+
+	// connection is the module Integration whose app is the tracker, by its
+	// connection's name (its module.connection, else product, else name). The
+	// engine's dry run refuses one that the company doesn't have, or whose
+	// module keeps no work. An Integration it names can't go before this
+	// does. Crewlet's `backend`.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=40
+	// +kubebuilder:validation:Pattern=`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`
+	Connection string `json:"connection,omitempty"`
 }
 
 // KnowledgeBackend is which knowledge base a company runs. It maps onto
-// Crewlet's knowledge.backend (Doclet is `doclet`, Confluence is
-// `confluence`, None is `none`).
-// +kubebuilder:validation:Enum=Doclet;Confluence;None
+// Crewlet's knowledge.backend (Doclet is `doclet`, None is `none`, and Module is
+// the name of a connection).
+// +kubebuilder:validation:Enum=Doclet;Module;None
 type KnowledgeBackend string
 
 // The knowledge backends.
 const (
 	// KnowledgeDoclet is Doclet, the engine's own knowledge base.
 	KnowledgeDoclet KnowledgeBackend = "Doclet"
-	// KnowledgeConfluence is Confluence, connected by the company's
-	// Confluence Integration.
-	KnowledgeConfluence KnowledgeBackend = "Confluence"
+	// KnowledgeModule is the app of an Integration with a module that keeps
+	// pages, which connection names.
+	KnowledgeModule KnowledgeBackend = "Module"
 	// KnowledgeNone is a company with no knowledge base.
 	KnowledgeNone KnowledgeBackend = "None"
 )
 
 // KnowledgeSettings is which knowledge base a company runs and how it is
 // searched. It maps onto Crewlet's knowledge block.
+// +kubebuilder:validation:XValidation:rule="self.backend == 'Module' ? has(self.connection) : !has(self.connection)",message="connection is required with backend Module and not allowed otherwise"
 // +kubebuilder:validation:MinProperties=1
 type KnowledgeSettings struct {
 	// backend is which knowledge base the company runs.
 	// +optional
 	// +default="Doclet"
 	Backend KnowledgeBackend `json:"backend,omitempty"`
+
+	// connection is the module Integration whose app is the knowledge base, by
+	// its connection's name (its module.connection, else product, else name).
+	// The engine's dry run refuses one that the company doesn't have, or whose
+	// module keeps no pages. An Integration it names can't go before this
+	// does. Crewlet's `backend`.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=40
+	// +kubebuilder:validation:Pattern=`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`
+	Connection string `json:"connection,omitempty"`
 
 	// scope narrows every knowledge search to these containers. Empty
 	// searches the whole company. Each is a container key, which Crewlet
@@ -277,9 +303,10 @@ type IssueReportsSettings struct {
 	Enabled *bool `json:"enabled,omitempty"`
 }
 
-// ChatBackend is which chat surface a company runs. It maps onto Crewlet's
-// chat.backend (Chatlet is `chatlet`, Vendor is `vendor`, None is `none`).
-// +kubebuilder:validation:Enum=Chatlet;Vendor;None
+// ChatBackend is which chat a company runs. It maps onto Crewlet's
+// chat.backend (Chatlet is `chatlet`, None is `none`, and Module is the name
+// of a connection).
+// +kubebuilder:validation:Enum=Chatlet;Module;None
 type ChatBackend string
 
 // The chat backends.
@@ -287,12 +314,62 @@ const (
 	// ChatChatlet is Chatlet, Crewlet's own chat: rooms the engine keeps, a
 	// room for each unit's channel, read on the dashboard.
 	ChatChatlet ChatBackend = "Chatlet"
-	// ChatVendor is the Slack the company's Slack Integration (or a seat's
-	// Slack app) connects it to.
-	ChatVendor ChatBackend = "Vendor"
-	// ChatNone is a company with no chat.
+	// ChatModule is the app of an Integration with a module that people talk
+	// on, which connection names.
+	ChatModule ChatBackend = "Module"
+	// ChatNone is a company with no chat of its own.
 	ChatNone ChatBackend = "None"
 )
+
+// WorkingStatus is when a seat shows that it is working on a chat message. It
+// maps onto Crewlet's chat.typing_status (Always is `always`, Addressed is
+// `addressed`).
+// +kubebuilder:validation:Enum=Always;Addressed
+type WorkingStatus string
+
+// The working-status modes.
+const (
+	// WorkingStatusAlways shows it on every turn a chat message started.
+	WorkingStatusAlways WorkingStatus = "Always"
+	// WorkingStatusAddressed shows it only when a person is plausibly
+	// waiting on the seat: a direct message, a mention of it by name, and
+	// in a module's app a thread it is in because it was named there,
+	// on Chatlet a reply in a thread it started or a person's message in a
+	// unit's room that reached nobody else and so falls to it as the unit's
+	// lead. Never a message it reached through a room-wide address, or only
+	// by having spoken in the thread before.
+	WorkingStatusAddressed WorkingStatus = "Addressed"
+)
+
+// StatusPhrases replaces the words a seat's working indicator shows. Each line
+// completes the sentence "<seat> is …", and one line is picked per phase.
+// Each list maps onto the same-named list of Crewlet's chat.status_phrases.
+// +kubebuilder:validation:MinProperties=1
+type StatusPhrases struct {
+	// execute is shown while the seat works.
+	// +optional
+	// +listType=atomic
+	// +kubebuilder:validation:MaxItems=32
+	// +kubebuilder:validation:items:MinLength=1
+	// +kubebuilder:validation:items:MaxLength=256
+	Execute []string `json:"execute,omitempty"`
+
+	// review is shown while the reviewer judges the seat's work.
+	// +optional
+	// +listType=atomic
+	// +kubebuilder:validation:MaxItems=32
+	// +kubebuilder:validation:items:MinLength=1
+	// +kubebuilder:validation:items:MaxLength=256
+	Review []string `json:"review,omitempty"`
+
+	// default is shown in any phase without lines of its own.
+	// +optional
+	// +listType=atomic
+	// +kubebuilder:validation:MaxItems=32
+	// +kubebuilder:validation:items:MinLength=1
+	// +kubebuilder:validation:items:MaxLength=256
+	Default []string `json:"default,omitempty"`
+}
 
 // ChatletSettings is the policy of Chatlet. It maps onto Crewlet's
 // chat.chatlet.
@@ -315,33 +392,45 @@ type ChatletSettings struct {
 	// `default_channel_private`.
 	// +optional
 	DefaultChannelPrivate *bool `json:"defaultChannelPrivate,omitempty"`
-
-	// typingStatus is when a seat shows in a room that it is working on a
-	// message. Unset takes Crewlet's default, Always. Crewlet's
-	// `typing_status`.
-	// +optional
-	TypingStatus WorkingStatus `json:"typingStatus,omitempty"`
 }
 
-// ChatSettings is which chat surface a company runs and the policy of
-// Chatlet. It maps onto Crewlet's chat block.
-// +kubebuilder:validation:XValidation:rule="!has(self.chatlet) || !has(self.backend) || self.backend == 'Chatlet'",message="chatlet applies to backend Chatlet only, or to no backend, which Crewlet derives Chatlet for a company with no Slack"
+// ChatSettings is which chat a company runs, how a seat shows that it is
+// working, and the policy of Chatlet. It maps onto Crewlet's chat block.
+// +kubebuilder:validation:XValidation:rule="self.backend == 'Module' ? has(self.connection) : !has(self.connection)",message="connection is required with backend Module and not allowed otherwise"
+// +kubebuilder:validation:XValidation:rule="!has(self.chatlet) || self.backend == 'Chatlet'",message="chatlet applies to backend Chatlet only"
 // +kubebuilder:validation:MinProperties=1
 type ChatSettings struct {
-	// backend is which chat surface the company runs. Unset derives it, as
-	// Crewlet does: Vendor for a company with a Slack Integration or a seat
-	// with a Slack app, Chatlet for every other. So
-	// there is no default here: a Chatlet written beside such an
-	// Integration, or a Vendor without one, is refused by the engine's dry
-	// run, reported on the Company, since a company's conversations cannot
-	// live in two places.
+	// backend is which chat the company runs: where its units' rooms are,
+	// where its people are reached, and where a seat writes unasked. In any
+	// other connected app that people talk on, a seat named in a message
+	// answers there.
 	// +optional
+	// +default="Chatlet"
 	Backend ChatBackend `json:"backend,omitempty"`
 
-	// chatlet is the policy of Chatlet: for backend Chatlet, or for no
-	// backend on a company Crewlet derives Chatlet for. On a company whose
-	// chat is a vendor's nothing would read it, so the engine's dry run
-	// refuses it there, reported on the Company.
+	// connection is the module Integration whose app is the chat, by its
+	// connection's name (its module.connection, else product, else name). The
+	// engine's dry run refuses one that the company doesn't have, or whose
+	// app people don't talk on. An Integration it names can't go before this
+	// does. Crewlet's `backend`.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=40
+	// +kubebuilder:validation:Pattern=`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`
+	Connection string `json:"connection,omitempty"`
+
+	// typingStatus is when a seat shows that it is working on a chat message,
+	// on every chat it is written to on. Unset takes Crewlet's default,
+	// Always. Crewlet's `typing_status`.
+	// +optional
+	TypingStatus WorkingStatus `json:"typingStatus,omitempty"`
+
+	// statusPhrases replaces the words the working indicator shows.
+	// Crewlet's `status_phrases`.
+	// +optional
+	StatusPhrases StatusPhrases `json:"statusPhrases,omitzero"`
+
+	// chatlet is the policy of Chatlet, for backend Chatlet.
 	// +optional
 	Chatlet ChatletSettings `json:"chatlet,omitzero"`
 }
@@ -499,9 +588,11 @@ type CompanyAssistant struct {
 	// model is the provider Ask Crewlet runs on, an LLMProvider, a
 	// platform provider or a fleet, named as a Seat's chain names one. Unset, Ask
 	// Crewlet is off. It may be any provider driving ClaudeCode or Pi, one
-	// the seats run on included: Crewlet runs it for Ask Crewlet in the
-	// engine's pod with no tool of its own and its web tools off, whatever
-	// the provider's webTools says, which the seats on it keep. Codex keeps
+	// the seats run on included: Crewlet runs it for Ask Crewlet with its web
+	// tools off, whatever the provider's webTools says, which the seats on it
+	// keep. Where the class sets boxPods, each answer has a box pod of its
+	// own, closed to the network, with the harness's shell and files; anywhere
+	// else it runs in the engine's pod with no tool of its own. Codex keeps
 	// a shell its sandbox only confines, OpenCode's tools have not been
 	// measured to go, and no other harness has a measured way to turn its
 	// web off, so Crewlet refuses a provider of any of them in the dry run
@@ -1434,8 +1525,8 @@ type CompanySpec struct {
 	// +optional
 	Diagnostics DiagnosticsSettings `json:"diagnostics,omitzero"`
 
-	// chat is which chat surface the company runs: Chatlet, Crewlet's own,
-	// unless it is connected to Slack. Crewlet's `chat`.
+	// chat is which chat the company runs: Chatlet, Crewlet's own, unless it
+	// names another. Crewlet's `chat`.
 	// +optional
 	Chat ChatSettings `json:"chat,omitzero"`
 
@@ -1980,8 +2071,8 @@ type CompanyEndpoints struct {
 	// from the class's webhooks.hostname, or under webhooks.mode APIHost
 	// https://<webhooksHost>, which stays when the API's host moves. It
 	// reaches the engine's public
-	// listener, and every vendor route is a path under it, such as
-	// /webhooks/forge for an Atlassian Forge relay. Unset while the class's
+	// listener, and every connection's route is a path under it,
+	// /webhooks/<connection>. Unset while the class's
 	// webhooks.mode is None, which exposes nothing, and under External
 	// before the Company states its address: the engine is then told the
 	// listener's address inside the cluster, http://<company>-engine.

@@ -44,8 +44,6 @@ roles:
   placement:
     labels:
       crewlet.ai/pool: batch
-- contact:
-    slack_user_id: U0JANE
-  handle: jane
+- handle: jane
   kind: human
   name: jane

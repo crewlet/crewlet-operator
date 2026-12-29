@@ -35,13 +35,6 @@ type Input struct {
 	// render depends on nothing but its input.
 	StoreName func(secretref.Key) string
 
-	// ProvisionedName is the name of the engine secret-store entry that
-	// holds the credential field the engine mints for the seat with the
-	// handle at the vendor, which is the engine's own name for it. The
-	// document refers to it as ${ProvisionedName(vendor, field, handle)}.
-	// Like StoreName it must be a pure function of its arguments.
-	ProvisionedName func(vendor, field, handle string) string
-
 	// HeldPlacements are the role.placement labels to render for the agent
 	// seats, by handle, that keep running where the revision the engine runs
 	// pins them while the pods of the pool they move to start: the pin
@@ -75,10 +68,6 @@ type Document struct {
 	// StartValues are the references to Secret keys the document gives a
 	// tool server or an executor run under a key, in the order rendered.
 	StartValues []StartValue
-	// Provisioned is every store entry the document refers to that the
-	// engine's provisioning fills rather than the operator, sorted and
-	// without duplicates: the names of the seats' provisioned credentials.
-	Provisioned []string
 	// SeatSecrets are the agents' own credentials at the connected modules,
 	// in the order rendered. The document holds none of them.
 	SeatSecrets []SeatSecret
@@ -97,7 +86,7 @@ type Document struct {
 // ReportedOf lists it. The only other failure is an engineConfig value that is
 // not JSON, which the API server never stores.
 func Company(in *Input) (*Document, error) {
-	r, merged, err := renderJSON(in, in.StoreName, in.ProvisionedName)
+	r, merged, err := renderJSON(in, in.StoreName)
 	if err != nil {
 		return nil, err
 	}
@@ -114,7 +103,6 @@ func Company(in *Input) (*Document, error) {
 		Refs:        sortedKeys(r.refs),
 		Optional:    r.optional(),
 		StartValues: r.markStarted(),
-		Provisioned: slices.Sorted(maps.Keys(r.provisioned)),
 		SeatSecrets: r.seatSecrets,
 		Sources:     r.sources,
 	}
@@ -122,9 +110,7 @@ func Company(in *Input) (*Document, error) {
 	// The same render with every store name changed tells the references
 	// the renderer wrote from strings an object holds: only the former
 	// differ between the two.
-	_, probe, err := renderJSON(in,
-		func(k secretref.Key) string { return "PROBE_" + in.StoreName(k) },
-		func(vendor, field, handle string) string { return "PROBE_" + in.ProvisionedName(vendor, field, handle) })
+	_, probe, err := renderJSON(in, func(k secretref.Key) string { return "PROBE_" + in.StoreName(k) })
 	if err != nil {
 		return nil, err
 	}
@@ -146,14 +132,10 @@ func ReportedOf(in *Input) []*RefError {
 }
 
 // renderJSON renders the document as JSON, its map keys sorted, with
-// storeName naming each referenced Secret key's entry in the engine's store
-// and provisionedName each provisioned credential's.
-func renderJSON(
-	in *Input, storeName func(secretref.Key) string, provisionedName func(vendor, field, handle string) string,
-) (*renderer, []byte, error) {
+// storeName naming each referenced Secret key's entry in the engine's store.
+func renderJSON(in *Input, storeName func(secretref.Key) string) (*renderer, []byte, error) {
 	in = new(*in)
 	in.StoreName = storeName
-	in.ProvisionedName = provisionedName
 	r := newRenderer(in)
 	doc := r.company()
 	if err := r.errs.err(); err != nil {
@@ -200,7 +182,7 @@ var reference = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
 func HoldsReference(s string) bool { return reference.MatchString(s) }
 
 // checkReferences refuses every ${NAME} in the document but the ones the
-// renderer wrote for a referenced Secret key or a provisioned credential: the
+// renderer wrote for a referenced Secret key: the
 // strings that differ from the same place in probe, a render with every store
 // name changed.
 //
@@ -313,7 +295,6 @@ type renderer struct {
 	// under an optional key.
 	required    map[secretref.Key]struct{}
 	starts      []StartValue
-	provisioned map[string]struct{}
 	seatSecrets []SeatSecret
 	sources     []Source
 	errs        refErrors
@@ -321,17 +302,16 @@ type renderer struct {
 
 func newRenderer(in *Input) *renderer {
 	r := &renderer{
-		in:          in,
-		owner:       ObjectRef{Kind: KindCompany, Name: in.Company.Name},
-		units:       map[string]*v1alpha1.Unit{},
-		seats:       map[string]*v1alpha1.Seat{},
-		mcp:         map[string]*v1alpha1.MCPServer{},
-		providers:   map[string]bool{},
-		own:         map[string]*v1alpha1.LLMProviderSpec{},
-		platform:    map[string]*v1alpha1.PlatformLLMProvider{},
-		refs:        map[secretref.Key]struct{}{},
-		required:    map[secretref.Key]struct{}{},
-		provisioned: map[string]struct{}{},
+		in:        in,
+		owner:     ObjectRef{Kind: KindCompany, Name: in.Company.Name},
+		units:     map[string]*v1alpha1.Unit{},
+		seats:     map[string]*v1alpha1.Seat{},
+		mcp:       map[string]*v1alpha1.MCPServer{},
+		providers: map[string]bool{},
+		own:       map[string]*v1alpha1.LLMProviderSpec{},
+		platform:  map[string]*v1alpha1.PlatformLLMProvider{},
+		refs:      map[secretref.Key]struct{}{},
+		required:  map[secretref.Key]struct{}{},
 	}
 	for i := range in.Units {
 		r.units[in.Units[i].Name] = &in.Units[i]
@@ -397,56 +377,6 @@ func (r *renderer) optional() []secretref.Key {
 	return out
 }
 
-// seatCredential returns the pointer the document holds for one of a seat's
-// own credentials that an executor run is started with, as use says: a Secret
-// key's store entry, which the secret sync fills, or a provisioned
-// credential's, which the engine fills under its own name for it. A
-// provisioned credential of a vendor no Integration of the company provisions
-// is reported at field, as nothing fills it until one does; it is rendered all
-// the same, since Crewlet applies the reference and only the seat's runs go
-// without its value (withoutProvisioner).
-func (r *renderer) seatCredential(s *v1alpha1.Seat, field string, src v1alpha1.SeatCredentialSource, use *startUse) string {
-	if ref := src.SecretKeyRef; ref.Name != "" {
-		return r.startSecret(use, ref)
-	}
-	p := src.Provisioned
-	if !r.provisions(p.Vendor) {
-		r.errs.add(Reported, KindSeat, s.Name, field, v1alpha1.ReasonNoProvisioner, fmt.Sprintf(
-			"names the %s the engine mints for the seat's %s account, and Company %s has no %s Integration with "+
-				"provisioning Engine, so nothing mints it: %s. Give the value from a Secret, or provision %s with "+
-				"the engine", p.Field, p.Vendor, r.in.Company.Name, p.Vendor, withoutProvisioner(use), p.Vendor))
-	}
-	name := r.in.ProvisionedName(provisionedVendor(p.Vendor), provisionedField(p.Field), SeatHandle(s))
-	r.provisioned[name] = struct{}{}
-	return "${" + name + "}"
-}
-
-// withoutProvisioner is what becomes of a seat's executor runs when the
-// provisioned credential written at use is never minted. Crewlet starts a run
-// without a value that does not resolve, since refusing the run would fail the
-// seat's turn: the key's optionalKeys says only whether the engine logs the
-// absence as a gap of the run.
-func withoutProvisioner(use *startUse) string {
-	if use.optional {
-		return "the seat's executor runs start without it, quietly, as the optionalKeys beside it let them"
-	}
-	return "the seat's executor runs start without it, and the engine logs it as a gap of each " +
-		"(sandbox_env_unresolved)"
-}
-
-// provisions reports whether the company has the engine create the seats'
-// accounts at vendor, and so mint their credentials there: an Integration of
-// the vendor with provisioning Engine.
-func (r *renderer) provisions(vendor v1alpha1.ProvisionedVendor) bool {
-	for i := range r.in.Integrations {
-		in := &r.in.Integrations[i]
-		if in.Spec.Provisioning == v1alpha1.IntegrationProvisioningEngine && Vendor(in) == provisionedVendor(vendor) {
-			return true
-		}
-	}
-	return false
-}
-
 func (r *renderer) source(p Path, o ObjectRef) {
 	r.sources = append(r.sources, Source{Path: p, Object: o})
 }
@@ -460,10 +390,10 @@ func (r *renderer) company() companyDoc {
 		Policies: spec.Policies,
 		Timezone: spec.TimeZone,
 		Tracker: trackerDoc{
-			Backend: trackerBackend(spec.Tracker.Backend),
+			Backend: trackerBackend(spec.Tracker),
 		},
 		Knowledge: knowledgeDoc{
-			Backend:         knowledgeBackend(spec.Knowledge.Backend),
+			Backend:         knowledgeBackend(&spec.Knowledge),
 			Scope:           spec.Knowledge.Scope,
 			SkillsContainer: spec.Knowledge.SkillsContainer,
 			RootSpace:       spec.Knowledge.RootSpace,
@@ -472,14 +402,21 @@ func (r *renderer) company() companyDoc {
 		SignIn:      signInPolicy(spec.SignIn),
 		Atlas:       atlas(spec.Atlas),
 		Diagnostics: diagnosticsDoc{IssueReports: issueReportsDoc{Enabled: spec.Diagnostics.IssueReports.Enabled}},
-		Chat:        chatDoc{Backend: chatBackend(spec.Chat.Backend)},
+		Chat: chatDoc{
+			Backend:      chatBackend(&spec.Chat),
+			TypingStatus: workingStatus(spec.Chat.TypingStatus),
+			StatusPhrases: statusPhrasesDoc{
+				Execute: spec.Chat.StatusPhrases.Execute,
+				Review:  spec.Chat.StatusPhrases.Review,
+				Default: spec.Chat.StatusPhrases.Default,
+			},
+		},
 		TokenBudget: tokenBudget(spec.TokenBudget),
 	}
 	if chatlet := spec.Chat.Chatlet; chatlet != (v1alpha1.ChatletSettings{}) {
 		doc.Chat.Chatlet = &chatletDoc{
 			MessageRetentionDays:  chatlet.MessageRetentionDays,
 			DefaultChannelPrivate: chatlet.DefaultChannelPrivate,
-			TypingStatus:          workingStatus(chatlet.TypingStatus),
 		}
 	}
 	doc.Providers = r.providersDoc()
@@ -674,6 +611,7 @@ func llmEntry(s *v1alpha1.LLMProviderSettings, stateDir string) llmProviderDoc {
 		MaxConcurrent:  s.MaxConcurrent,
 		Effort:         s.Effort,
 		Workflows:      s.Workflows != nil && *s.Workflows,
+		AutoMode:       s.AutoMode,
 	}
 	if s.WebTools == v1alpha1.HarnessWebToolsDenied {
 		doc.Overrides = &llmOverridesDoc{WebTools: harnessWebTools(s.WebTools)}
@@ -841,365 +779,29 @@ func (r *renderer) integrations() integrationsDoc {
 
 	claimed := map[string]string{}
 	for _, in := range sortedByName(r.in.Integrations) {
-		vendor := Vendor(in)
-		if in.Spec.Module.Name != "" && ownIntegrations[vendor] {
-			r.errs.add(HarmsBeyond, KindIntegration, in.Name, "spec.module.connection", v1alpha1.ReasonConflict, ownName(vendor))
+		connection := ConnectionName(&in.Spec.Module)
+		if ownIntegrations[connection] {
+			r.errs.add(HarmsBeyond, KindIntegration, in.Name, "spec.module.connection", v1alpha1.ReasonConflict, ownName(connection))
 			continue
 		}
-		// Each vendor, and each connection to a module, is one block of
-		// Crewlet's integrations, so a second Integration for it would
-		// replace the first. The one that sorts first by name keeps the
-		// block.
-		if other, taken := claimed[vendor]; taken {
-			if in.Spec.Module.Name != "" {
-				r.errs.add(HarmsBeyond, KindIntegration, in.Name, "spec.module.connection", v1alpha1.ReasonConflict, fmt.Sprintf(
-					"Integration %s already makes connection %s for Company %s: give a second account at the same app a connection name of its own",
-					other, vendor, r.in.Company.Name))
-				continue
-			}
-			r.errs.add(HarmsBeyond, KindIntegration, in.Name, "spec."+vendor, v1alpha1.ReasonConflict, fmt.Sprintf(
-				"Integration %s already connects %s for Company %s: a company has one Integration per vendor", other, vendor, r.in.Company.Name))
+		// Each connection is one block of Crewlet's integrations, so a second
+		// Integration for it would replace the first. The one that sorts first
+		// by name keeps the block.
+		if other, taken := claimed[connection]; taken {
+			r.errs.add(HarmsBeyond, KindIntegration, in.Name, "spec.module.connection", v1alpha1.ReasonConflict, fmt.Sprintf(
+				"Integration %s already makes connection %s for Company %s: give a second account at the same app a connection name of its own",
+				other, connection, r.in.Company.Name))
 			continue
 		}
-		claimed[vendor] = in.Name
-		r.source(Path{keyIntegrations, vendor}, ObjectRef{Kind: KindIntegration, Name: in.Name})
-		r.integration(&doc, in)
+		claimed[connection] = in.Name
+		r.source(Path{keyIntegrations, connection}, ObjectRef{Kind: KindIntegration, Name: in.Name})
+		r.connection(&doc, in)
 	}
 	return doc
 }
 
-// The vendors an Integration connects, by the key of Crewlet's integrations
-// block each is.
-const (
-	VendorSlack      = "slack"
-	VendorGitHub     = "github"
-	VendorGitLab     = "gitlab"
-	VendorJira       = "jira"
-	VendorConfluence = "confluence"
-	VendorAWS        = "aws"
-	// VendorGoogleCloud is spelled with an underscore, as Crewlet's
-	// integrations block and its seat credential kind spell it; a tool
-	// server named after it spells it google-cloud.
-	VendorGoogleCloud = "google_cloud"
-	// VendorGoogleAnalytics is spelled with an underscore too, as Crewlet's
-	// integrations block and its seat access lane spell it.
-	VendorGoogleAnalytics = "google_analytics"
-	VendorAdMob           = "admob"
-	VendorAdSense         = "adsense"
-	// VendorAppStoreConnect is spelled with underscores, as Crewlet's
-	// integrations block and seat lane spell it.
-	VendorAppStoreConnect = "app_store_connect"
-	// VendorAppleAds is spelled with an underscore, as Crewlet's
-	// integrations block and seat lane spell it.
-	VendorAppleAds = "apple_ads"
-	// VendorMetaAds is spelled with an underscore, as Crewlet's integrations
-	// block and seat lane spell it.
-	VendorMetaAds = "meta_ads"
-	// VendorGoogleAds is spelled with an underscore too, as Crewlet's
-	// integrations block and its seat access lane spell it.
-	VendorGoogleAds = "google_ads"
-	// VendorSearchConsole is spelled with an underscore too, as Crewlet's
-	// integrations block and its seat access lane spell it.
-	VendorSearchConsole = "search_console"
-	// VendorGooglePlay is spelled with an underscore too, as Crewlet's
-	// integrations block and its seat access lane spell it.
-	VendorGooglePlay = "google_play"
-	VendorAtlassian  = "atlassian"
-)
-
-// Vendor is the vendor an Integration connects: the key of the block of
-// Crewlet's integrations it renders, which for a module is the connection's
-// name. The API admits exactly one member.
-func Vendor(in *v1alpha1.Integration) string {
-	spec := &in.Spec
-	switch {
-	case spec.Module.Name != "":
-		return ConnectionName(&spec.Module)
-	case spec.Slack != nil:
-		return VendorSlack
-	case spec.GitLab.URL != "":
-		return VendorGitLab
-	case spec.Jira.TokenSecretRef.Name != "":
-		return VendorJira
-	case spec.Confluence.TokenSecretRef.Name != "":
-		return VendorConfluence
-	case spec.AWS.Slug != "":
-		return VendorAWS
-	case spec.GoogleCloud.IdentityProject != "":
-		return VendorGoogleCloud
-	case spec.GoogleAnalytics != nil:
-		return VendorGoogleAnalytics
-	case spec.AdMob != nil:
-		return VendorAdMob
-	case spec.AdSense != nil:
-		return VendorAdSense
-	case len(spec.AppStoreConnect.Connections) > 0:
-		return VendorAppStoreConnect
-	case len(spec.AppleAds.Connections) > 0:
-		return VendorAppleAds
-	case spec.MetaAds.AppID != "":
-		return VendorMetaAds
-	case spec.GoogleAds != nil:
-		return VendorGoogleAds
-	case spec.SearchConsole != nil:
-		return VendorSearchConsole
-	case spec.GooglePlay != nil:
-		return VendorGooglePlay
-	case spec.Atlassian.OrgID != "":
-		return VendorAtlassian
-	}
-	return VendorGitHub
-}
-
-// integration renders one Integration's block into doc.
-func (r *renderer) integration(doc *integrationsDoc, in *v1alpha1.Integration) {
-	spec := &in.Spec
-	if spec.Module.Name != "" {
-		r.connection(doc, in)
-		return
-	}
-	ref := r.secretRef
-	switch Vendor(in) {
-	case VendorSlack:
-		s := spec.Slack
-		doc.Slack = &slackDoc{
-			TypingStatus: workingStatus(s.TypingStatus),
-			StatusPhrases: statusPhrasesDoc{
-				Execute: s.StatusPhrases.Execute,
-				Review:  s.StatusPhrases.Review,
-				Default: s.StatusPhrases.Default,
-			},
-		}
-	case VendorGitHub:
-		g := &spec.GitHub
-		doc.GitHub = &githubDoc{
-			Enabled:       true,
-			URL:           g.URL,
-			WebhookSecret: ref(g.WebhookSecretRef),
-			Token:         ref(g.TokenSecretRef),
-		}
-		if p := g.Provisioning; p.Org != "" || len(p.Repos) > 0 || p.OrgWebhook != "" {
-			doc.GitHub.Provisioning = &githubProvisioningDoc{
-				Org:        p.Org,
-				Repos:      p.Repos,
-				OrgWebhook: containerWebhookMode(p.OrgWebhook),
-			}
-		}
-	case VendorGitLab:
-		g := &spec.GitLab
-		doc.GitLab = &gitlabDoc{
-			Enabled:       true,
-			URL:           g.URL,
-			SigningSecret: ref(g.SigningSecretRef),
-			Token:         ref(g.TokenSecretRef),
-			WebhookName:   g.WebhookName,
-		}
-		if p := &g.EngineProvisioning; p.Group != "" {
-			doc.GitLab.Provisioning = &gitlabProvisioningDoc{
-				Group:          p.Group,
-				AdminToken:     ref(p.AdminTokenSecretRef),
-				Mode:           gitLabAccountOwner(p.AccountOwner),
-				UsernamePrefix: p.UsernamePrefix,
-				Projects:       p.Projects,
-				GroupWebhook:   containerWebhookMode(p.GroupWebhook),
-			}
-		}
-	case VendorJira:
-		j := &spec.Jira
-		doc.Jira = &jiraDoc{
-			URL:           j.URL,
-			CloudID:       j.CloudID,
-			SiteURL:       j.SiteURL,
-			Email:         j.Email,
-			Token:         ref(j.TokenSecretRef),
-			WebhookSecret: ref(j.WebhookSecretRef),
-			WebhookName:   j.WebhookName,
-		}
-	case VendorConfluence:
-		c := &spec.Confluence
-		doc.Confluence = &confluenceDoc{
-			URL:           c.URL,
-			CloudID:       c.CloudID,
-			SiteURL:       c.SiteURL,
-			Email:         c.Email,
-			Token:         ref(c.TokenSecretRef),
-			WebhookSecret: ref(c.WebhookSecretRef),
-			WebhookToken:  ref(c.WebhookTokenSecretRef),
-		}
-	case VendorAWS:
-		a := &spec.AWS
-		doc.AWS = &awsDoc{
-			Enabled: true,
-			Provisioning: awsProvisioningDoc{
-				Slug:                 a.Slug,
-				HomeRegion:           a.HomeRegion,
-				Regions:              a.Regions,
-				IAMRead:              a.IAMRead != nil && *a.IAMRead,
-				AtlasRead:            a.AtlasRead != nil && *a.AtlasRead,
-				CertificateAuthority: ref(a.CertificateAuthoritySecretRef),
-				Connection:           a.Connection,
-			},
-		}
-	case VendorGoogleCloud:
-		g := &spec.GoogleCloud
-		doc.GoogleCloud = &googleCloudDoc{
-			Enabled: true,
-			Provisioning: googleCloudProvisioningDoc{
-				IdentityProject: g.IdentityProject,
-				Provider:        g.Provider,
-				AtlasRead:       g.AtlasRead != nil && *g.AtlasRead,
-				FederationKey:   ref(g.FederationKeySecretRef),
-			},
-			SignInClient: r.googleClient(g.SignInClient),
-		}
-	case VendorAtlassian:
-		a := &spec.Atlassian
-		doc.Atlassian = &atlassianDoc{OrgID: a.OrgID, APIKey: ref(a.APIKeySecretRef)}
-	default:
-		r.growthIntegration(doc, in)
-	}
-}
-
-// growthIntegration renders one growth Integration's block into doc: a lane
-// whose agents reach the vendor through the engine's own tools, as a Google
-// growth identity, the company's Google sign-in or calls the engine makes
-// itself. integration hands it every vendor it does not render itself.
-func (r *renderer) growthIntegration(doc *integrationsDoc, in *v1alpha1.Integration) {
-	spec := &in.Spec
-	ref := r.secretRef
-	switch Vendor(in) {
-	case VendorGoogleAnalytics:
-		doc.GoogleAnalytics = &googleAnalyticsDoc{
-			Enabled:    true,
-			Properties: spec.GoogleAnalytics.Properties,
-			OAuth:      r.googleClient(spec.GoogleAnalytics.OAuth),
-			Approvers:  r.approvers(in, "googleAnalytics", spec.GoogleAnalytics.ApproverRefs),
-		}
-	case VendorAdMob:
-		a := spec.AdMob
-		doc.AdMob = &adMobDoc{
-			Enabled:   true,
-			OAuth:     r.googleClient(a.OAuth),
-			Accounts:  a.Accounts,
-			Approvers: r.approvers(in, "admob", a.ApproverRefs),
-		}
-	case VendorAdSense:
-		a := spec.AdSense
-		doc.AdSense = &adSenseDoc{
-			Enabled:   true,
-			OAuth:     r.googleClient(a.OAuth),
-			Accounts:  a.Accounts,
-			Approvers: r.approvers(in, "adsense", a.ApproverRefs),
-		}
-	case VendorAppStoreConnect:
-		doc.AppStoreConnect = r.appStoreConnect(in)
-	case VendorAppleAds:
-		a := &spec.AppleAds
-		doc.AppleAds = &appleAdsDoc{
-			Enabled:     true,
-			Approvers:   r.growthApprovers(in, "spec.appleAds.approverRefs", a.ApproverRefs),
-			AdAccounts:  a.AdAccounts,
-			Connections: make(map[string]appleAdsConnectionDoc, len(a.Connections)),
-			Spend:       growthSpend(a.Spend),
-		}
-		for i := range a.Connections {
-			c := &a.Connections[i]
-			doc.AppleAds.Connections[c.Name] = appleAdsConnectionDoc{
-				OrgID: c.OrgID, ClientID: c.ClientID, TeamID: c.TeamID, KeyID: c.KeyID,
-				PrivateKey: ref(c.PrivateKeySecretRef),
-			}
-		}
-	case VendorMetaAds:
-		m := &spec.MetaAds
-		doc.MetaAds = &metaAdsDoc{
-			Enabled:              true,
-			Approvers:            r.growthApprovers(in, "spec.metaAds.approverRefs", m.ApproverRefs),
-			AppID:                m.AppID,
-			AppSecret:            ref(m.AppSecretSecretRef),
-			ReadToken:            ref(m.ReadTokenSecretRef),
-			OperateToken:         ref(m.OperateTokenSecretRef),
-			AdminToken:           ref(m.AdminTokenSecretRef),
-			AdminSystemUserToken: ref(m.AdminSystemUserTokenSecretRef),
-			BusinessID:           m.BusinessID,
-			AdAccounts:           m.AdAccounts,
-			Spend:                growthSpend(m.Spend),
-		}
-	case VendorGoogleAds:
-		g := spec.GoogleAds
-		doc.GoogleAds = &googleAdsDoc{
-			Enabled:   true,
-			Approvers: r.approvers(in, "googleAds", g.ApproverRefs),
-			Spend:     growthSpend(g.Spend),
-		}
-		for _, c := range g.Customers {
-			doc.GoogleAds.Customers = append(doc.GoogleAds.Customers, googleAdsCustomerDoc{ID: c.ID, Manager: c.Manager})
-		}
-	case VendorSearchConsole:
-		doc.SearchConsole = &searchConsoleDoc{
-			Enabled:   true,
-			Sites:     spec.SearchConsole.Sites,
-			Approvers: r.approvers(in, "searchConsole", spec.SearchConsole.ApproverRefs),
-		}
-	case VendorGooglePlay:
-		g := spec.GooglePlay
-		doc.GooglePlay = &googlePlayDoc{
-			Enabled:           true,
-			Apps:              g.Apps,
-			DeveloperAccounts: g.DeveloperAccounts,
-			ReportsBuckets:    g.ReportsBuckets,
-			OAuth:             r.googleClient(g.OAuth),
-			Approvers:         r.approvers(in, "googlePlay", g.ApproverRefs),
-		}
-	}
-}
-
-// googleClient is an OAuth client a Google sign-in is made as, nil where the
-// Integration names none.
-func (r *renderer) googleClient(c v1alpha1.GoogleOAuthClient) *googleOAuthClientDoc {
-	if c.ClientID == "" {
-		return nil
-	}
-	return &googleOAuthClientDoc{ClientID: c.ClientID, ClientSecret: r.secretRef(c.ClientSecretRef)}
-}
-
-// appStoreConnect renders an App Store Connect Integration's block: its
-// approvers and each team's issuer. It holds no key: each agent signs with its
-// own, which the engine seals.
-func (r *renderer) appStoreConnect(in *v1alpha1.Integration) *appStoreConnectDoc {
-	a := &in.Spec.AppStoreConnect
-	doc := &appStoreConnectDoc{
-		Enabled:     true,
-		Approvers:   r.growthApprovers(in, "spec.appStoreConnect.approverRefs", a.ApproverRefs),
-		Connections: make(map[string]appStoreConnectTeamDoc, len(a.Connections)),
-	}
-	for _, c := range a.Connections {
-		doc.Connections[c.Name] = appStoreConnectTeamDoc{IssuerID: c.IssuerID}
-	}
-	return doc
-}
-
-// growthApprovers renders a growth Integration's approvers (App Store
-// Connect's, Apple Ads', Meta Ads') as the handles of the Seats its
-// approverRefs, at field, name. A Seat that does not exist has no handle, and
-// writing its name could route the asks to whichever seat takes that handle
-// later; an Agent seat is left to the engine's dry run, which refuses any
-// approver who is not a person.
-func (r *renderer) growthApprovers(in *v1alpha1.Integration, field string, refs []v1alpha1.LocalObjectReference) []string {
-	var out []string
-	for i, ref := range refs {
-		s := r.seats[ref.Name]
-		if s == nil {
-			r.errs.notFound(EngineRefuses, KindIntegration, in.Name, fmt.Sprintf("%s[%d].name", field, i),
-				r.noSeat(ref.Name))
-			continue
-		}
-		out = append(out, SeatHandle(s))
-	}
-	return out
-}
-
-// growthSpend renders a growth Integration's spend block, or nil where it
-// caps no account, so the block writes none.
+// growthSpend renders a module Integration's spend block, or nil where it caps
+// no account, so the block writes none.
 func growthSpend(s v1alpha1.GrowthSpend) *growthSpendDoc {
 	if len(s.Accounts) == 0 {
 		return nil
@@ -1213,14 +815,13 @@ func growthSpend(s v1alpha1.GrowthSpend) *growthSpendDoc {
 	return doc
 }
 
-// approvers renders a growth Integration's approvers: the handles of the
-// Human seats refs, its member's approverRefs, name. Every growth product
-// routes held acts the same way: Crewlet refuses an approver that is not a
+// approvers renders a module Integration's approvers: the handles of the
+// Human seats its approverRefs name. Crewlet refuses an approver that is not a
 // person's seat on every write, and a Seat that does not exist has no handle.
-func (r *renderer) approvers(in *v1alpha1.Integration, member string, refs []v1alpha1.LocalObjectReference) []string {
+func (r *renderer) approvers(in *v1alpha1.Integration) []string {
 	var out []string
-	for i, ref := range refs {
-		field := fmt.Sprintf("spec.%s.approverRefs[%d].name", member, i)
+	for i, ref := range in.Spec.Module.ApproverRefs {
+		field := fmt.Sprintf("spec.module.approverRefs[%d].name", i)
 		switch s := r.seats[ref.Name]; {
 		case s == nil:
 			r.errs.notFound(EngineRefuses, KindIntegration, in.Name, field, r.noSeat(ref.Name))
@@ -1282,11 +883,6 @@ func (r *renderer) mcpServers() []mcpServerDoc {
 				ClientSecret: r.oauthClientSecret(s),
 				Scopes:       sortedSet(o.Scopes),
 			}
-		}
-		for _, c := range spec.SeatCredentials {
-			doc.SeatCredentials = append(doc.SeatCredentials, seatCredentialDoc{
-				Kind: seatCredentialKind(c.Kind), Field: seatCredentialField(c.Field), Key: c.Key, Prefix: c.Prefix,
-			})
 		}
 		if len(spec.ToolAnnotations) > 0 {
 			doc.ToolAnnotations = make(map[string]toolAnnotationsDoc, len(spec.ToolAnnotations))

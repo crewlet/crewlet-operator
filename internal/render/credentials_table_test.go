@@ -67,9 +67,6 @@ type credentialSource struct {
 const (
 	notOfferedStreamToken = "The data pod runs Crewlet's embedded broker, which needs no token; an external NATS " +
 		"cluster (`stream.type: nats`), where Crewlet reads one, is not offered."
-	notOfferedSlackAppConfig = "The operator's Slack seats are apps made outside the engine, whose credentials each " +
-		"Seat hands in from a Secret (`Seat.spec.integrations.slack.credentialsSecretRef`); the engine creating each " +
-		"agent's app, which this token is for, is not offered."
 	notOfferedLocalSandbox = "Crewlet's `container` cell, the one this environment is for, is not offered: " +
 		executorCells
 	executorCells = "every seat's executor runs in Crewlet's `direct` cell, on the engine pod that holds the seat, " +
@@ -91,19 +88,11 @@ const (
 	perEnvOrHead = "one `SecretKeyReference` per variable or header"
 	perSetting   = "one `SecretKeyReference` per setting"
 	oneKey       = "`SecretKeyReference`"
-	// provisioned is a seat's credential the engine mints into its own
-	// store, which no Secret holds.
-	provisioned = "`ProvisionedCredential`: no Secret; the engine mints the value into its own store"
 )
 
 // forPlatformModel qualifies the sources of a model's positions that an
 // EngineClass's platform provider fills.
 const forPlatformModel = "for a model the platform provides"
-
-// githubWebhookSecret is the position of the GitHub organization
-// integration's webhook secret, which the refs and render tests also name as
-// the place in the document it is rendered at; it has no index to differ by.
-const githubWebhookSecret = "integrations.github.webhook_secret"
 
 // credentialPositions are every credential position of both documents, in
 // the order docs/concepts/credentials.md lists them.
@@ -155,10 +144,6 @@ var credentialPositions = []credentialPosition{
 	}},
 	{Tier: tierCompany, Path: "roles[].sandbox.env.*", Sources: []credentialSource{
 		{Field: "Seat.spec.sandbox.env[].valueFrom.secretKeyRef", Reference: perVariable},
-		{
-			Field: "Seat.spec.sandbox.env[].valueFrom.provisioned", Reference: provisioned,
-			When: "under the vendor's Integration with provisioning Engine",
-		},
 	}},
 	{Tier: tierCompany, Path: "roles[].sandbox.setup[].files.*", Sources: []credentialSource{
 		{Field: "Seat.spec.sandbox.setup[].files[].valueFrom.secretKeyRef", Reference: perFile},
@@ -166,103 +151,8 @@ var credentialPositions = []credentialPosition{
 	{Tier: tierCompany, Path: "roles[].sandbox.setup[].env.*", Sources: []credentialSource{
 		{Field: "Seat.spec.sandbox.setup[].env[].valueFrom.secretKeyRef", Reference: perVariable},
 	}},
-	{Tier: tierCompany, Path: "roles[].integrations.slack.bot_token", Sources: []credentialSource{
-		{Field: "Seat.spec.integrations.slack.credentialsSecretRef", Reference: "`SecretReference`, key `botToken` (`SlackBotTokenKey`)"},
-	}},
-	{Tier: tierCompany, Path: "roles[].integrations.slack.signing_secret", Sources: []credentialSource{
-		{
-			Field:     "Seat.spec.integrations.slack.credentialsSecretRef",
-			Reference: "`SecretReference`, key `signingSecret` (`SlackSigningSecretKey`)",
-		},
-	}},
-	{Tier: tierCompany, Path: "roles[].integrations.github.private_key", Sources: []credentialSource{
-		{
-			Field:     "Seat.spec.integrations.github.app.credentialsSecretRef",
-			Reference: "`SecretReference`, key `privateKey` (`GitHubAppPrivateKeyKey`)",
-		},
-	}},
-	{Tier: tierCompany, Path: "roles[].integrations.github.webhook_secret", Sources: []credentialSource{
-		{
-			Field:     "Seat.spec.integrations.github.app.credentialsSecretRef",
-			Reference: "`SecretReference`, key `webhookSecret` (`GitHubAppWebhookSecretKey`)",
-		},
-	}},
-	{Tier: tierCompany, Path: "integrations.slack.app_config_token", Unsupported: notOfferedSlackAppConfig},
-	{Tier: tierCompany, Path: githubWebhookSecret, Sources: []credentialSource{
-		{Field: "Integration.spec.github.webhookSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.github.token", Sources: []credentialSource{
-		{Field: "Integration.spec.github.tokenSecretRef", Reference: oneKey},
-	}},
-
-	{Tier: tierCompany, Path: "integrations.gitlab.signing_secret", Sources: []credentialSource{
-		{Field: "Integration.spec.gitlab.signingSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.gitlab.token", Sources: []credentialSource{
-		{Field: "Integration.spec.gitlab.tokenSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.gitlab.provisioning.admin_token", Sources: []credentialSource{
-		{Field: "Integration.spec.gitlab.engineProvisioning.adminTokenSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.jira.token", Sources: []credentialSource{
-		{Field: "Integration.spec.jira.tokenSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.jira.webhook_secret", Sources: []credentialSource{
-		{Field: "Integration.spec.jira.webhookSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.confluence.token", Sources: []credentialSource{
-		{Field: "Integration.spec.confluence.tokenSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.confluence.webhook_secret", Sources: []credentialSource{
-		{Field: "Integration.spec.confluence.webhookSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.confluence.webhook_token", Sources: []credentialSource{
-		{Field: "Integration.spec.confluence.webhookTokenSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.aws.provisioning.certificate_authority", Sources: []credentialSource{
-		{Field: "Integration.spec.aws.certificateAuthoritySecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.google_cloud.provisioning.federation_key", Sources: []credentialSource{
-		{Field: "Integration.spec.googleCloud.federationKeySecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.google_cloud.sign_in_client.client_secret", Sources: []credentialSource{
-		{Field: "Integration.spec.googleCloud.signInClient.clientSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.admob.oauth.client_secret", Sources: []credentialSource{
-		{Field: "Integration.spec.admob.oauth.clientSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.adsense.oauth.client_secret", Sources: []credentialSource{
-		{Field: "Integration.spec.adsense.oauth.clientSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.google_analytics.oauth.client_secret", Sources: []credentialSource{
-		{Field: "Integration.spec.googleAnalytics.oauth.clientSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.google_play.oauth.client_secret", Sources: []credentialSource{
-		{Field: "Integration.spec.googlePlay.oauth.clientSecretRef", Reference: oneKey},
-	}},
 	{Tier: tierCompany, Path: "integrations.*.settings.*", Sources: []credentialSource{
 		{Field: "Integration.spec.module.settings[].secretKeyRef", Reference: perSetting},
-	}},
-	{Tier: tierCompany, Path: "integrations.apple_ads.connections.*.private_key", Sources: []credentialSource{
-		{Field: "Integration.spec.appleAds.connections[].privateKeySecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.meta_ads.app_secret", Sources: []credentialSource{
-		{Field: "Integration.spec.metaAds.appSecretSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.meta_ads.read_token", Sources: []credentialSource{
-		{Field: "Integration.spec.metaAds.readTokenSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.meta_ads.operate_token", Sources: []credentialSource{
-		{Field: "Integration.spec.metaAds.operateTokenSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.meta_ads.admin_token", Sources: []credentialSource{
-		{Field: "Integration.spec.metaAds.adminTokenSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.meta_ads.admin_system_user_token", Sources: []credentialSource{
-		{Field: "Integration.spec.metaAds.adminSystemUserTokenSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.atlassian.api_key", Sources: []credentialSource{
-		{Field: "Integration.spec.atlassian.apiKeySecretRef", Reference: oneKey},
 	}},
 	{Tier: tierCompany, Path: "integrations.ssh.provisioning.certificate_authority", Unsupported: notOfferedSSH},
 	{Tier: tierCompany, Path: "integrations.ssh.provisioning.next_certificate_authority", Unsupported: notOfferedSSH},

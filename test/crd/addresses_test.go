@@ -19,11 +19,8 @@ const withUser = "https://crewlet:hunter2@"
 // msgUserInfo is the start of every rule's message, after the field's name.
 const msgUserInfo = " may not hold a user name or password"
 
-// fieldURL and fieldSiteURL are the names the vendors' address fields share.
-const (
-	fieldURL     = "url"
-	fieldSiteURL = "siteURL"
-)
+// fieldURL is the name the address fields share.
+const fieldURL = "url"
 
 func TestAddressesInCompanies(t *testing.T) {
 	runCreateCases(t, company, []createCase[*v1.Company]{
@@ -91,44 +88,4 @@ func TestAddressesInMCPServers(t *testing.T) {
 			want: fieldURL + msgUserInfo,
 		},
 	})
-}
-
-// githubOnly is an Integration of GitHub alone.
-func githubOnly(s *v1.IntegrationSpec) { s.GitHub = githubMember() }
-
-func TestAddressesInIntegrations(t *testing.T) {
-	for _, c := range []struct {
-		name   string
-		member func(*v1.IntegrationSpec)
-		field  string
-		set    func(*v1.IntegrationSpec)
-	}{
-		{"GitHub url", githubOnly, fieldURL, func(s *v1.IntegrationSpec) {
-			s.GitHub.URL = withUser + "github.example.com"
-		}},
-		{"GitLab url", gitlabMember, fieldURL, func(s *v1.IntegrationSpec) {
-			s.GitLab.URL = withUser + "gitlab.example.com"
-		}},
-		{"Jira url", jiraMember, fieldURL, func(s *v1.IntegrationSpec) {
-			s.Jira.URL = withUser + "jira.example.com"
-		}},
-		{"Jira siteURL", jiraMember, fieldSiteURL, func(s *v1.IntegrationSpec) {
-			s.Jira.SiteURL = withUser + "nimbus.atlassian.net"
-		}},
-		{"Confluence url", confluenceMember, fieldURL, func(s *v1.IntegrationSpec) {
-			s.Confluence.CloudID = ""
-			s.Confluence.URL = withUser + "wiki.example.com"
-		}},
-		{"Confluence siteURL", confluenceMember, fieldSiteURL, func(s *v1.IntegrationSpec) {
-			s.Confluence.SiteURL = withUser + "nimbus.atlassian.net"
-		}},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			runCreateCases(t, vendorIntegration(c.member, false), []createCase[*v1.Integration]{{
-				name:   "a user is refused",
-				mutate: func(i *v1.Integration) { c.set(&i.Spec) },
-				want:   c.field + msgUserInfo,
-			}})
-		})
-	}
 }

@@ -1,0 +1,16 @@
+# A product of the pager's, which asks with the key the company gave the pager.
+title: Acme Rota
+summary: Says who is on call, and when.
+category: work
+hosts: ["{base.region}.rota.example.com"]
+company:
+  settings:
+    calendar: {kind: text, label: Calendar}
+auth:
+  company:
+    headers: {X-Api-Key: "{base.api_key}"}
+tools:
+  shifts:
+    about: Who is on call this week.
+    as: company
+    get: https://{base.region}.rota.example.com/calendars/{company.calendar}/shifts

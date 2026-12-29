@@ -133,19 +133,17 @@ EOF
 A namespace for the company, the Secret holding its model provider's API key,
 and the objects: the `Company`, a `Unit`, two agent `Seat`s in it, the
 `LLMProvider` they run on, and a Human `Seat` for you, which manages the unit.
-The company declares no Slack, so it talks on Chatlet, the
-engine's own chat, and the unit's `channel` gives its team a room there whose
-members follow the org chart.
-The provider is Claude Code on an Anthropic API key: every model Crewlet runs
-is a harness it drives, and each agent seat's work is Claude Code's own run.
-Each run is a process of the data pod that holds its seat, with a box of its
-own on the pod's `sandboxes` volume
-([Where a seat's executor runs](guides/harnesses.md#where-a-seats-executor-runs)).
-The key is only read when an agent works, so any value brings the company up.
-For agents that can do something, put a real Anthropic key in
-`ANTHROPIC_API_KEY` and give the class an engine image with Claude Code
-installed, which Crewlet's own image is not
-([The image needs the harness](guides/harnesses.md#the-image-needs-the-harness)).
+The company connects no chat, so it talks on Chatlet, the engine's own, and the
+unit's `channel` gives its team a room there whose members follow the org chart.
+The provider is Claude Code on an Anthropic API key: every model Crewlet runs is
+a harness it drives, and each agent seat's work is Claude Code's own run. Each
+run is a process of the data pod that holds its seat, with a box of its own on
+the pod's `sandboxes` volume ([Where a seat's executor
+runs](guides/harnesses.md#where-a-seats-executor-runs)). The key is only read
+when an agent works, so any value brings the company up. For agents that can do
+something, put a real Anthropic key in `ANTHROPIC_API_KEY` and give the class an
+engine image with Claude Code installed, which Crewlet's own image is not ([The
+image needs the harness](guides/harnesses.md#the-image-needs-the-harness)).
 
 ```bash
 bin/kubectl create namespace acme
@@ -344,13 +342,11 @@ in the org chart ([Bringing people in](guides/people.md)).
 ## 8. Try the full example
 
 [`config/samples`](../config/samples) is one complete company, Nimbus: an
-`EngineClass` that routes webhooks through a Gateway, two `Unit`s, three
-`Seat`s (one of them a person) with their own Slack and GitHub credentials,
-two `MCPServer`s, three `Integration`s and two `Schedule`s. On kind it shows what an object reports
-when what it needs is missing: there is no Gateway API, none of the
-Secrets the samples reference exist, and the `gitlab` tool server's `glab`
-is not in the engine image (a stdio server's command needs an image derived
-from the engine's: [Running tool servers](guides/tool-servers.md#the-image-needs-the-server)):
+`EngineClass` that routes webhooks through a Gateway, two `Unit`s, three `Seat`s
+(one of them a person), one with tool-server credentials of its own, two
+`MCPServer`s, an `Integration` and two `Schedule`s. On kind it shows what an
+object reports when what it needs is missing: there is no Gateway API, and none
+of the Secrets the samples reference exist:
 
 ```bash
 bin/kubectl create namespace nimbus
@@ -382,5 +378,6 @@ bin/kind delete cluster --name crewlet
 - [How the Operator Models a Company](concepts/overview.md) — the kinds, and how they become one document
 - [Running Seats on a Harness](guides/harnesses.md) — the image with the harness, and how each harness signs in
 - [Supplying Credentials](guides/credentials.md) — the Secret behind each credential
-- [Connecting Integrations](guides/integrations.md) — Slack, GitHub, GitLab and the other vendors
+- [Connecting Integrations](guides/integrations.md) — the modules a company
+  installs, such as Slack's and Atlassian's
 - [Troubleshooting](guides/troubleshooting.md) — every condition and reason an object reports
