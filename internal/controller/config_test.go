@@ -604,7 +604,7 @@ var _ = Describe("Company config", Ordered, func() {
 				g.Expect(reasonOf(in, crewletaiv1alpha1.ConditionHealthy)(g)).To(Equal(want))
 			}).WithTimeout(settle).Should(Succeed())
 			want := ""
-			if vendor := render.Vendor(in); companyWebhook(vendor) {
+			if vendor := render.Vendor(in); companyWebhook(vendor) || in.Spec.Module.Name != "" {
 				want = baseURL + "/webhooks/" + vendor
 			}
 			Expect(in.Status.WebhookURL).To(Equal(want))
