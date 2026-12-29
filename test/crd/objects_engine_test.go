@@ -353,7 +353,7 @@ func engineSendsToBucket(t *testing.T, class *v1.EngineClass, bucket *bucketServ
 // host, a query or a port no dial takes, or a zone no dial can use) and one
 // past its length.
 func refusedOnObjectStore(log string) bool {
-	return strings.Contains(log, "the object store (store.objects.s3)") ||
+	return strings.Contains(log, "open the object store that the company's files go into (") ||
 		strings.Contains(log, ": store.objects.s3.")
 }
 
