@@ -1249,10 +1249,6 @@ const (
 	// noSlackRead is where Lanes, SeatCredentialKinds and SeatFields lose Slack,
 	// an installed module there.
 	noSlackRead = "v0.1.1-0.20261228192138-2d2d5e4377df"
-	// noGooglePlayRead is where the positions register loses its class of the
-	// agents' second Google accounts, a small value that no boot lists, so no boot
-	// window moves.
-	noGooglePlayRead = "v0.1.1-0.20261228213419-e8643bb58d08"
 	// noMetaAdsRead is where Lanes loses Meta Ads, an installed module since as
 	// Google Play, AdMob and AdSense are, and SeatScopeRequired asks
 	// scopeRequiredLanes alone.
@@ -1278,6 +1274,16 @@ const (
 	//   - New ends with startRoutedDirectory: raising the bucket went on beside the
 	//     boot and was counted by no window.
 	fleetSizesRead = "v0.1.1-0.20261228125213-6903c87a2ef2"
+	// nodeRemovalRead is crewlet/crewlet#4137's engine, where one request removes a
+	// node from the fleet, which stays down from then on. No boot window moves:
+	//   - whether the node was removed is asked before it makes its streams, under
+	//     the ceiling that those are made under and that the windows count whole;
+	//   - its broker is started by Join, which asks nothing more and starts no server
+	//     over unless that is a member of a cluster, as no pod's is;
+	//   - what it says of itself names its roles, which it reads nowhere, and
+	//     positionsHolding declares removals where it declared retirements, both
+	//     small values.
+	nodeRemovalRead = "v0.1.1-0.20261229000507-d1938806af6e"
 	// fleetStampsRead is crewlet/crewlet#2519's head, where the tool bridge's
 	// Build and BuildOtelReceiver each take the fleet's clock their tokens are
 	// minted and judged by (crewlet's internal/fleettime): it changes no
@@ -3823,8 +3829,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a data node starts its state logs, then makes the queue for harness memory of what they leave, " +
 			"before it reports itself recovered",
-		digest: "415aa4d1a4c0c0d9ef40ef3c693491dd202e914756cc39e0787e0e724128b903",
-		read:   chatSendersRead,
+		digest: "174be6918bb70e4a1b6eb5bcf0ac070d4a5c76e5dd404fe5458a7bad84ffbe4a",
+		read:   nodeRemovalRead,
 	},
 	{
 		file: backendsGo, name: "(*Engine).keepHarnessPending",
@@ -3954,8 +3960,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a node answers for itself in two steps, one after the other: what the process before it owed, and " +
 			"the orders it takes",
-		digest: "e57b118bd7b453af2ba59bd18efa06e1236b2539fd047b2ce283e2c9e804ed71",
-		read:   nodeJudgedRead,
+		digest: "e3993093a09d139f7738fec1794c9dd5fe436a47fe397c38217e8e0a8a40da2b",
+		read:   nodeRemovalRead,
 	},
 	{
 		file: "internal/engine/away.go", name: "(*awayKept).takeOver",
@@ -4387,10 +4393,10 @@ var mirrored = []mirror{
 	{
 		file: queueGo, name: "(*Queue).ensureStreams",
 		against: bootWindows,
-		decides: "what the whole fleet has set is read, and the engine's streams are provisioned, under one sequence " +
-			"ceiling",
-		digest: "304fc1d830e1f0becc1fca60f1d2a465c185d5f6f8f5a13eaba90bf8eb8871f4",
-		read:   fleetSettingsRead,
+		decides: "whether this node was removed is asked, what the whole fleet has set is read, and the engine's " +
+			"streams are provisioned, under one sequence ceiling",
+		digest: "3d3dbc0c269a4bf7888e1cba46384a45dfb919658cb96c832a296a9fda97cc7f",
+		read:   nodeRemovalRead,
 	},
 	{
 		file: queueGo, name: "Config.Clustered",
@@ -4944,8 +4950,8 @@ var mirrored = []mirror{
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, and a key none matches is a small value; the nodes away, which a " +
 			"boot reads inside takeOver's bound alone, are more",
-		digest: "33eb59d3a737e941e25012ca60895287bbdf435751887a02e650ea306cfb02b0",
-		read:   noGooglePlayRead,
+		digest: "b92023235974de21224d10ac0630f36bb23419931ed3d5ddca3bc6046729d454",
+		read:   nodeRemovalRead,
 	},
 	{
 		file: settleGo, name: "runValue",
@@ -5878,7 +5884,15 @@ var bootSteps = []struct {
 	{
 		file: backendsGo, name: "openStream",
 		steps: []string{
-			"jetstream.Open", "dialLeases", "jetstream.StartServer", "server.Client", "dialLeases",
+			"jetstream.Open", "dialLeases", "jetstream.Join", "dialLeases",
+		},
+	},
+	{
+		file: "internal/queue/jetstream/join.go", name: "Join",
+		// Once: only a member of a cluster can hear that the others took it out, which is what has it
+		// started over (server.embedded.forgets), and no pod's broker is one.
+		steps: []string{
+			"startsOver", "StartServer", "server.Client", "server.embedded.forgets",
 		},
 	},
 }
