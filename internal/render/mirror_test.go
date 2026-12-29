@@ -1666,7 +1666,7 @@ const (
 	// window moves.
 	unreadRowRead = "v0.1.1-0.20261229144553-c3ff7fe8f092"
 	// everyLogAtOnceRead is the engine of crewlet/crewlet#4052, read on its branch
-	// (cc80eef339), where a member that wrongly knows no leader of a stream no longer
+	// (297ec35d05), where a member that wrongly knows no leader of a stream no longer
 	// answers for it, and one log's silence no longer holds the others up:
 	//   - A leader request refused for want of a leader is put once more, where every
 	//     member's answer comes back (heard), inside the bounds it had.
@@ -1679,7 +1679,7 @@ const (
 	//   - A log's state is asked of its leader, at the ceiling it had ((*Leader).Info).
 	//   - The join asks every log at once which generation it is on (fleetGenerations).
 	// So no window moves.
-	everyLogAtOnceRead = "v0.1.1-0.20261229181421-cc80eef3396f"
+	everyLogAtOnceRead = "v0.1.1-0.20261229194515-297ec35d05c5"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
