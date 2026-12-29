@@ -403,7 +403,7 @@ func (r *renderer) company() companyDoc {
 		Atlas:       atlas(spec.Atlas),
 		Diagnostics: diagnosticsDoc{IssueReports: issueReportsDoc{Enabled: spec.Diagnostics.IssueReports.Enabled}},
 		Chat: chatDoc{
-			Backend:      chatBackend(spec.Chat.Backend),
+			Backend:      chatBackend(&spec.Chat),
 			TypingStatus: workingStatus(spec.Chat.TypingStatus),
 			StatusPhrases: statusPhrasesDoc{
 				Execute: spec.Chat.StatusPhrases.Execute,

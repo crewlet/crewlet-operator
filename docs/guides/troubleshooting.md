@@ -311,7 +311,7 @@ kubectl logs acme-data-0 -n acme | grep -E 'api_bound|engine_recovered|api_liste
 - **The pod restarts, its events saying `Startup probe failed`, and the
   previous log has no `engine_recovered` line**: the recovery of what the
   volume holds took longer than the startup probe allows, and every restart
-  starts it again. The window is 1,843 seconds (1,983 when the class keeps
+  starts it again. The window is 1,848 seconds (1,988 when the class keeps
   files in S3) plus six seconds per GiB of the volume; a disk that reads
   slower than that needs a longer one. Set the class's `data.startupSeconds`
   (up to a day), which rolls the data pods once, and let the next boot
@@ -1369,7 +1369,7 @@ routable address sends passwords unencrypted. An `https` address with no proxy
 listed shows every caller as the proxy. A class may let people sign in with a
 password alone at a routable address, which it acknowledged. A company may have
 no human seat anyone can sign in to, a token ceiling another leaves idle, a
-person nobody can mention in the vendor's chat the company talks in, or, on
+person nobody can mention in the app that is the company's chat, or, on
 Chatlet, no unit with a `channel`, and so no team with a room the chart keeps.
 It also notes a company whose agent seats hold no `health_tools`, the grant that
 wakes an agent for a node's alarm, which a Seat does not offer in v1alpha1, so

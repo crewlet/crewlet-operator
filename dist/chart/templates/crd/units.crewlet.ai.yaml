@@ -71,9 +71,9 @@ spec:
             properties:
               channel:
                 description: |-
-                  channel is the unit's channel on the company's chat surface, by name,
+                  channel is the unit's channel on the company's chat, by name,
                   such as platform; child units without one inherit it. On Chatlet, the
-                  engine's own chat and the surface of a company connected to no other,
+                  engine's own chat and that of a company that names no other,
                   each channel a unit names is a room
                   whose members follow the org chart. Crewlet takes lowercase letters,
                   digits, - and _, starting with a letter or a digit, up to 64

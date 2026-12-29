@@ -32,7 +32,7 @@ const (
 
 // caseChatModule is the company case whose people talk on a module's chat, and
 // caseMinimal the one that connects nothing, which the contract tests start
-// from for a company on a vendor's chat and one on Chatlet.
+// from for a company on a module's chat and one on Chatlet.
 const (
 	caseChatModule = "chat-module"
 	caseMinimal    = "minimal"

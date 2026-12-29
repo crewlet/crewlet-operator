@@ -7,20 +7,22 @@ import (
 )
 
 // modulePager is the module the cases connect, settingRegion a question of its
-// form, and moduleBudget an account at its app that the company caps.
+// form, moduleBudget an account at its app that the company caps, and moduleLounge
+// the connection of an app that people talk on.
 const (
 	modulePager   = "pager"
 	modulePagerUS = "pager_us"
 	productRota   = "pager_rota"
 	settingRegion = "region"
 	moduleBudget  = "teams/platform.nights"
+	moduleLounge  = "lounge"
 )
 
 // msgOneAnswer refuses a module's setting with no answer or two.
 const msgOneAnswer = "exactly one of text, toggle, list, seatRef or secretKeyRef must be set"
 
-// msgModuleBackend refuses a tracker or a knowledge base that is a module's app and names no
-// connection, or that names one and is none.
+// msgModuleBackend refuses a tracker, a knowledge base or a chat that is a module's app and
+// names no connection, or that names one and is none.
 const msgModuleBackend = "connection is required with backend Module and not allowed otherwise"
 
 // moduleApprover is the approver a module's fullest case names.
@@ -162,6 +164,7 @@ func TestTrackerAndKnowledgeBackends(t *testing.T) {
 			mutate: func(c *v1.Company) {
 				c.Spec.Tracker = v1.TrackerSettings{Backend: v1.TrackerModule, Connection: "board"}
 				c.Spec.Knowledge = v1.KnowledgeSettings{Backend: v1.KnowledgeModule, Connection: "shelf"}
+				c.Spec.Chat = v1.ChatSettings{Backend: v1.ChatModule, Connection: moduleLounge}
 			},
 		},
 		{
@@ -172,6 +175,16 @@ func TestTrackerAndKnowledgeBackends(t *testing.T) {
 		{
 			name:   "a connection beside the engine's own knowledge base is refused",
 			mutate: func(c *v1.Company) { c.Spec.Knowledge.Connection = "shelf" },
+			want:   msgModuleBackend,
+		},
+		{
+			name:   "a module's chat without its connection is refused",
+			mutate: func(c *v1.Company) { c.Spec.Chat.Backend = v1.ChatModule },
+			want:   msgModuleBackend,
+		},
+		{
+			name:   "a connection beside the engine's own chat is refused",
+			mutate: func(c *v1.Company) { c.Spec.Chat.Connection = moduleLounge },
 			want:   msgModuleBackend,
 		},
 		{
