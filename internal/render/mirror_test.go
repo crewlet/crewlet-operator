@@ -568,6 +568,7 @@ const (
 	stateLogGo        = "internal/engine/statelog.go"
 	backendsGo        = "internal/engine/backends.go"
 	filesRecordGo     = "internal/engine/objectbackends.go"
+	filesFollowedGo   = "internal/objstore/whereabouts/whereabouts.go"
 	filesRecordKVGo   = "internal/coord/kv/objectbackends.go"
 	recordClassGo     = "internal/coord/kv/modelrecords.go"
 	leftConsumersGo   = "internal/engine/leftconsumers.go"
@@ -1272,6 +1273,16 @@ const (
 	//   - settledBucket.update hands its publish to settledBucket.write, which
 	//     another write is conditioned with too, one that no boot makes.
 	filesRecordRead = "v0.1.1-0.20261229032505-f550adc4faf0"
+	// filesFollowedRead is crewlet/crewlet#4188's engine, where a node goes by the
+	// fleet's record of where the company's files are for as long as it runs. No
+	// boot window moves:
+	//   - openObjects hands the record to whereabouts.Open. That opens the store
+	//     that new files go into by what openObjects did itself (openObjectStore
+	//     now), and beside it any other that the record names, for ten seconds at
+	//     most (startWait), less than the windows count for either kind of store;
+	//   - startObjects takes the start's context for what follows the record from
+	//     then on, and the start waits for none of that.
+	filesFollowedRead = "v0.1.1-0.20261229090521-d4c980e09846"
 	// fleetStampsRead is crewlet/crewlet#2519's head, where the tool bridge's
 	// Build and BuildOtelReceiver each take the fleet's clock their tokens are
 	// minted and judged by (crewlet's internal/fleettime): it changes no
@@ -3916,10 +3927,31 @@ var mirrored = []mirror{
 		file: backendsGo, name: "openObjects",
 		against: bootWindows,
 		decides: "the object store is held to the fleet's record of where the company's files are on the boot's own " +
-			"context, under no ceiling, then opens the nats bucket under a sequence ceiling of its own or probes the " +
-			"S3 bucket",
-		digest: "2a282e15164549af3b47cac75c622588e385432765d8b3b58fccec60234f5b3b",
-		read:   filesRecordRead,
+			"context, under no ceiling, then each store that this names is opened (whereabouts.Open)",
+		digest: "846c5c7f4142170a0c946b473a328d533d4a896c80741d41288b7fe5ab644036",
+		read:   filesFollowedRead,
+	},
+	{
+		file: filesFollowedGo, name: "Open",
+		against: bootWindows,
+		decides: "a start waits for the store that new files go into under no ceiling of its own, and opens any other " +
+			"beside it, under startWait",
+		digest: "521371a0c6af43285d544e44c9e584c24c99174d549de19921a240e98ba30802",
+		read:   filesFollowedRead,
+	},
+	{
+		file: filesFollowedGo, name: "startWait",
+		against: bootWindows,
+		decides: "that is ten seconds",
+		digest:  "4db6a67c68c364e3d8ba9afb1e516509ce204680f68671f2463bf883ef35c809",
+		read:    filesFollowedRead,
+	},
+	{
+		file: backendsGo, name: "openObjectStore",
+		against: bootWindows,
+		decides: "the nats bucket is opened under a sequence ceiling of its own, and the S3 bucket is probed",
+		digest:  "91f6a975954cdcdcb9dc8a72110aa46e2ed0e89d7977dccba1c1a333352d05e1",
+		read:    filesFollowedRead,
 	},
 	{
 		file: "internal/engine/core.go", name: "(*Engine).startCore",
@@ -5958,12 +5990,13 @@ var bootSteps = []struct {
 		file: "internal/engine/run.go", name: "New", until: "engine_recovered",
 		// refusedDuring (crewlet/crewlet#3495, read at its merge a2c7738169) is on the path of a start that
 		// failed: it asks the other members which of them refuses what a start asks for, 4 s at most
-		// (placeWait), and that start is over after it. So no window moves.
+		// (placeWait), and that start is over after it. So no window moves. Nor does one for startObjects
+		// (filesFollowedRead), whose context is for what follows the files' record beside the start.
 		steps: []string{
 			"OpenBackends", "holdEstate", "backends.Store.TakeUsageStart", "sizedByTheMachine", "nodememory.Declared",
 			"e.custody.Start", "refusedDuring", "e.startDataView", "e.startAuthEvents", "e.armHistory", "e.armSteer",
 			"e.armLiveRelay", "e.armPresence", "e.handshake", "e.serveEstate", "e.takeCustody", "e.serveFleetBroker",
-			"e.goOnSuperseding", "e.answerForNode", "e.startCore", "e.startRoutedDirectory",
+			"e.goOnSuperseding", "e.answerForNode", "e.startObjects", "e.startCore", "e.startRoutedDirectory",
 		},
 	},
 	{
