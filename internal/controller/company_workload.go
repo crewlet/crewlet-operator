@@ -211,16 +211,17 @@ const (
 	// is asked. Holding the offered snapshots against the logs, 41 s for all
 	// of them, is not counted: a company has one data pod, and a node answers
 	// for a snapshot only once its own join is over, so its boot has no offer
-	// to weigh. Nor is a second read of a log's stats, 30 s, for each log
-	// whose generation in the pod's own position row is past its database's
-	// (fleetGenerations): the row is in the broker's store, on the one volume
-	// the database is on, so a volume restored brings both back at one age.
+	// to weigh. Nor is a second read of the stats of each log whose
+	// generation in the pod's own position row is past its database's, 30 s
+	// for all of them at once (fleetGenerations): the row is in the broker's
+	// store, on the one volume the database is on, so a volume restored
+	// brings both back at one age.
 	// Nor is what the join asks each log beside a position row it can't read,
 	// the pod's own or one that a pod now gone left: the log's stats again
-	// and who opened its generations, 30 s each, and whether that pod was
-	// readmitted, 5 s for every log together. Such a row is damaged or a newer
-	// engine's, and before Crewlet asked this, it ended every start, so a
-	// window that cuts one short takes nothing a pod had.
+	// and who opened its generations, 30 s each and every log at once, and
+	// whether that pod was readmitted, 5 s for every log together. Such a row
+	// is damaged or a newer engine's, and before Crewlet asked this, it ended
+	// every start, so a window that cuts one short takes nothing a pod had.
 	dataPodJoinSeconds = 3*(5+30+2*5) + 5 + 5 + 30*dataPodStateLogs + 41
 	// dataPodBootSeconds is every bound the engine puts on a data pod's
 	// boot but its object store's, each step waiting after the one before
@@ -319,9 +320,9 @@ const (
 		10 + 35 + 120 + 70 + dataPodJoinSeconds + 5 + 191 + 1
 	// dataPodNATSObjectsSeconds is the object store's step on the default
 	// backend: the broker's limit read (LookupBudget, 30 s), then the bucket
-	// looked up (30 s), created (30 s, soloBudget), read back and bound
-	// (5 s each), inside a window of soloSequenceBudget that never binds
-	// them (natsobj.Open).
+	// looked up (30 s), created (30 s, soloBudget), read back and its
+	// settings read (5 s each), inside a window of soloSequenceBudget that
+	// never binds them (natsobj.Open).
 	dataPodNATSObjectsSeconds = 30 + 30 + 30 + 5 + 5
 	// s3ProbeSeconds is the object store's step on an S3 backend, a data
 	// pod's or a seat pod's: the probe of the bucket every boot makes
