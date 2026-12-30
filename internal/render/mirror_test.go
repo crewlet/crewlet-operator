@@ -1700,6 +1700,10 @@ const (
 	// It holds crewlet/crewlet#4422 too, where BuildOtelReceiver and the bridge's Build
 	// take a source of the fleet's keys and read it at each use, in memory: no bound moves.
 	oneModeRead = "v0.1.1-0.20261230132129-3ac28d4f570b"
+	// fleetKeysRead is crewlet/crewlet#4439's engine, read on main (ea4d1eedfe), where the
+	// positions register has a class for the records of the fleet's own keys. Each is a small
+	// value, and no boot reads or writes one, so no boot window moves.
+	fleetKeysRead = "v0.1.1-0.20261230155130-ea4d1eedfe60"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -4935,8 +4939,8 @@ var mirrored = []mirror{
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, as where the company's files are is, and a key none matches is a " +
 			"small value; the nodes away, which a boot reads inside takeOver's bound alone, are more",
-		digest: "c8d88f002df81588286f4d5a963917f47a695553fa72e0e541079dcbbd640e1a",
-		read:   oneModeRead,
+		digest: "04e0df8768033f7ec3125f05913f41b162f0089b1b13e0cee3a45231fc17c9c4",
+		read:   fleetKeysRead,
 	},
 	{
 		file: settleGo, name: "runValue",
