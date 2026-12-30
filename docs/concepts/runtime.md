@@ -601,6 +601,12 @@ limit say, takes every other run on that pod down with it each time.
 Whatever the lost run did through the seat's tools did happen, and the run
 that carries the round on is told to check before doing it again.
 
+A run that waits for a person's answer has no process to lose, unless a meet
+carried it on meanwhile (Crewlet's [A run that waits for a
+person](https://github.com/crewlet/crewlet/blob/main/docs/concepts/meets.md#a-run-that-waits-for-a-person)).
+Lost there, it carries no round on: it leaves the meet and waits for that
+person again, its question still open.
+
 ### Voice dictation
 
 The data pod transcribes what people dictate into the dashboard's composers

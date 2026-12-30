@@ -1486,14 +1486,6 @@ const (
 	// bound, the client's DefaultTimeout, which a silent broker cost already. So no
 	// window moves.
 	ownCopyRead = "v0.1.1-0.20261225233921-bc1917f9654a"
-	// keptResultRead is crewlet/crewlet#3673's engine, read at its merge (a0ea38a266),
-	// where what a run came to is kept as its box is read, so a run whose turn still
-	// waits is not lost with its box or its pod. (*Coordinator).carryOnLost asks for a
-	// lost run's box and for what is kept of the run in one call (jobResult), where it
-	// kept beside the row what the box had spent alone. What a lost round spent, the box
-	// it goes on in and the session it continues are as they were. So no key, grace or
-	// right moves.
-	keptResultRead = "v0.1.1-0.20261226084028-a0ea38a266de"
 	// failedEngineRead is crewlet/crewlet#3487's engine, where the process that
 	// stands in for an engine that can't run tells the rest of the fleet, over the
 	// broker's links as a leaf reaches it. So the poll awaitLinked ran is
@@ -1690,6 +1682,12 @@ const (
 	// the nodes of those that don't, in place of (*FleetStore).Positions. It is the
 	// same one listing. So no boot window moves.
 	readableRowsRead = "v0.1.1-0.20261230055257-4e9d7bf92244"
+	// besideQuestionRead is crewlet/crewlet#4387's engine, read on main (7da6eb21f7),
+	// where a run that waits for a person's answer goes on in a meet, its question still
+	// put. (*Coordinator).carryOnLost carries nothing on for a job lost there: the run
+	// waits for that person again. Any other lost job's round is carried on as it was, in
+	// the box and from the session it was. So no key, grace or right moves.
+	besideQuestionRead = "v0.1.1-0.20261230093839-7da6eb21f795"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3077,9 +3075,10 @@ var mirrored = []mirror{
 			"for the host grace (launch_node_store_silent), continuing there the newest session Crewlet saved " +
 			"of a job as it worked or as its pod drained, where it saved one, else the session the " +
 			"turn's conversation's last turn left where the turn has kept none of its own and its first launch " +
-			"was handed one, and a fresh session otherwise",
-		digest: "40ada7bfa839c37775e238a75344836b02072ee2954f37a83b041f114242d7ac",
-		read:   keptResultRead,
+			"was handed one, and a fresh session otherwise; a job that a meet carried on while its run waits " +
+			"for a person's answer carries nothing on, and the run waits for them again",
+		digest: "9eae24c092672d21d6d6c84f0c6771e680421d35b9408c214a97c7e12726914a",
+		read:   besideQuestionRead,
 	},
 	{
 		file: "internal/sandbox/lost.go", name: "MaxRoundLosses",
