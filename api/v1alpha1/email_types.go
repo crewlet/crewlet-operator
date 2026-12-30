@@ -159,7 +159,7 @@ type CompanyEmail struct {
 	// +optional
 	PostmasterRef LocalObjectReference `json:"postmasterRef,omitzero"`
 
-	// checks are the models that read every email, in and out, before it goes any
+	// checks are the models that check emails, in and out, before they go any
 	// further.
 	// +optional
 	Checks EmailChecks `json:"checks,omitzero"`
@@ -208,10 +208,10 @@ type CompanyEmail struct {
 // `email.checks`.
 // +kubebuilder:validation:MinProperties=1
 type EmailChecks struct {
-	// model is the model that reads every email, in and out: an LLMProvider, a
-	// platform provider or a fleet, named as a Seat's chain names one. It drives
-	// ClaudeCode or Pi, which the engine can run with no tool of its own; Crewlet
-	// refuses any other in the dry run before every apply.
+	// model is the model that reads every email that an agent is to read or has
+	// written: an LLMProvider, a platform provider or a fleet, named as a Seat's
+	// chain names one. It drives ClaudeCode or Pi, which the engine can run with no
+	// tool of its own; Crewlet refuses any other in the dry run before every apply.
 	// +optional
 	Model LLMProviderReference `json:"model,omitzero"`
 
@@ -234,7 +234,7 @@ type EmailChecks struct {
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=4000
 	// +kubebuilder:validation:XValidation:rule="self.trim() != '' && self.startsWith(self.trim())",message="neverSend may not start with white space: the copy that Crewlet gives back of the text loses it, so the operator could not tell whether the engine runs what is written here"
-	// +kubebuilder:validation:XValidation:rule="!self.matches('[$][{][A-Za-z_][A-Za-z0-9_]*[}]')",message="neverSend may not hold a ${NAME} reference: the operator refuses every one it did not write, and the text reaches a model with every email that goes out"
+	// +kubebuilder:validation:XValidation:rule="!self.matches('[$][{][A-Za-z_][A-Za-z0-9_]*[}]')",message="neverSend may not hold a ${NAME} reference: the operator refuses every one it did not write, and the text reaches a model with every email that goes to somebody outside"
 	NeverSend string `json:"neverSend,omitempty"`
 }
 
