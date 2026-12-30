@@ -1072,12 +1072,6 @@ const (
 	// more, its spends, inside the same boot window, reserving nothing. No
 	// request is added, so no window moves.
 	storeClockRead = "v0.1.1-0.20261211230501-9d3bd4a96956"
-	// neededFieldsRead is crewlet/crewlet#3253's engine, where a state-log
-	// record names the fields it needs instead of a version, and a node's
-	// position row no longer advertises one. Listing the rows is the same one
-	// walk; only the decoding of a row moved into a helper. No request is
-	// added, so no window moves.
-	neededFieldsRead = "v0.1.1-0.20261223202127-263c8f82c308"
 	// lostDeliveryRead is crewlet/crewlet#3602's engine, read at its merge
 	// (6d1ea4a57e), where a seat's node finds a message that was lost on its way to
 	// it. attach still looks up, creates and reads back the consumer, then looks it up
@@ -1690,6 +1684,13 @@ const (
 	//     the engine's heartbeat measures, and waits for no measurement.
 	// So no boot window moves.
 	leaseNumberRead = "v0.1.1-0.20261230033623-8326f2e03d26"
+
+	// readableRowsRead is the engine of crewlet/crewlet#4366, read on main (4e9d7bf922),
+	// where a row of the positions register that can't be read ends no read of the
+	// others: (*FleetStore).ReadablePositions answers the rows that read, and names
+	// the nodes of those that don't, in place of (*FleetStore).Positions. It is the
+	// same one listing. So no boot window moves.
+	readableRowsRead = "v0.1.1-0.20261230055257-4e9d7bf92244"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3428,11 +3429,11 @@ var mirrored = []mirror{
 		read:    gitletRead,
 	},
 	{
-		file: positionsGo, name: "(*FleetStore).Positions",
+		file: positionsGo, name: "(*FleetStore).ReadablePositions",
 		against: bootWindows,
-		decides: "the fleet's positions are one certified listing",
-		digest:  "a41c6d640974732d5967f5edfe881042270b0c34a54ddda0d1780ee6949a20c2",
-		read:    neededFieldsRead,
+		decides: "the fleet's positions are one certified listing, which a row that can't be read doesn't end",
+		digest:  "ab43463f8084863252448a4aef64167d9c2beb06c0c3ac85d0e6ca326393ee3e",
+		read:    readableRowsRead,
 	},
 	{
 		file: positionsGo, name: "(*FleetStore).eachPositionKey",
