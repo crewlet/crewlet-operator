@@ -1239,12 +1239,11 @@ const (
 	// pod's memory a running job, which the node weighs; no field the render
 	// writes is read otherwise.
 	supervisedJobRead = "v0.1.1-0.20261217201313-d084831ccf02"
-	// verdictHandedRead is crewlet/crewlet#2756's engine, read at the head of
-	// its branch (7fae9ec93d), where a state log's checkpoint verification
-	// answers the divergence it found rather than a bool, and boot logs it
-	// whenever it was found: (*Runner).VerifyCheckpoint and (*stateLog).start
-	// moved by that alone. What each reads at boot is unchanged.
-	verdictHandedRead = "v0.1.1-0.20261217213502-7fae9ec93dad"
+	// writeComparesRead is crewlet/crewlet#4339's engine, read at the head of
+	// its branch (6140507b32), where a write that has just read a log's ends hands
+	// them to the checkpoint's verification: (*Runner).VerifyCheckpoint moved
+	// into a method that both share. What it reads at boot is unchanged.
+	writeComparesRead = "v0.1.1-0.20261230045136-6140507b32df"
 	// holdCheckRead is the engine of crewlet/crewlet#2742's first piece, read
 	// on its branch: an agent decides whether its run stays open for work
 	// still running, and is asked again every hold check. The Company's
@@ -4431,8 +4430,8 @@ var mirrored = []mirror{
 		file: "internal/statelog/apply.go", name: "(*Runner).VerifyCheckpoint",
 		against: bootWindows,
 		decides: "verifying a log's checkpoint reads the stream's info and one message",
-		digest:  "ec4910f555a84c41b5cbb015f4bd968e3283fd8998b5e631f16cbe79508aaf28",
-		read:    verdictHandedRead,
+		digest:  "c7f3f944d82fb6d6344d69c83a83051144c4b50264d8123a663292bff6b8aad9",
+		read:    writeComparesRead,
 	},
 	{
 		file: "internal/statelog/transfer.go", name: "OfferWindow",
