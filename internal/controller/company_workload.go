@@ -318,20 +318,23 @@ const (
 	// /health answers 200.
 	dataPodBootSeconds = 60 + 30 + 60 + 120 + 60 + 60 + 120 + 5 + 90 + 50 + 25 + 5 + 20 + 100 +
 		10 + 35 + 120 + 70 + dataPodJoinSeconds + 5 + 191 + 1
-	// dataPodNATSObjectsSeconds is the object store's step on the default
-	// backend: the broker's limit read (LookupBudget, 30 s), then the bucket
-	// looked up (30 s), created (30 s, soloBudget), read back and its
-	// settings read (5 s each), inside a window of soloSequenceBudget that
-	// never binds them (natsobj.Open).
+	// dataPodNATSObjectsSeconds is the object store's step where the
+	// company's files are in the bucket on its event stream: the broker's
+	// limit read (LookupBudget, 30 s), then the bucket looked up (30 s),
+	// created (30 s, soloBudget), read back and its settings read (5 s
+	// each), inside a window of soloSequenceBudget that never binds them
+	// (natsobj.Open).
 	dataPodNATSObjectsSeconds = 30 + 30 + 30 + 5 + 5
-	// s3ProbeSeconds is the object store's step on an S3 backend, a data
-	// pod's or a seat pod's: the probe of the bucket every boot makes
-	// (s3obj's probe), a put of a probe object (60 s, callBudget and
-	// objstore.MiBPace for its body), its delete, three presigned puts, the
-	// delete of a probe a provider stored that it should have refused, and
-	// the delete of the probe however the probe ends (30 s each,
-	// callBudget).
-	s3ProbeSeconds = 60 + 30 + 3*30 + 30 + 30
+	// s3ObjectsSeconds is that step, a data pod's or a seat pod's, where
+	// they are in an S3 bucket: the read of its two credentials from the
+	// company's own secrets, which name them for a bucket that the whole
+	// fleet was told of (LookupBudget, 30 s, bucketKeys.read), and the probe
+	// of the bucket every boot makes (s3obj's probe): a put of a probe
+	// object (60 s, callBudget and objstore.MiBPace for its body), its
+	// delete, three presigned puts, the delete of a probe a provider stored
+	// that it should have refused, and the delete of the probe however the
+	// probe ends (30 s each, callBudget).
+	s3ObjectsSeconds = 30 + 60 + 30 + 3*30 + 30 + 30
 	// dataPodRecoverySecondsPerGiB is four times the 1.5 s/GiB the engine
 	// measured recovering after a crash on a fast local disk: a network-
 	// attached volume reads slower, and a window too short restarts a
@@ -339,15 +342,12 @@ const (
 	dataPodRecoverySecondsPerGiB = 6
 )
 
-// dataPodBootWindow is every bound the engine puts on a data pod's boot, its
-// object store's by the class's backend: the least window a data pod is
-// given, whatever its volume.
-func dataPodBootWindow(class *crewletaiv1alpha1.EngineClass) int32 {
-	if class.Spec.Objects.Backend == crewletaiv1alpha1.ObjectBackendS3 {
-		return dataPodBootSeconds + s3ProbeSeconds
-	}
-	return dataPodBootSeconds + dataPodNATSObjectsSeconds
-}
+// dataPodBootWindow is every bound the engine puts on a data pod's boot: the
+// least window a data pod is given, whatever its volume and whatever store its
+// class names. An administrator of the company moves its files to a bucket, or
+// back onto the event stream, while it works, and from then on a pod starts on
+// the store that they are in.
+const dataPodBootWindow = dataPodBootSeconds + max(dataPodNATSObjectsSeconds, s3ObjectsSeconds)
 
 // dataPodStartupSeconds is how long a data pod's engine may take to answer
 // /health 200, which it does once it has recovered what its volume holds (503
@@ -357,14 +357,13 @@ func dataPodBootWindow(class *crewletaiv1alpha1.EngineClass) int32 {
 // which moves under a running company only when its owner grows its claim,
 // and the window grows with what it then holds.
 func dataPodStartupSeconds(class *crewletaiv1alpha1.EngineClass, volume resource.Quantity) int32 {
-	boot := dataPodBootWindow(class)
 	// The class's own window gives way to the boot's bounds where it falls
 	// under them. The API refuses such a window when it is written, but the
 	// API server's ratcheting keeps one stored under an older floor, which an
 	// engine whose boot waits longer has since raised, and a window under the
 	// bounds restarts a boot the engine would finish, into the same boot.
 	if s := class.Spec.Data.StartupSeconds; s > 0 {
-		return max(s, boot)
+		return max(s, dataPodBootWindow)
 	}
 	const gibibyte = 1 << 30
 	// A volume too large for the sum below to be taken in an int64 takes the
@@ -379,14 +378,14 @@ func dataPodStartupSeconds(class *crewletaiv1alpha1.EngineClass, volume resource
 	// Never under the boot's own window: a quantity below zero, which no
 	// claim has, would otherwise take a recovery's seconds away from it.
 	if recovery <= 0 {
-		return boot
+		return dataPodBootWindow
 	}
 	// Bounded by the day before it is converted, the recovery converts
 	// checked rather than assumed, and the sum cannot overflow.
 	if recovery >= maxStartupSeconds {
 		return maxStartupSeconds
 	}
-	return min(boot+int32(recovery), maxStartupSeconds)
+	return min(dataPodBootWindow+int32(recovery), maxStartupSeconds)
 }
 
 // maxStartupSeconds is the longest startup window the API admits, a day: past

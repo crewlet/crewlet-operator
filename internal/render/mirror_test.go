@@ -688,7 +688,7 @@ const (
 	// three crossings of its key, its value and kvHeaderBytes at the object
 	// store's floor, so the agreement of the object store's record on a seat
 	// pod's boot is still given 0.81 s of crossings on the event stream and at
-	// most 7.64 s on S3 (seatPodNATSRecordSeconds, seatPodS3RecordSeconds),
+	// most 7.64 s on S3 (seatPodRecordSeconds),
 	// and a data pod's writes still cross nothing. sendCrossing, which that
 	// budget now rests on, is read for the first time. The figure derived from
 	// it for a run's record (Reach.valueCrossing, coord.MaxValueCrossing) and
@@ -1665,12 +1665,6 @@ const (
 	// dataPodJoinSeconds says why what is asked beside such a row is not counted. So no
 	// window moves.
 	unreadRowRead = "v0.1.1-0.20261229144553-c3ff7fe8f092"
-	// collectorMarksRead is the engine of crewlet/crewlet#4302, whose collector marks
-	// the store that a company keeps its files in, and deletes nothing where another
-	// company did lately. The positions register holds one more small value a store for
-	// it, the marks this company left. Only the collector reads and writes it, an hour
-	// apart and never in a boot, so no window moves.
-	collectorMarksRead = "v0.1.1-0.20261229201816-5472b32f9272"
 	// everyLogAtOnceRead is the engine of crewlet/crewlet#4052, read on its branch
 	// (56a44269bd), where a member that wrongly knows no leader of a stream no longer
 	// answers for it, and one log's silence no longer holds the others up:
@@ -1686,6 +1680,23 @@ const (
 	//   - The join asks every log at once which generation it is on (fleetGenerations).
 	// So no window moves.
 	everyLogAtOnceRead = "v0.1.1-0.20261229205455-56a44269bd28"
+	// filesMovedRead is crewlet/crewlet#4272's engine, where an administrator of a
+	// company moves its files to a bucket, or back onto the event stream, with one
+	// request while it works. So any fleet may be told of a store now, whatever its
+	// class names, and both windows count the longer of the object store's two
+	// steps, an S3 bucket's: its two credentials read under one LookupBudget, which
+	// no window counted, and its probe, 270 s in all. A data pod's floor goes to
+	// 2113 s and a seat pod's to 1388 s.
+	//   - openToldBucket reads the credentials by toldBucket, which the check of such
+	//     a request shares;
+	//   - positionsHolding declares two small classes more, how far the files have come and
+	//     which marks a company's collector left in its store (crewlet/crewlet#4302), and
+	//     no boot reads either;
+	//   - answerForNode hands over what a node says of the files where it takes no more
+	//     work, and asks nothing for it;
+	//   - what moves the files is started beside the collector, and the start waits
+	//     for none of it.
+	filesMovedRead = "v0.1.1-0.20261229233745-5ad2d15f1585"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3724,9 +3735,16 @@ var mirrored = []mirror{
 	{
 		file: backendsGo, name: "openToldBucket",
 		against: bootWindows,
-		decides: "an S3 bucket that every node is told of is opened once its credentials are read (bucketKeys.read)",
-		digest:  "c4e1326044c6cecff26dde49c1c83777a889133bf1cc844d03784abc654bd3b8",
-		read:    filesToldRead,
+		decides: "an S3 bucket that every node is told of is opened once its credentials are read (toldBucket)",
+		digest:  "442f4c363d99eea2ea822128dfa8b99269e7fc47581dbbf92702a835c6231522",
+		read:    filesMovedRead,
+	},
+	{
+		file: backendsGo, name: "toldBucket",
+		against: bootWindows,
+		decides: "they are read once (bucketKeys.read)",
+		digest:  "322360d96cf6893617cfb3d1095a524f5346d4ab65aa486b25e7a6a43c146570",
+		read:    filesMovedRead,
 	},
 	{
 		file: filesRecordGo, name: "bucketKeys.read",
@@ -3888,8 +3906,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a node answers for itself in two steps, one after the other: what the process before it owed, and " +
 			"the orders it takes",
-		digest: "e3993093a09d139f7738fec1794c9dd5fe436a47fe397c38217e8e0a8a40da2b",
-		read:   nodeRemovalRead,
+		digest: "8ff3aefdded6f6bc8634205cc64b15b125108b6a5eaba2ddbe8df64b0b82bd3e",
+		read:   filesMovedRead,
 	},
 	{
 		file: "internal/engine/away.go", name: "(*awayKept).takeOver",
@@ -4945,8 +4963,8 @@ var mirrored = []mirror{
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, as where the company's files are is, and a key none matches is a " +
 			"small value; the nodes away, which a boot reads inside takeOver's bound alone, are more",
-		digest: "54b8cf5111de5181251bbc75c67f8ef8f2b80b40f55ba02411e03b1488a923fe",
-		read:   collectorMarksRead,
+		digest: "9487d33212619542682d424c1ea889b61ddfa551c187e243ff12b4194d245af2",
+		read:   filesMovedRead,
 	},
 	{
 		file: settleGo, name: "runValue",

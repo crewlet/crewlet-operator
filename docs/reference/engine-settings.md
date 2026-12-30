@@ -96,7 +96,7 @@ copy with the setting changed, named in the Company's `spec.engineClassName`.
 | `secrets.vault.*` | `EngineClass.spec.keyring.vault` |
 | `store.path`, `store.replicated_path`, `store.snapshot_dir`, `store.scratch` | The operator's |
 | `store.busy_timeout_seconds`, `store.max_open_conns` | By name |
-| `store.objects.backend`, `store.objects.s3.*` | `EngineClass.spec.objects`, with the bucket's keys in `Company.spec.objects.credentialsSecretRef` |
+| `store.objects.backend`, `store.objects.s3.*` | `EngineClass.spec.objects`, with the bucket's keys in `Company.spec.objects.credentialsSecretRef`, until a company's own administrator [moves its files](https://github.com/crewlet/crewlet/blob/main/docs/concepts/object-store.md#moving-the-files-to-a-bucket) in Crewlet, which restarts nothing |
 | `stream.type`, `stream.store_dir`, `stream.replicas`, `stream.leaf.*` | The operator's: the data pod holds the stream, and seat pods join it |
 | `stream.cluster.*`, `stream.url`, `stream.credentials`, `stream.token`, `stream.tls.*` | Not offered: a company runs on the broker in its own data pod |
 | `stream.store_max_bytes` | Three quarters of `EngineClass.spec.data.storage.size` |

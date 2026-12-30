@@ -274,8 +274,8 @@ func (b *bucketServer) addr() string { return b.listener.Addr().String() }
 // failing again for up to a minute before it gives it up (s3obj's
 // judge.giveUpAfter), and the probe's delete runs after it under its own
 // 30 s (callBudget), so such a shape is refused 80 to 90 s after the engine
-// starts, and the wait would be the probe's whole bound as the data pod's
-// startup window counts it (the controller's s3ProbeSeconds, 240 s) and this
+// starts, and the wait would be the probe's whole bound as a pod's startup
+// window counts it (240 s of the controller's s3ObjectsSeconds) and this
 // minute. None of s3Shapes is one now; a shape added that is fails here at a
 // minute, saying so, rather than passing slowly.
 const objectStoreWait = time.Minute

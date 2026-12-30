@@ -311,13 +311,12 @@ kubectl logs acme-data-0 -n acme | grep -E 'api_bound|engine_recovered|api_liste
 - **The pod restarts, its events saying `Startup probe failed`, and the
   previous log has no `engine_recovered` line**: the recovery of what the
   volume holds took longer than the startup probe allows, and every restart
-  starts it again. The window is 1,943 seconds (2,083 when the class keeps
-  files in S3) plus six seconds per GiB of the volume; a disk that reads
-  slower than that needs a longer one. Set the class's `data.startupSeconds`
-  (up to a day), which rolls the data pods once, and let the next boot
-  finish. A broker that does not answer is not this case: the window counts
-  every bound the engine puts on a boot's requests, so the engine ends such
-  a boot itself, as the row above says.
+  starts it again. The window is 2,113 seconds plus six seconds per GiB of
+  the volume; a disk that reads slower than that needs a longer one. Set the
+  class's `data.startupSeconds` (up to a day), which rolls the data pods once,
+  and let the next boot finish. A broker that does not answer is not this case:
+  the window counts every bound the engine puts on a boot's requests, so the
+  engine ends such a boot itself, as the row above says.
 - **The log has `engine_recovered` and no `api_listening` after it**: the
   engine has recovered what the volume holds and is starting what the company
   configures. It reads the company's secrets first, and while the secret
@@ -1237,12 +1236,26 @@ backend](https://github.com/crewlet/crewlet/blob/main/docs/concepts/object-store
   `turn_engine.conversation_session.max_bytes_per_seat` in the Company's
   `spec.engineConfig`, 49 MiB at the least, so each seat holds less.
 
-  Crewlet moves a company's files to an S3 bucket with
-  `crewlet objects migrate`, whose last pass needs every engine in
-  maintenance mode ([Moving the files to a
-  bucket](https://github.com/crewlet/crewlet/blob/main/docs/concepts/object-store.md#moving-the-files-to-a-bucket)),
-  which the operator has no way to run, and changing the class's backend
-  moves no file.
+- **Or they move the company's files to an S3 bucket** while it works, with one
+  request and no restart ([Moving the files to a
+  bucket](https://github.com/crewlet/crewlet/blob/main/docs/concepts/object-store.md#moving-the-files-to-a-bucket)).
+  Once the bucket's keys are among the company's secrets in Crewlet, and with
+  the access token the Company publishes:
+
+  ```bash
+  kubectl get secret acme-api-access -n acme -o jsonpath='{.data.token}' | base64 -d |
+    kubectl exec -i -n acme acme-data-0 -- sh -c 'CREWLET_API_TOKEN=$(cat) exec crewlet fleet set \
+      store.objects.backend=s3 store.objects.s3.region=eu-west-1 store.objects.s3.bucket=acme-files \
+      store.objects.s3.access_key_id="\${FILES_KEY_ID}" \
+      store.objects.s3.secret_access_key="\${FILES_SECRET_KEY}" \
+      -wait -config /etc/crewlet/crewlet.yaml -api http://127.0.0.1:8080'
+  ```
+
+  The move waits until every pod can open the bucket, and the command names one
+  that can't: under `networkPolicy` mode `Isolated`, a bucket inside the cluster
+  has to be in `networkPolicy.egress.to`. From then on the company goes by that
+  request, whatever its class says: the class's `objects.backend` decides where a
+  new company's files go, and changing it moves none.
 
 ## A deleted Company stays while a box pod is held
 
