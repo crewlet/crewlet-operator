@@ -1382,15 +1382,6 @@ const (
 	// is exported there, as IsRef. The form itself is what it was.
 	plannedIDsRead = "v0.1.1-0.20261228130832-c6cfb329452b"
 	modulePlanGo   = "internal/module/ask/plan.go"
-	// boxStdinRead is crewlet/crewlet#3650's engine, read at its merge
-	// (f5e0bc02af), whose box pods have no Secret beside them. A box's environment
-	// rides each command's stdin, as in its other cells:
-	//   - (*KubeBoxes).pod mounts no Secret. Its volumes are emptyDirs, and a kept
-	//     home's claim as it was.
-	//   - (*KubeBoxes).start creates the pod alone, so nothing it writes there
-	//     needs the Secret right the box engine role has given up here. The claim
-	//     is taken, owned and given back as it was.
-	boxStdinRead = "v0.1.1-0.20261226015800-f5e0bc02af63"
 	// questionPodRead is crewlet/crewlet#3956's engine, read at its merge
 	// (6099af9e95), which also makes the box pods that Ask Crewlet answers in:
 	//   - (*KubeBoxes).podOf is what every box pod carries, the labels that

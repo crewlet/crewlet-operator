@@ -115,7 +115,7 @@ func TestAMailServersPortsAreLeftOutOfAMeshsCapture(t *testing.T) {
 		ownPorts map[string]string
 	}{
 		{name: "no offer", image: emailEngine},
-		{name: "an engine without email", image: "ghcr.io/crewlet/crewlet:v1.1.0", offered: true},
+		{name: "an engine without email", image: engineImageV110, offered: true},
 		{name: "a mail server", image: emailEngine, offered: true, in: "2525", out: "25"},
 		{
 			name: "a mail server that seat pods join, in a class with ports of its own", image: emailEngine, offered: true,
@@ -152,7 +152,7 @@ func TestAMailServersPodIsToldItsNode(t *testing.T) {
 	class := &crewletaiv1alpha1.EngineClass{}
 	class.Spec.Email = &crewletaiv1alpha1.EmailSettings{}
 	for image, want := range map[string][]corev1.EnvVar{
-		"ghcr.io/crewlet/crewlet:v1.1.0": nil,
+		engineImageV110: nil,
 		emailEngine: {{Name: "CREWLET_KUBERNETES_NODE", ValueFrom: &corev1.EnvVarSource{
 			FieldRef: &corev1.ObjectFieldSelector{APIVersion: "v1", FieldPath: "spec.nodeName"},
 		}}},

@@ -230,7 +230,7 @@ func TestEmailOnIsSaidOfACompanyWithEmailAlone(t *testing.T) {
 		{"no offer", func(_ *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) { class.Spec.Email = nil }, "",
 			crewletaiv1alpha1.ReasonEmailNotOffered},
 		{"an engine without email", func(company *crewletaiv1alpha1.Company, _ *crewletaiv1alpha1.EngineClass) {
-			company.Status.Engine.Image = "ghcr.io/crewlet/crewlet:v1.1.0"
+			company.Status.Engine.Image = engineImageV110
 		}, "", crewletaiv1alpha1.ReasonEmailUnsupported},
 		{"a suspended company", func(company *crewletaiv1alpha1.Company, _ *crewletaiv1alpha1.EngineClass) {
 			company.Spec.Suspend = new(true)
@@ -284,14 +284,13 @@ func TestEmailOnIsSaidOfACompanyWithEmailAlone(t *testing.T) {
 // engine its pods were last ready with, whatever the class says by now.
 func TestADocumentIsRenderedForTheEngineThatTakesIt(t *testing.T) {
 	t.Parallel()
-	const old = "ghcr.io/crewlet/crewlet:v1.1.0"
 	company, class := &crewletaiv1alpha1.Company{}, &crewletaiv1alpha1.EngineClass{}
-	class.Spec.Engine.Image = old
-	if got := documentEngine(company, class); got != old {
-		t.Errorf("before any pod was ready the document is rendered for %q, want %q", got, old)
+	class.Spec.Engine.Image = engineImageV110
+	if got := documentEngine(company, class); got != engineImageV110 {
+		t.Errorf("before any pod was ready the document is rendered for %q, want %q", got, engineImageV110)
 	}
-	class.Spec.Engine.Image, company.Status.Engine.Image = emailEngine, old
-	if got := documentEngine(company, class); got != old {
-		t.Errorf("while the pods run %s the document is rendered for %q", old, got)
+	class.Spec.Engine.Image, company.Status.Engine.Image = emailEngine, engineImageV110
+	if got := documentEngine(company, class); got != engineImageV110 {
+		t.Errorf("while the pods run %s the document is rendered for %q", engineImageV110, got)
 	}
 }
