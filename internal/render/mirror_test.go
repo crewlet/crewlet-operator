@@ -3988,7 +3988,7 @@ var mirrored = []mirror{
 			"another node whose row can't be read, and reads every log's trim floor at once, then reads each log's stats " +
 			"and judges its floor, and what the trim removed, from that one read, and, where a log cannot replay, asks " +
 			"every log at once what the node's rows hold that it lost (undecided)",
-		digest: "0b3a1039c65536910a154a55b3d1a844b848b1667fcacbbd1612834aeedad27b",
+		digest: "302e381b8a96b0c9aaaa94f31cbfad59becb5aa2be4335de359b68d1fd6c0cf3",
 		read:   everyLogAtOnceRead,
 	},
 	{
