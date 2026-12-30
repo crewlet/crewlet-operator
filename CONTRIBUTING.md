@@ -300,10 +300,15 @@ read is of a bucket of small values, whose reader carries no arrival
 (`newLeaderReader` and `(*leaderReader).leaderFor` in
 `internal/coord/kv/walk.go`): a boot reads the one bucket declared large, the
 sandbox runs, only inside the coordination buckets' window, and there a
-run's standing alone wherever its record states one. A read of a state
-log's state is held to the thirty seconds of its timing's `Lookup`
-(`ReadWith`, with the queue's timing, `(*Queue).provisioning` and
-`Clustered.Timing`), and a read of its record (`(*Leader).Read` in
+run's standing alone wherever its record states one. A leader read that a
+member refuses for want of a leader is asked further inside the same bounds
+(`heard` in `internal/jsapi/every.go`). A read of a state log's state is held
+to the thirty seconds of its timing's `Lookup` (`(*DomainLog).stateInfo` and
+`(*Leader).Info`, with the queue's timing, `(*Queue).provisioning` and
+`Clustered.Timing`), as is one of what a stream is set to (`SettingsOf` in
+`internal/jsapi/settings.go`, through `ReadWith`), which one just made is asked
+for inside the read-back window instead (`SettledSettings`), and a read of a
+log's record (`(*Leader).Read` in
 `internal/jsapi/leader.go`) to that and the time its reply takes to arrive
 (`Timing.Arriving` in `internal/jsprovision/jsprovision.go`),
 both of which a boot's read waits out, its context having no deadline. The
@@ -409,9 +414,10 @@ its group (`settled` in `internal/jsapi/listing.go`), and how long one takes
 on its consumer's create and on each wait for its next word
 (`settledBucket.passUnder` and `settledBucket.passOf` in
 `internal/coord/kv/leaderpass.go`; `(*Leader).IndexAndNewest`,
-`(*Leader).Newest`, `(*Leader).over`, `(*Leader).listen`, `(*Leader).pass`,
+`(*Leader).Newest`, `(*Leader).over`, `(*Leader).pass`,
 `deliveries`, `beat`, `waited` and `passBeat` in
-`internal/jsapi/newest.go`; `OwnTerm` and `AskTerm` in
+`internal/jsapi/newest.go`; `openInbox` in `internal/jsapi/every.go`;
+`OwnTerm` and `AskTerm` in
 `internal/jsprovision/jsprovision.go`; `passIdle` in `walk.go`; and
 `settledBucket.quietUnder` and `settledBucket.quiet` in
 `internal/coord/kv/settle.go` with the key classes `quiet` and `leaderFor`

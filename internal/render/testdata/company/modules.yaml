@@ -82,6 +82,8 @@ roles:
 - goal: Answer the pages at night.
   handle: on-call
   integrations:
+    board:
+      enabled: true
     pager:
       enabled: true
       level: responder
@@ -98,6 +100,8 @@ roles:
         schedules: read
       scope:
       - platform
+    shelf:
+      enabled: true
   kind: agent
   name: on-call
   placement:

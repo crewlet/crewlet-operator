@@ -1332,8 +1332,9 @@ spec:
                       that hung.
 
                       It is at least every bound Crewlet puts on a data pod's boot, laid end
-                      to end, which a window may not cut short: 1943 seconds, or 2083 with
-                      objects.backend S3, whose bucket every boot probes. A value an older
+                      to end, which a window may not cut short: 2113 seconds, whatever
+                      objects.backend is, since an administrator of a company may move its
+                      files to an S3 bucket, which every boot then probes. A value an older
                       floor admitted, which the API server keeps until the field is written
                       again, gives way to those bounds. They are its waits
                       for its own broker and store (provisioning the event stream, the
@@ -1358,7 +1359,7 @@ spec:
                       Changing it changes the data pods' template, which restarts them.
                     format: int32
                     maximum: 86400
-                    minimum: 1943
+                    minimum: 2113
                     type: integer
                   storage:
                     description: storage is the data volume each data pod gets.
@@ -3352,8 +3353,9 @@ spec:
                   backend:
                     default: NATS
                     description: |-
-                      backend is where files are kept. Changing it does not move existing
-                      files.
+                      backend is where a new company's files go. Changing it moves none: an
+                      administrator of a company does, with one request to its engine, which
+                      goes by that from then on.
                     enum:
                     - NATS
                     - S3
@@ -6025,12 +6027,6 @@ spec:
                 it for its state logs and the object store''s bucket'
               rule: (has(self.objects) && has(self.objects.backend) && self.objects.backend
                 == 'S3') || !has(self.data.storage.size) || !quantity(string(self.data.storage.size)).isLessThan(quantity('14Gi'))
-            - message: 'data.startupSeconds must be at least 2083 with objects.backend
-                S3: every boot of a data pod probes the bucket, and Crewlet''s bounds
-                on the boot then add up to 2083 seconds, which a shorter window can
-                cut short'
-              rule: '!has(self.data.startupSeconds) || !has(self.objects) || !has(self.objects.backend)
-                || self.objects.backend != ''S3'' || self.data.startupSeconds >= 2083'
             - message: 'networkPolicy Isolated with an Ingress needs ingress.controllerNamespaces:
                 without them the policy refuses everything the Ingress forwards'
               rule: self.networkPolicy.mode != 'Isolated' || ((!has(self.exposure.webhooks.ingress)

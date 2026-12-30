@@ -96,10 +96,8 @@ const (
 	//     first, each at the request term, 5 s (jsapi.RequestTerm). It runs
 	//     on the boot's own context, under no window, and a leaf reaches
 	//     the coordination buckets across its link, so each update also
-	//     waits for its record to cross the link, which the object store's
-	//     step counts by its backend, since the record holds the settings
-	//     that say which store it is (seatPodNATSRecordSeconds,
-	//     seatPodS3RecordSeconds).
+	//     waits for its record to cross the link, counted by itself
+	//     (seatPodRecordSeconds).
 	//     The engine bounds this by tries, not time (recordTries), which no
 	//     window can lay end to end. It makes another only when the record
 	//     is gone between the create's refusal and the read, which only
@@ -113,16 +111,13 @@ const (
 	//   - 25: the read of what the process before it owed the fleet, a third
 	//     of the lease's 45 s term (takeOver), and the registration of the
 	//     orders the node takes (flushBudget).
-	// Its object store's step is the crossings of the record that names the
-	// class's backend (seatPodNATSRecordSeconds, seatPodS3RecordSeconds),
-	// then the event stream's bucket (seatPodNATSObjectsSeconds) or S3's
-	// probe (s3ProbeSeconds). Nothing on a seat pod's boot waits on what
-	// the company configures or grows with what it holds: the engine lists
-	// the company's secrets after /health answers 200.
+	// Its object store's step is beside them (seatPodNATSObjectsSeconds,
+	// s3ObjectsSeconds). Nothing on a seat pod's boot waits on what the
+	// company configures or grows with what it holds: the engine lists the
+	// company's secrets after /health answers 200.
 	seatPodBootSeconds = 60 + 61 + 300 + 60 + 60 + 61 + 300 + 5 + 90 + 61 + 30 + 25
-	// seatPodNATSRecordSeconds and seatPodS3RecordSeconds are what the
-	// leaf's link adds to the writing of the record of where the company's
-	// files are (90 s above), by the backend the record names. Each of
+	// seatPodRecordSeconds is what the leaf's link adds to the writing of the
+	// record of where the company's files are (90 s above). Each of
 	// createKey's eight writes is given three crossings of the record, one
 	// for each send the client may make of it (jsapi.WriteSends), all of
 	// them at once where its caller set no deadline: a whole bound fixed
@@ -137,43 +132,36 @@ const (
 	// counts a write.
 	//
 	// The value is the settings that say which store it is
-	// (StoreObjects.Recorded), with 35 bytes of JSON around them. On the
-	// default backend they are {"backend":"nats"}: the key (21 bytes), the
-	// value (53), the header block (342) and the protocol line (1024) are
-	// 1440 bytes, 30 s * 1440 / 1048576 = 41.2 ms a crossing, and 24
-	// crossings 0.99 s, counted as 1.
-	seatPodNATSRecordSeconds = 1
-	// On S3 they are the endpoint, the region, the bucket and the prefix,
-	// which the class's spec.objects.s3 and the Company decide, and the
-	// engine refuses at its start what takes more than 5 KiB of the record
+	// (StoreObjects.Recorded), with 35 bytes of JSON around them. On S3 they
+	// are the endpoint, the region, the bucket and the prefix, which the
+	// class's spec.objects.s3 and the Company decide, and the engine refuses
+	// at its start what takes more than 5 KiB of the record
 	// (coord.MaxObjectBackendBytes): the API admits as much only in
 	// characters that UTF-8 or JSON writes in several bytes. With the 35
 	// bytes around them, the key, the header block and the protocol line one
 	// crossing carries at most 21 + 5155 + 342 + 1024 = 6542 bytes:
 	// 30 s * 6542 / 1048576 = 187 ms, and 24 crossings 4.49 s, counted as 5.
-	seatPodS3RecordSeconds = 5
-	// seatPodNATSObjectsSeconds is the object store's step on the default
-	// backend: the broker's limit read to size the bucket (LookupBudget,
-	// 30 s), then the bucket looked up (30 s), created (2 min, Budget),
-	// read back (5 s, ReadBack) and bound (5 s), inside a window of five
-	// minutes that never binds them (natsobj.Open).
+	// On the event stream they are {"backend":"nats"}, and 24 crossings 1 s.
+	seatPodRecordSeconds = 5
+	// seatPodNATSObjectsSeconds is the object store's step where the
+	// company's files are in the bucket on its event stream: the broker's
+	// limit read to size the bucket (LookupBudget, 30 s), then the bucket
+	// looked up (30 s), created (2 min, Budget), read back and its settings
+	// read (5 s each, ReadBack), inside a window of five minutes that never
+	// binds them (natsobj.Open).
 	seatPodNATSObjectsSeconds = 30 + 30 + 120 + 5 + 5
 )
 
 // seatPodStartupSeconds is how long a seat pod's engine may take to answer
 // /health 200, which it does once it has recovered what it holds (503
 // before, from the moment it binds): every bound the engine puts on a leaf's
-// boot laid end to end, its object store's by the class's backend. Past any
-// of them the engine exits by itself (or, past the lock, the listing or the
-// limit read, carries on without them), so the kubelet never ends a boot the
-// engine would finish. Most of it waits on a data pod: a seat pod started
-// while the data pod is down or recovering waits the whole of it.
-func seatPodStartupSeconds(class *crewletaiv1alpha1.EngineClass) int32 {
-	if class.Spec.Objects.Backend == crewletaiv1alpha1.ObjectBackendS3 {
-		return seatPodBootSeconds + seatPodS3RecordSeconds + s3ProbeSeconds
-	}
-	return seatPodBootSeconds + seatPodNATSRecordSeconds + seatPodNATSObjectsSeconds
-}
+// boot laid end to end, with the longer of its object store's two, since a pod
+// starts on the store that the company's files are in, whatever its class
+// names. Past any of them the engine exits by itself (or, past the lock, the
+// listing or the limit read, carries on without them), so the kubelet never
+// ends a boot the engine would finish. Most of it waits on a data pod: a seat
+// pod started while the data pod is down or recovering waits the whole of it.
+const seatPodStartupSeconds = seatPodBootSeconds + seatPodRecordSeconds + max(seatPodNATSObjectsSeconds, s3ObjectsSeconds)
 
 // seatWorkload is one StatefulSet of seat pods.
 type seatWorkload struct {
@@ -820,7 +808,7 @@ func seatPodTemplate(
 	if err != nil {
 		return nil, err
 	}
-	container := withProbes(engineContainerBase(class, image, env), seatPodStartupSeconds(class)).
+	container := withProbes(engineContainerBase(class, image, env), seatPodStartupSeconds).
 		WithVolumeMounts(
 			corev1ac.VolumeMount().WithName(scratchVolume).WithMountPath(render.DataDir),
 			corev1ac.VolumeMount().WithName(configVolumeName).WithMountPath(configDir).WithReadOnly(true),

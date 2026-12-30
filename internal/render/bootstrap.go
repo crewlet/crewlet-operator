@@ -1170,9 +1170,11 @@ func nodeIDEnv() corev1.EnvVar {
 	}}
 }
 
-// objectsOf is store.objects, which every node of a company must render
-// alike: Crewlet records the store the company's files are in and refuses to
-// start a node that names another.
+// objectsOf is store.objects, which every node of a company renders alike: the
+// store that a new company's files go into. Crewlet records it and refuses to
+// start a node that doesn't name the bucket recorded, until an administrator of
+// the company has told the whole fleet where the files are to be: from then on
+// it goes by that.
 func objectsOf(c *v1alpha1.Company, class *v1alpha1.EngineClass, creds *S3Credentials) objectsDoc {
 	doc := objectsDoc{Backend: objectBackend(class.Spec.Objects.Backend)}
 	if class.Spec.Objects.Backend != v1alpha1.ObjectBackendS3 {
