@@ -1527,18 +1527,6 @@ const (
 	// up without waiting, and every client the engine builds says for whom. So what a
 	// listing, a watch and a request may take is as it was.
 	leftConsumersRead = "v0.1.1-0.20261226023955-46f1242d531c"
-	// listAsideRead is crewlet/crewlet#3672's engine, read at the head of its
-	// branch (4a0fc14b9b), where a clustered broker member that can't write its list
-	// of streams steps aside, and an acknowledged write proves a node's link to the
-	// broker:
-	//   - attachCoordination takes clients whose writes are judged once they are
-	//     acknowledged, in the node's own memory. It opens the same buckets and floors
-	//     the same epochs, each asked for as before.
-	//   - MakeOwn also gives up a consumer whose ask was refused for want of a leader.
-	//     It asks as often and as long as it did, and waits for no removal.
-	// A company's data pod is its broker's only member, which asks no other. So no
-	// boot window moves.
-	listAsideRead = "v0.1.1-0.20261226063527-4a0fc14b9b5d"
 	// lostAnswerRead is crewlet/crewlet#3682's engine, read at the head of its branch
 	// (2c4d84cb95), where a read asks again for an answer lost with its connection or in
 	// an election:
@@ -1693,6 +1681,15 @@ const (
 	//   - what moves the files is started beside the collector, and the start waits
 	//     for none of it.
 	filesMovedRead = "v0.1.1-0.20261229233745-5ad2d15f1585"
+	// leaseNumberRead is crewlet/crewlet#4307's engine, read on main (8326f2e03d),
+	// where a lease's number is the time in milliseconds, or one above the last:
+	//   - attachCoordination hands the stores of the epochs and of the leases the clock
+	//     that the numbers are made of, which asks nobody. It opens the same buckets
+	//     and floors the same epochs, each asked for as before;
+	//   - New, whose steps are as they were, hands that clock the fleet's time, which
+	//     the engine's heartbeat measures, and waits for no measurement.
+	// So no boot window moves.
+	leaseNumberRead = "v0.1.1-0.20261230033623-8326f2e03d26"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3647,9 +3644,10 @@ var mirrored = []mirror{
 			"with (coordinationStoresOf), and each seat's fencing epoch floored above its sandbox runs' standing, " +
 			"one listing of their headers alone, under one sequence ceiling of their own, which every write among " +
 			"them ends by; the lease buckets' holds on the lease connection, gated on the data path; the fleet " +
-			"buckets and every lease read on the coordination connection",
-		digest: "34460bc3fb258b0bf4ef6aa4224f918dd6685bf74b6ffbec70ff2214caafcc76",
-		read:   listAsideRead,
+			"buckets and every lease read on the coordination connection; and the clock that the leases' numbers " +
+			"are made of, the fleet's once the heartbeat has measured it",
+		digest: "49e52591bc280baa2eee03d9a364c14d51b5cec54556fd664ba76179727c3671",
+		read:   leaseNumberRead,
 	},
 	{
 		file: leftConsumersGo, name: "clearLeftConsumers",
