@@ -1292,16 +1292,12 @@ const (
 	// and none where it is not. (*agentLauncher).launch hands on whether its
 	// turn can wait for that box. Nothing else the operator renders follows.
 	keptThroughOutageRead = "v0.1.1-0.20261225203141-e2c37a11085d"
-	// joinAnswerRead is crewlet/crewlet#3009's engine, read on main with #2977
-	// and #3014 (b615d31a39), where a join that finds no snapshot says what the
-	// donors answered: collectOffers hands back which of them declined beside
-	// the offers it kept, replayable what the join needs and the rows it
-	// listed, and join names an outcome for it. startStateLog hands the
-	// state log the watched view of the live data nodes, which its heartbeat
-	// asks from memory. The window, the listing it ends and every read before
-	// it are as they were, and nothing more is asked of the broker, so no
-	// window moves.
-	joinAnswerRead = "v0.1.1-0.20261222084739-b615d31a39dc"
+	// joinAnswerRead is crewlet/crewlet#4292's engine, read at the head of its branch
+	// (95576e83fe), where a donor withholds a snapshot that a log no longer goes on from,
+	// and its answer names that log. collectOffers hands back the answers of those that
+	// declined, where it handed back their names. The window, and the listing it ends, are
+	// as they were, and nothing more is asked of the broker, so no window moves.
+	joinAnswerRead = "v0.1.1-0.20261229204705-95576e83fe21"
 	// harnessQueueRead is crewlet/crewlet#3041's engine, read on main
 	// (c4f46124e7), where harness memory no data node could store waits in a
 	// bucket of its own. startCore makes it once the logs have their room: a
@@ -4871,7 +4867,7 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a donor's offers are collected for the window, and the collection then waits for the listing it " +
 			"started to stop",
-		digest: "b19ae5798bc3daa639c96813752d9b0cd755739375234eb50500f9632d712ec2",
+		digest: "98dfc07c6d8452c5c03f582b19bc5a31fe49337bbb2824444c0a988622e20e5a",
 		read:   joinAnswerRead,
 	},
 	{
