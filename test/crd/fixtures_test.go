@@ -150,7 +150,7 @@ var signInEnv = map[v1.Harness][]string{
 
 // startupFloor is the least data.startupSeconds the API admits: every bound
 // Crewlet puts on a data pod's boot (internal/controller's dataPodBootWindow).
-const startupFloor = 2113
+const startupFloor = 2108
 
 // The kinds the tests that apply manifests treat specially.
 const (
