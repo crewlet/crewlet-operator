@@ -1688,6 +1688,17 @@ const (
 	// waits for that person again. Any other lost job's round is carried on as it was, in
 	// the box and from the session it was. So no key, grace or right moves.
 	besideQuestionRead = "v0.1.1-0.20261230093839-7da6eb21f795"
+	// filesLeftRead is crewlet/crewlet#4410's engine, read on main (6457e4a56b), where what
+	// a company's files left in the broker's bucket is deleted a day after they moved
+	// away, and the bucket keeps a mebibyte from then on:
+	//   - openBrokerBucket logs the reservation that objectsReservation derives, which
+	//     logged it itself and answers the broker's limit beside it now;
+	//   - openBucketOn has bucketReached say how the bucket is reached, which asks nobody,
+	//     and natsobj's open hands over the bucket by bound, which only addresses it;
+	//   - what looks at the files that were left, and deletes them, is the duty that moves
+	//     them, which no start waits for.
+	// So no boot window moves.
+	filesLeftRead = "v0.1.1-0.20261230113711-6457e4a56bf5"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3677,8 +3688,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "sizing the nats bucket reads the broker's limit under LookupBudget, and carries on from a limit " +
 			"made of the volume's free space past it",
-		digest: "cfbb9b3c4231a834f970a45b379af7f50d573b5d8876dc39e936fe82f4a2864a",
-		read:   gitletRead,
+		digest: "5d898cbebd6091f1c3b653fdf1785b5bb96004469d4426184dbc3e165a9db364",
+		read:   filesLeftRead,
 	},
 	{
 		file: backendsGo, name: "openObjects",
@@ -3715,15 +3726,15 @@ var mirrored = []mirror{
 		file: backendsGo, name: "openBrokerBucket",
 		against: bootWindows,
 		decides: "the nats bucket is sized and opened under a sequence ceiling of its own",
-		digest:  "1c934c0462245762ff5a681bcb7dfd5a9ec8358595ea60adf6fa13159fc05059",
-		read:    filesToldRead,
+		digest:  "08915f9efbe952436c7d9be05a3e9eb409fecab182c27d5a6ea744ab168e3661",
+		read:    filesLeftRead,
 	},
 	{
 		file: backendsGo, name: "openBucketOn",
 		against: bootWindows,
 		decides: "the nats bucket is opened once (natsobj.Open), on its caller's context",
-		digest:  "77a9cc723bc1938e9178d3831bc3add1e178b7901e4647f872ca4b11118fdc94",
-		read:    filesToldRead,
+		digest:  "40eab748e450ffd75db76975eb6d437ccecbaab4e2061df71a71a03c1ed97b05",
+		read:    filesLeftRead,
 	},
 	{
 		file: backendsGo, name: "openToldBucket",
@@ -4184,8 +4195,8 @@ var mirrored = []mirror{
 		file: natsObjGo, name: "Open",
 		against: bootWindows,
 		decides: "the nats bucket is looked up, created, read back and bound, each under its own budget",
-		digest:  "90685b780c9126caf733fa8e7097a548dd9fead85a57afda9dc1972825649626",
-		read:    ownConsumerRead,
+		digest:  "5e82172c360586410fb0be7742cdad7e99bd63ce699cd0568c1f3617490b1aa1",
+		read:    filesLeftRead,
 	},
 	{
 		file: "internal/objstore/s3obj/probe.go", name: "(*Backend).probe",
@@ -5209,8 +5220,8 @@ var mirrored = []mirror{
 		decides: "what the nats bucket's stream is set to is looked up (SettingsOf), the bucket created and read back " +
 			"where that names none, and its settings read back once more (SettledSettings), then a ceiling given to one " +
 			"that has none (boundBucket), under the window it is handed",
-		digest: "270ba81802596873641ad09cf4d7a5ee778d692234fa488322b4f6d328149342",
-		read:   everyLogAtOnceRead,
+		digest: "84171a3640abaf72ba916beb1d5daecbbf988da75370d7723b0055c54ae8d791",
+		read:   filesLeftRead,
 	},
 	{
 		file: jsapiSettingsGo, name: "SettingsOf",
