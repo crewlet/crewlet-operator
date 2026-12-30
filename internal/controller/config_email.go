@@ -16,7 +16,7 @@ import (
 )
 
 // emailResyncInterval is how soon a company whose email is on, and whose mail
-// server takes none yet, is asked about again: the engine asks the tests that
+// server takes none, is asked about again: the engine asks the tests that
 // keep it shut every minute, and somebody who has just made the DNS entries is
 // waiting for the answer.
 const emailResyncInterval = time.Minute
@@ -60,7 +60,7 @@ func (run *configRun) readEmail(ctx context.Context, eng *engine.Client, result 
 		return soonest(result, ctrl.Result{RequeueAfter: engineRetryInterval})
 	}
 	run.emailOn = emailOn(&status)
-	if status.On && !status.Open() {
+	if status.On && !status.Taken() {
 		return soonest(result, ctrl.Result{RequeueAfter: emailResyncInterval})
 	}
 	return result
@@ -86,7 +86,7 @@ func (run *configRun) emailSuspended() {
 // emailOn is EmailOn as the engine's answer says it, in the engine's words.
 func emailOn(status *engine.EmailStatus) *metav1.Condition {
 	switch {
-	case status.Open():
+	case status.Taken():
 		return emailCondition(metav1.ConditionTrue, crewletaiv1alpha1.ReasonEmailTaken, takesEmail(status.Nodes))
 	case status.On:
 		return emailCondition(metav1.ConditionFalse, crewletaiv1alpha1.ReasonEmailNotReady, notReady(status.Nodes))
@@ -124,17 +124,17 @@ func offRank(why engine.EmailOffWhy) int {
 }
 
 // takesEmail says that a mail server of the company takes email, and beside it
-// what a test of that one says no to. An open door stays open for most of them,
-// and emails wait: what agents send while the server's address, its DNS entries
-// or its way out are not in order, and any email that no model can check.
+// what a test of that one says no to: email comes in, and what agents send can
+// wait, as while its DNS entries or its way out are not in order. What a server
+// says that takes none is left out, since another one stands in for it.
 func takesEmail(nodes []engine.EmailNode) string {
-	open := slices.DeleteFunc(slices.Clone(nodes), func(n engine.EmailNode) bool { return n.State != engine.EmailDoorOpen })
-	said := testsThatSay(open, engine.EmailAnswerNo)
+	taking := slices.DeleteFunc(slices.Clone(nodes), func(n engine.EmailNode) bool { return !n.Takes })
+	said := testsThatSay(taking, engine.EmailAnswerNo)
 	if len(said) == 0 {
 		return "The company's mail server takes email."
 	}
-	return "The company's mail server takes email. Until each of its tests says yes, emails can wait, above all those " +
-		"that agents send. " + strings.Join(said, " ")
+	return "The company's mail server takes email. What agents send can wait until each of its tests says yes. " +
+		strings.Join(said, " ")
 }
 
 // notReady says what keeps every mail server of the company from taking email:
@@ -145,7 +145,7 @@ func notReady(nodes []engine.EmailNode) string {
 	if len(said) == 0 {
 		return "Email is on, and the company's mail server is still being tested before it takes any."
 	}
-	return "Email is on, and the company's mail server takes none yet, since not every test of it says yes. " +
+	return "Email is on, and the company's mail server takes none now, since not every test of it says yes. " +
 		strings.Join(said, " ")
 }
 

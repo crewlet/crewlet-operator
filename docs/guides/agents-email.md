@@ -105,7 +105,7 @@ kubectl get company nimbus \
 
 | `EmailOn` | What it means |
 |---|---|
-| `True`, `EmailTaken` | The mail server takes email. Where the message names a test that says no, emails can wait until it says yes, above all those that your agents send. |
+| `True`, `EmailTaken` | The mail server takes email. Where the message names a test that says no, what your agents send can wait until it says yes. |
 | `False`, `EmailNotReady` | It is on, and not every test says yes. The message names each that says no or can't tell, and what to do about it. |
 | `False`, `EmailSwitchedOff` | `enabled` isn't true in the settings the engine runs. |
 | `False`, `EmailStopped` | An administrator stopped it in the engine, which wins over `enabled`. |

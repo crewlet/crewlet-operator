@@ -75,13 +75,17 @@ func TestEmailOnSaysWhatTheEngineSays(t *testing.T) {
 		message    string
 		again      time.Duration
 	}{
-		{"taken", `{"enabled":true,"on":true,"off":[],"nodes":[{"node":"a","state":"open","tests":[]}]}`,
+		{"taken", `{"enabled":true,"on":true,"off":[],"nodes":[{"node":"a","state":"open","takes":true,"tests":[]}]}`,
 			metav1.ConditionTrue, crewletaiv1alpha1.ReasonEmailTaken, "The company's mail server takes email.", later},
 		{"taken, and what agents send waits", `{"enabled":true,"on":true,"off":[],"nodes":[` +
-			`{"node":"a","state":"open","tests":[{"name":"out_25","answer":"no","said":"Port 25 is shut."},{"name":"dns","answer":"cant_tell"}]},` +
-			`{"node":"b","state":"shut","tests":[{"name":"address","answer":"no","said":"The name leads to another node."}]}]}`,
-			metav1.ConditionTrue, crewletaiv1alpha1.ReasonEmailTaken, "The company's mail server takes email. Until each of its tests " +
-				"says yes, emails can wait, above all those that agents send. out_25: Port 25 is shut.", later},
+			`{"node":"a","state":"open","takes":true,"tests":[{"name":"out_25","answer":"no","said":"Port 25 is shut."},{"name":"dns","answer":"cant_tell"}]},` +
+			`{"node":"b","state":"open","takes":false,"tests":[{"name":"address","answer":"no","said":"The name leads to another node."}]}]}`,
+			metav1.ConditionTrue, crewletaiv1alpha1.ReasonEmailTaken, "The company's mail server takes email. What agents send can " +
+				"wait until each of its tests says yes. out_25: Port 25 is shut.", later},
+		{"behind an open door that the name has left", `{"enabled":true,"on":true,"off":[],"nodes":[` +
+			`{"node":"a","state":"open","takes":false,"tests":[{"name":"address","answer":"no","said":"The name leads to 192.0.2.7."}]}]}`,
+			metav1.ConditionFalse, crewletaiv1alpha1.ReasonEmailNotReady, "Email is on, and the company's mail server takes none now, " +
+				"since not every test of it says yes. address: The name leads to 192.0.2.7.", emailResyncInterval},
 		{"switched off", off(switchedOff), metav1.ConditionFalse, crewletaiv1alpha1.ReasonEmailSwitchedOff,
 			"The switch is off. Turn it on.", later},
 		{"stopped, with the switch off too", off(switchedOff + "," + stopped), metav1.ConditionFalse, crewletaiv1alpha1.ReasonEmailStopped,
@@ -93,11 +97,11 @@ func TestEmailOnSaysWhatTheEngineSays(t *testing.T) {
 		{"a test says no", shut(`{"name":"out_25","answer":"cant_tell","said":"No answer."},{"name":"port","answer":"yes","said":"Open."},` +
 			`{"name":"dns","answer":"no","said":"There is no MX entry."},{"name":"lock","answer":"cant_tell"}`),
 			metav1.ConditionFalse, crewletaiv1alpha1.ReasonEmailNotReady,
-			"Email is on, and the company's mail server takes none yet, since not every test of it says yes. dns: There is no MX entry. " +
+			"Email is on, and the company's mail server takes none now, since not every test of it says yes. dns: There is no MX entry. " +
 				"out_25 can't tell: No answer. lock can't tell.", emailResyncInterval},
 		{"no test says no, and one can't tell", shut(`{"name":"dns","answer":"yes"},{"name":"boxes_25","answer":"cant_tell","said":"No box runs."}`),
 			metav1.ConditionFalse, crewletaiv1alpha1.ReasonEmailNotReady,
-			"Email is on, and the company's mail server takes none yet, since not every test of it says yes. boxes_25 can't tell: No box runs.",
+			"Email is on, and the company's mail server takes none now, since not every test of it says yes. boxes_25 can't tell: No box runs.",
 			emailResyncInterval},
 		{"no test has said yet", shut(""), metav1.ConditionFalse, crewletaiv1alpha1.ReasonEmailNotReady,
 			"Email is on, and the company's mail server is still being tested before it takes any.", emailResyncInterval},
@@ -234,7 +238,7 @@ func TestEmailOnIsSaidOfACompanyWithEmailAlone(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			run, eng := emailRun(t, `{"enabled":true,"on":true,"off":[],"nodes":[{"node":"a","state":"open","tests":[]}]}`)
+			run, eng := emailRun(t, `{"enabled":true,"on":true,"off":[],"nodes":[{"node":"a","state":"open","takes":true,"tests":[]}]}`)
 			company, class := run.company, run.class
 			class.Name = "with-email"
 			company.Spec.EngineClassName = class.Name

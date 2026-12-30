@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"net/http"
+	"slices"
 )
 
 // EmailStatus is whether a company's agents have email at this moment and, if
@@ -40,16 +41,13 @@ const (
 
 // EmailNode is one engine node's part in the company's email.
 type EmailNode struct {
-	Node  string        `json:"node"`
-	State EmailDoor     `json:"state"`
+	Node string `json:"node"`
+	// Takes is whether its mail server takes email at this moment. Its open door
+	// alone doesn't say so: a server that the mail server's name has left keeps
+	// it open, and so does one that no DNS server or no checking model answers.
+	Takes bool          `json:"takes"`
 	Tests []EmailTested `json:"tests"`
 }
-
-// EmailDoor is how a node's mail server stands.
-type EmailDoor string
-
-// EmailDoorOpen is a mail server that takes email.
-const EmailDoorOpen EmailDoor = "open"
 
 // EmailTested is what one test of a mail server found: Said is that, and for a
 // no what to do about it, in the engine's own words and nobody else's. A test
@@ -70,14 +68,9 @@ const (
 	EmailAnswerCantTell EmailAnswer = "cant_tell"
 )
 
-// Open reports whether a mail server of the company takes email.
-func (s *EmailStatus) Open() bool {
-	for i := range s.Nodes {
-		if s.On && s.Nodes[i].State == EmailDoorOpen {
-			return true
-		}
-	}
-	return false
+// Taken reports whether a mail server of the company takes email.
+func (s *EmailStatus) Taken() bool {
+	return s.On && slices.ContainsFunc(s.Nodes, func(n EmailNode) bool { return n.Takes })
 }
 
 // EmailStatus returns whether the company's agents have email, GET
