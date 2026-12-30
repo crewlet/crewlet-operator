@@ -9,8 +9,7 @@ Each renders one entry of Crewlet's `mcp_servers`; Crewlet's
 [Tools & MCP](https://github.com/crewlet/crewlet/blob/main/docs/guides/tools-and-mcp.md#mcp-integration)
 describes what the engine does with it. This guide covers what changes when
 the engine runs in a pod: a server the engine starts has to be in its image,
-and Crewlet's image carries none; and each integration names the server its
-agents use.
+and Crewlet's image carries none.
 
 ## Stdio and HTTP
 
@@ -104,26 +103,16 @@ spec:                       # MCPServer linear
   own agent seats, is refused, and so is a `mcpServerRefs` entry for one: a
   change to a grant fails the change that would leave an entry that reads like
   one, so the entry goes, or the grant takes the seat in, in the same change. A
-  server turned off is held to the same rule. An entry for a server named
-  `atlassian`, `jira` or `confluence` is the engine's to read as well
-  and is not held to it.
-- **A server reading a vendor's per-seat credential is granted by the
-  integration instead**: the agent seats on at it
-  (`spec.integrations.<vendor>.enabled` on the Seat, Jira's or Confluence's
-  for Atlassian) get it. That is a server with `seatCredentials`, and one the
-  engine recognises by its command or address
-  ([Each integration's server](#each-integrations-server)). It takes no
-  `access`.
+  server turned off is held to the same rule.
 
 Each mistake is refused where it first shows, and reported on the object that
 holds it:
 
 | Mistake | Refused by | Reported as |
 |---|---|---|
-| `access` beside `seatCredentials`; a Seat both in `seatRefs` and in `exceptSeatRefs`; a name listed twice | the API server, when the MCPServer is applied | the apply's error |
+| a Seat both in `seatRefs` and in `exceptSeatRefs`; a name listed twice | the API server, when the MCPServer is applied | the apply's error |
 | `access` naming a Unit or a Seat that does not exist, or a Human seat, which includes removing a Seat or a Unit a grant still names | the operator, which holds the company's document, as Crewlet refuses it | `ResolvedRefs=False`, `RefNotFound` or `HumanSeat`, on the MCPServer |
-| `access` on a server the engine recognises as reading a vendor's per-seat credential, which declares no `seatCredentials` | the engine's dry run | `Applied=False Invalid` on the MCPServer |
-| a remote server the engine recognises by its address (GitHub's or Linear's, among others) whose required header nothing sends: not its `headers`, not its integration, and not the `spec.mcp` of any agent seat it reaches. One signed in to with OAuth, and a `Stdio` server, are not judged | the engine's dry run | `Applied=False Invalid` on the MCPServer |
+| a remote server the engine recognises by its address (GitHub's or Linear's, among others) whose required header nothing sends: not its `headers`, and not the `spec.mcp` of any agent seat it reaches. One signed in to with OAuth, and a `Stdio` server, are not judged | the engine's dry run | `Applied=False Invalid` on the MCPServer |
 | a Seat's `spec.mcp` or `mcpServerRefs` entry for a server that does not reach it, or a Unit's `spec.mcp` entry for one that reaches none of its own agent seats | the engine's dry run | `Applied=False Invalid` on the Seat or the Unit |
 
 So take a Seat or a Unit out of every grant before deleting it: until then
@@ -300,18 +289,18 @@ Secret with `valueFrom`, and a setting that is no credential, such as an
 address, a switch or a path, written out as `value`:
 
 ```yaml
-spec:                       # MCPServer atlassian
+spec:                       # MCPServer wiki
   env:
-    - name: JIRA_URL                    # a setting
-      value: https://jira.acme.example
+    - name: WIKI_URL                    # a setting
+      value: https://wiki.acme.example
 ---
 spec:                       # Seat lead
   mcp:
-    - name: atlassian
+    - name: wiki
       env:
-        - name: JIRA_API_TOKEN          # a credential
+        - name: WIKI_API_TOKEN          # a credential
           valueFrom:
-            secretKeyRef: {name: lead-jira, key: token}
+            secretKeyRef: {name: lead-wiki, key: token}
 ```
 
 Crewlet cannot tell the two apart: it treats a server's whole environment, and
@@ -322,9 +311,8 @@ under a name one of whose parts, cut at every character that is not a letter or
 a digit, is, in any case, `KEY`, `KEYS`, `APIKEY`, `ACCESSKEY`, `SECRETKEY`,
 `TOKEN`, `SECRET`, `PASSWORD`, `PASSWD`, `CREDENTIAL`, `CREDENTIALS`, `AUTH`,
 `OAUTH` or `PAT`, and under the `Authorization`, `Proxy-Authorization` and
-`Cookie` headers. So `JIRA_API_TOKEN`, `DD_APP_KEY` and `X-Api-Key` come from
-Secrets, and `JIRA_URL`, `CONFLUENCE_URL` or `READ_ONLY_MODE` may be written
-out. The rule keeps a token from being typed where a setting goes; it cannot
+`Cookie` headers. So `WIKI_API_TOKEN`, `SEARCH_APP_KEY` and `X-Api-Key` come from
+Secrets, and `WIKI_URL` or `READ_ONLY_MODE` may be written out. The rule keeps a token from being typed where a setting goes; it cannot
 keep every secret out, and a credential under a name that says nothing, such as
 a database address with a password in it, is still yours to put in a Secret. A
 `value` lands in the company document as written, where anyone who can read the
@@ -411,12 +399,9 @@ go.
   missing leaves the key out rather than handing the server's own value back.
   It is the server's settings the list is for: a seat's own credential is the
   identity its instance acts as, and one started without it acts as nobody.
-- **A provisioned value is waited for whatever the list says**: an Integration
-  mints it for the seat, and the server starts once it has. One nothing mints,
-  while the company has no Integration of the vendor, is left out.
 - **An entry must leave something out.** The API refuses one spelling an
   HTTP server's header twice, in two cases, and a key no Seat or Unit could
-  write. One under which no value is read from a Secret, or provisioned, by
+  write. One under which no value is read from a Secret by
   the server or by any Seat or Unit for it, every value there being a literal
   `value`, which is never missing, or there being none, holds the company's
   document: the MCPServer reports `ResolvedRefs=False OptionalKeyUnused`,
@@ -624,12 +609,10 @@ A `command` the image does not have never starts. The engine logs
 `mcp_server_failed`, the seats run without that server's tools, and nothing else
 is affected; the MCPServer still reports `Applied=True`, since the engine runs
 the document that names it ([A tool server does not
-start](troubleshooting.md#a-tool-server-does-not-start)). On Jira without that
-server an agent receives every event, runs its turn and answers none.
+start](troubleshooting.md#a-tool-server-does-not-start)).
 
 Crewlet's own docs and examples start such a server through a package runner:
-`uvx` for a Python server such as `mcp-atlassian`, and `npm exec` for one npm
-delivers. The runner downloads the server, and for `uvx` a Python, as it starts.
+`uvx` for a Python server, and `npm exec` for one npm delivers. The runner downloads the server, and for `uvx` a Python, as it starts.
 In a pod that does not work: the runner is not in the image, and in an image
 that had it, everything it downloaded would land in `HOME`, an `emptyDir`
 emptied whenever the pod starts. Every pod would download its servers again at
@@ -644,8 +627,9 @@ command.
 Build the image from the engine image you run, named by digest: the engine of
 the operator's release, or the copy of Crewlet's `main` image that
 [Installing](installing.md#engine-image) makes in your registry. This Dockerfile
-installs the one stdio server Crewlet names for its integrations
-([below](#each-integrations-server)).
+installs one stdio server,
+[`mcp-server-time`](https://pypi.org/project/mcp-server-time/), which tells the
+time in any time zone. Any other Python server is installed the same way.
 
 ```dockerfile
 # The engine image you run, by digest, and uv, which installs the Python
@@ -656,14 +640,13 @@ ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.13.1@sha256:4a1f3666816dafadd20ceb71eac9a7d5
 FROM ${UV_IMAGE} AS uv
 
 FROM ${ENGINE_IMAGE}
-# Python 3.13, not 3.14 or 3.15: mcp-atlassian accepts any Python from 3.10,
-# but at this release its CI tests 3.10 to 3.13 only, and its own image runs
-# 3.13.
+# mcp-server-time accepts any Python from 3.11. The checks below passed on this
+# one.
 ARG PYTHON_VERSION=3.13.16
-ARG MCP_ATLASSIAN_VERSION=0.23.1
+ARG MCP_SERVER_TIME_VERSION=2026.12.25
 # The server's own dependencies are resolved as PyPI had them on this date,
 # so a rebuild installs what was tested. Move it with the version.
-ARG RESOLVED_AT=2026-10-19T00:00:00Z
+ARG RESOLVED_AT=2026-12-28T00:00:00Z
 USER root
 # The interpreter, its standard library compiled, and the server's
 # environment go under /opt/uv, the server's command into /usr/local/bin.
@@ -675,7 +658,7 @@ RUN --mount=from=uv,source=/uv,target=/bin/uv \
       UV_EXCLUDE_NEWER="${RESOLVED_AT}"; \
     uv python install --no-bin --compile-bytecode "${PYTHON_VERSION}" \
     && uv tool install --managed-python --compile-bytecode --python "${PYTHON_VERSION}" \
-      "mcp-atlassian==${MCP_ATLASSIAN_VERSION}"
+      "mcp-server-time==${MCP_SERVER_TIME_VERSION}"
 USER crewlet
 ```
 
@@ -706,9 +689,8 @@ to start, as its `MCPServer` and a seat would give them. That is stricter than
 the pod, which also hands a server each variable on Crewlet's allowlist that the
 image or the pod sets ([Stdio and HTTP](#stdio-and-http)). And check that it
 answers what the engine first asks a server: MCP's `initialize`, then
-`tools/list`, which has to name a tool the integration's agents act with. The
-client is the image's own `bash`, so your machine needs nothing but `docker`,
-and the settings are placeholders, since nothing is reached:
+`tools/list`, which has to name a tool your agents act with. The client is the
+image's own `bash`, so your machine needs nothing but `docker`:
 
 ```bash
 image=<your registry>/crewlet-tool-servers:<crewlet commit>
@@ -737,14 +719,16 @@ fi
 echo "lists $tool"
 CHECK
 }
-lists jira_add_comment JIRA_URL=https://jira.example.invalid \
-  JIRA_USERNAME=check JIRA_API_TOKEN=placeholder /usr/local/bin/mcp-atlassian
+lists get_current_time /usr/local/bin/mcp-server-time
 ```
 
+A server that needs settings to start gets them before its command, such as
+`WIKI_URL=https://wiki.example.invalid WIKI_API_TOKEN=placeholder`: nothing is
+reached, so placeholders do.
+
 A failing check prints the last lines the server wrote to its standard error, as
-the engine's `server_stderr_tail` does. It hands the server the values it needs
-to start, as the `MCPServer` below and a seat would give them, and `env -i`
-starts the server with nothing else but `PATH` and `HOME`: a server that relied
+the engine's `server_stderr_tail` does. `env -i` starts the server with the
+values given, `PATH` and `HOME`, and nothing else: a server that relied
 on a variable of the image's `ENV` that Crewlet's allowlist does not name, or on
 one Docker sets, would pass a check that handed it the container's environment
 and fail in the pod. The requests go in through a pipe kept open until the
@@ -762,9 +746,21 @@ spec:
     image: <your registry>/crewlet-tool-servers@sha256:<digest>   # crewlet <commit>
 ```
 
-The server adds a few hundred MB to the image. Each running server is a process
+and an `MCPServer` names the command:
+
+```yaml
+apiVersion: crewlet.ai/v1alpha1
+kind: MCPServer
+metadata:
+  name: clock
+spec:
+  companyRef: {name: acme}
+  command: /usr/local/bin/mcp-server-time
+```
+
+The server adds about 160 MB to the image. Each running server is a process
 of the engine's container, charged to its memory: started and asked for its
-tools, `mcp-atlassian` held about 130 MB. A server with `shared: false` runs
+tools, `mcp-server-time` held about 76 MB. A server with `shared: false` runs
 once for every agent seat it reaches, on the pod that holds the seat, so size
 the class's `data.resources` (and `seatPools.defaults.resources`) for those
 processes.
@@ -790,126 +786,6 @@ another does not work: the second file's `ARG`s land inside the first one's
 last stage, where the second's `FROM` lines cannot see them, and a build
 produces only its last stage, so the paste either fails on a blank base image
 or leaves out the first file's additions.
-
-## Each integration's server
-
-Which server each integration's agents use is Crewlet's choice, made in its
-own pages; the object below is that server as an `MCPServer`, named as
-Crewlet looks for it.
-
-| Integration | Tool server | Runtime | In the image |
-|---|---|---|---|
-| Jira, Confluence, an Atlassian organization | [`mcp-atlassian`](https://pypi.org/project/mcp-atlassian/), from PyPI, one server for both products | Python | `/usr/local/bin/mcp-atlassian` |
-| Google Cloud | Google's managed remote servers, one per product ([below](#google-cloud)) | none: `transport: HTTP` | nothing; the Google Cloud CLI in the seat's box, where its runs use it |
-| Meta Ads | none: the engine's own tools make every call, with the company's system user; Meta's own Ads MCP server is refused beside it ([Meta Ads](integrations.md#meta-ads)) | none | nothing |
-| Google Play | none: the engine's own tools ([Google Play](integrations.md#google-play)) | none | nothing |
-
-The servers below write their settings out as values ([Settings and
-credentials](#settings-and-credentials)). Each seat's own credential reaches its
-instance of a server one of two ways, as [Connecting
-Integrations](integrations.md) shows for each vendor: where the engine
-provisions the vendor (Google Cloud, an Atlassian organization) the engine hands
-the server the credential it minted or issued for the seat, and the Seat names
-none; everywhere else the seat gives its own Secret in its `spec.mcp`.
-
-The engine knows which variable or header each server below reads a seat's
-credential under, by its command or its address. A per-seat server it does
-not recognise, or one that reads it under another key, says so in
-`seatCredentials`, which replaces what the engine would assume:
-
-```yaml
-spec:                       # MCPServer atlassian
-  shared: false
-  command: /usr/local/bin/mcp-atlassian
-  seatCredentials:
-    - {kind: Atlassian, field: Token, key: JIRA_API_TOKEN}
-    - {kind: Atlassian, field: Email, key: JIRA_USERNAME}
-```
-
-Each entry names the integration (`Atlassian` or `GoogleCloud`), for Atlassian
-which of the account's two credentials (`Token` or `Email`), the variable
-(Stdio) or header (HTTP) the server reads it under, and an optional `prefix`
-such as `"Bearer "`. It names no credential: the engine gives each seat's
-instance that seat's own. A shared server acts as no seat and takes none. Such a
-server, declared or recognised, reaches the agent seats on at its integration
-and takes no `access` ([Choosing which agents get a
-server](#choosing-which-agents-get-a-server)).
-
-### Jira and Confluence
-
-```yaml
-apiVersion: crewlet.ai/v1alpha1
-kind: MCPServer
-metadata:
-  name: atlassian                       # where Crewlet reads a seat's Atlassian account
-spec:
-  companyRef: {name: acme}
-  shared: false
-  command: /usr/local/bin/mcp-atlassian
-  env:
-    - name: JIRA_URL
-      value: https://jira.acme.example
-    - name: CONFLUENCE_URL
-      value: https://wiki.acme.example
-```
-
-One server serves both products, so set the URL of each the company uses: the
-engine does not derive them from the Integrations. Each seat gives it its
-Atlassian account ([Jira and Confluence](integrations.md#jira-and-confluence);
-Crewlet's [Jira](https://github.com/crewlet/crewlet/blob/main/docs/integrations/jira.md#mcp-server-agents-control-jira)).
-
-Behind an egress proxy, `mcp-atlassian` takes the pod's `HTTPS_PROXY`,
-which the engine hands it, spelled in capitals: signed in with a personal
-access token it reads no `https_proxy`. A proxy for one product alone goes in
-the server's `env`, as `JIRA_HTTPS_PROXY` or `CONFLUENCE_HTTPS_PROXY`, and so
-does a proxy auto-config file, `ATLASSIAN_PROXY_WPAD_ENABLE` and
-`ATLASSIAN_PROXY_WPAD_URL`, which also needs the server installed with its
-`wpad` extra (`"mcp-atlassian[wpad]==${MCP_ATLASSIAN_VERSION}"` in the
-Dockerfile above): the engine hands it none of those from the pod.
-`mcp-atlassian` reads that file only when no `HTTP_PROXY`, `HTTPS_PROXY` or
-`SOCKS_PROXY` reaches it, the pod's included, and otherwise ignores it
-without a word. So where the pod sets a proxy, give `JIRA_HTTP_PROXY` and
-`JIRA_HTTPS_PROXY`, and `CONFLUENCE_HTTP_PROXY` and `CONFLUENCE_HTTPS_PROXY`,
-an empty `value` in the server's `env` beside the two settings: it takes a
-product's variable, empty too, in place of the pod's, and the engine names
-the four in its `empty_env_vars` warning, which here is expected
-([its source at 0.23.1](https://github.com/sooperset/mcp-atlassian/blob/v0.23.1/src/mcp_atlassian/utils/proxy.py)).
-
-### Google Cloud
-
-```yaml
-apiVersion: crewlet.ai/v1alpha1
-kind: MCPServer
-metadata:
-  name: google-cloud-monitoring
-spec:
-  companyRef: {name: acme}
-  transport: HTTP
-  shared: false
-  url: https://monitoring.googleapis.com/mcp
-```
-
-Google runs one remote server per product, so nothing goes into the image. The
-engine recognises each by its host and sends each seat's instance an
-`Authorization: Bearer` header with the access token it issues the seat's
-service account at use, for an hour ([Google Cloud](integrations.md#google-cloud)).
-Declare a per-seat `MCPServer` for each product the agents use, named as
-Crewlet's catalogue names it:
-
-| `MCPServer` | `url` |
-|---|---|
-| `google-cloud-monitoring` | `https://monitoring.googleapis.com/mcp` |
-| `google-cloud-logging` | `https://logging.googleapis.com/mcp` |
-| `google-cloud-compute` | `https://compute.googleapis.com/mcp` |
-| `google-cloud-gke` | `https://container.googleapis.com/mcp` |
-| `google-cloud-run` | `https://run.googleapis.com/mcp` |
-| `google-cloud-sql` | `https://sqladmin.googleapis.com/mcp` |
-| `google-cloud-storage` | `https://storage.googleapis.com/storage/mcp` |
-| `google-cloud-resource-manager` | `https://cloudresourcemanager.googleapis.com/mcp` |
-
-A server answers on a project only where the product's API is enabled there,
-and only for an agent holding MCP Tool User on it, which every level grants.
-What an agent can do through it is what its level grants on the project.
 
 ## A community registry
 

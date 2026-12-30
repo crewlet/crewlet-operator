@@ -180,8 +180,7 @@ type SeatSandbox struct {
 	MCPServerRefs []LocalObjectReference `json:"mcpServerRefs,omitempty"`
 
 	// env is the environment of the seat's executor runs, for the external
-	// tokens its work needs: from Secrets, or provisioned by the engine,
-	// such as the token an Atlassian Integration mints for the seat. A run gets
+	// tokens its work needs, from Secrets. A run gets
 	// its provider's whole env beneath this, so a variable named here wins
 	// over the provider's of that name. A ClaudeCode sign-in here
 	// (CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN or a
@@ -191,7 +190,7 @@ type SeatSandbox struct {
 	// gateway's address, still reaches the run: a seat meant to bypass the
 	// gateway names ANTHROPIC_BASE_URL here itself. So does a Copilot
 	// sign-in here (COPILOT_GITHUB_TOKEN, GH_TOKEN or GITHUB_TOKEN). The
-	// seat's own credential for a tool, provisioned or a Secret key its
+	// seat's own credential for a tool, a Secret key its
 	// tool server is given too, is refused under a name its executor's
 	// harness signs in by. A run that goes without the value of its sign-in
 	// here, or of the address set beside it, starts signed in to no model,
@@ -220,15 +219,12 @@ type SeatSandbox struct {
 
 	// optionalKeys names variables of env whose value may go missing. An
 	// executor run starts without a value that does not resolve, a Secret
-	// that does not exist, holds no such key or holds an empty value, or a
-	// provisioned value nothing has minted yet, whether or not it is listed
-	// here: the run is the seat's turn itself, and refusing it would fail
+	// that does not exist, holds no such key or holds an empty value,
+	// whether or not it is listed here: the run is the seat's turn itself, and refusing it would fail
 	// every message the seat could answer meanwhile. Unlisted, the engine
 	// logs each such value as a gap of the run (sandbox_env_unresolved), and
 	// the operator reports an empty one on the Seat; listed, the variable is
-	// left out quietly, as an absence that is expected, but for a value an
-	// Integration mints for the seat, which is logged as awaited whatever
-	// this says. A missing Secret or key under a listed variable is then no
+	// left out quietly, as an absence that is expected. A missing Secret or key under a listed variable is then no
 	// failure of the Seat's references and holds nothing back. Under the
 	// Enforce policy the operator also takes the value it pushed for it out
 	// of the engine's secret store, and has the engine read the store again
@@ -283,319 +279,12 @@ type SeatPlacement struct {
 	Pool string `json:"pool,omitempty"`
 }
 
-// JiraSeatIntegration is a seat's access on Jira. It maps onto Crewlet's role
-// integrations.jira and needs the company's Jira Integration. With the
-// company's Atlassian Integration the engine creates the seat's account,
-// grants it Jira and gives it the project role in the projects; without one
-// (a Data Center instance) the account is made outside the engine, and the
-// engine reports the seat's access as managed outside Crewlet.
-// +kubebuilder:validation:XValidation:rule="!self.enabled || has(self.projectRole) || !has(self.projects) || size(self.projects) == 0",message="a seat that is on Jira in projects needs the project role it holds there: give projectRole, or leave projects out for product access only",fieldPath=".projectRole"
-type JiraSeatIntegration struct {
-	// enabled is whether the seat is on Jira. False takes the account out of
-	// its project roles and narrows its token, and keeps the account and its
-	// Jira product access. Crewlet's `enabled`.
-	// +required
-	Enabled *bool `json:"enabled,omitempty"`
-
-	// projectRole is the project role the seat holds in each of projects,
-	// by its id on the site (GET /rest/api/3/role), such as 10101. What a
-	// role may do is each project's permission scheme. The engine checks it
-	// against the site's roles on every pass, and reports one that no
-	// longer exists rather than falling back to another. Required while
-	// the seat is on in projects; with neither, the seat holds Jira product
-	// access only. Crewlet's `project_role`.
-	// +optional
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=32
-	// +kubebuilder:validation:Pattern=`^[0-9]+$`
-	ProjectRole string `json:"projectRole,omitempty"`
-
-	// projects are the projects, by key, the seat holds projectRole in.
-	// Each must be a project the company's document names, as a Unit's or
-	// a Seat's spec.project, so a seat cannot widen the company's reach:
-	// Crewlet refuses another, which the engine's dry run reports as
-	// Invalid on the Seat. Crewlet's `projects`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=128
-	// +kubebuilder:validation:items:MinLength=1
-	// +kubebuilder:validation:items:MaxLength=255
-	// +kubebuilder:validation:items:Pattern=`^[A-Z][A-Z0-9_]*$`
-	Projects []string `json:"projects,omitempty"`
-}
-
-// ConfluenceSeatIntegration is a seat's access on Confluence. It maps onto
-// Crewlet's role integrations.confluence and needs the company's Confluence
-// Integration. With the company's Atlassian Integration the engine creates
-// the seat's account, grants it Confluence and gives it the access in the
-// spaces; without one the account is made outside the engine, and the engine
-// reports the seat's access as managed outside Crewlet. A site with
-// Confluence's role-based access grants by spaceRole; a site without it
-// grants space permissions by operation.
-// +kubebuilder:validation:XValidation:rule="!(has(self.spaceRole) && has(self.operations) && size(self.operations) > 0)",message="spaceRole and operations are two ways to grant the seat's access: give spaceRole on a site with role-based access, and operations on one without"
-// +kubebuilder:validation:XValidation:rule="!self.enabled || has(self.spaceRole) || (has(self.operations) && size(self.operations) > 0) || !has(self.spaces) || size(self.spaces) == 0",message="a seat that is on Confluence in spaces needs its access there: give spaceRole, or operations where the site has no space roles, or leave spaces out for product access only"
-type ConfluenceSeatIntegration struct {
-	// enabled is whether the seat is on Confluence. False takes away the
-	// account's access in its spaces and narrows its token, and keeps the
-	// account and its Confluence product access. Crewlet's `enabled`.
-	// +required
-	Enabled *bool `json:"enabled,omitempty"`
-
-	// spaceRole is the space role the seat holds in each of spaces, by its
-	// id on the site (Confluence's role-based access): Viewer, Collaborator,
-	// Manager, Admin, or a custom role. The engine checks it against the
-	// site's roles on every pass, and reports one that no longer exists
-	// rather than falling back to another. It or operations is required
-	// while the seat is on in spaces; with neither and no spaces, the seat
-	// holds Confluence product access only. Crewlet's `space_role`.
-	// +optional
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=128
-	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9][A-Za-z0-9_:-]*$`
-	SpaceRole string `json:"spaceRole,omitempty"`
-
-	// operations are Confluence's space permissions, as
-	// <operation>:<target> under Confluence's own names, such as read:space
-	// or create:page, the seat holds in each of spaces, for a site whose
-	// role-based access is off. Crewlet's `operations`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=64
-	// +kubebuilder:validation:items:MinLength=3
-	// +kubebuilder:validation:items:MaxLength=64
-	// +kubebuilder:validation:items:Pattern=`^[a-z_]+:[a-z_]+$`
-	Operations []string `json:"operations,omitempty"`
-
-	// spaces are the spaces, by key, the seat holds spaceRole or
-	// operations in. Each must be a space the company's document names, as
-	// a Unit's or a Seat's spec.space: Crewlet refuses another, which the
-	// engine's dry run reports as Invalid on the Seat. Crewlet's `spaces`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=128
-	// +kubebuilder:validation:items:MinLength=1
-	// +kubebuilder:validation:items:MaxLength=255
-	// +kubebuilder:validation:items:Pattern=`^~?[A-Za-z0-9]+$`
-	Spaces []string `json:"spaces,omitempty"`
-}
-
-// GoogleCloudLevel is what a seat's Google Cloud service account is granted on
-// each of its projects, least access first. It maps onto Crewlet's level
-// (Viewer `viewer`, Operator `operator`, Administer `administer`). Viewer
-// reads the project, Compute, GKE, Cloud Run, Cloud SQL, DNS, buckets, metrics
-// and logs, and calls Google's MCP tools; Operator adds restarting and scaling
-// VMs, pods and Cloud SQL, running Cloud Run jobs, editing alerting and reading
-// and writing Cloud Storage objects; Administer adds managing VMs, networks,
-// firewalls, clusters, Cloud SQL, DNS and buckets, which can leave access
-// behind in them, and granting it needs a fresh sign-in on the dashboard.
-// +kubebuilder:validation:Enum=Viewer;Operator;Administer
-type GoogleCloudLevel string
-
-// The Google Cloud levels.
-const (
-	GoogleCloudLevelViewer     GoogleCloudLevel = "Viewer"
-	GoogleCloudLevelOperator   GoogleCloudLevel = "Operator"
-	GoogleCloudLevelAdminister GoogleCloudLevel = "Administer"
-)
-
-// GoogleCloudSeatIntegration is a seat's own service account on Google Cloud.
-// It maps onto Crewlet's role integrations.google_cloud and needs the
-// company's Google Cloud Integration, under which the engine makes the
-// account in the identity project, grants it the seat's level on each of
-// its projects, and issues its access token at use, for an hour, which it
-// hands to the seat's Google Cloud tool servers and writes into the seat's box
-// for the Google Cloud CLI itself.
-// +kubebuilder:validation:XValidation:rule="!self.enabled || (has(self.projects) && size(self.projects) > 0)",message="projects is required while the seat is on: a Google Cloud agent in no project can reach nothing",fieldPath=".projects"
-type GoogleCloudSeatIntegration struct {
-	// enabled is whether the seat has its own Google Cloud service account.
-	// False disables the account and removes its roles from every project;
-	// the account and its audit history stay, and true again enables it and
-	// grants its roles again. Crewlet's `enabled`.
-	// +required
-	Enabled *bool `json:"enabled,omitempty"`
-
-	// level is what the account is granted on each of its projects. Unset is
-	// Viewer. Crewlet's `level`.
-	// +optional
-	Level GoogleCloudLevel `json:"level,omitempty"`
-
-	// projects are the Google Cloud project IDs the seat's level is granted
-	// on, each one prepared for Crewlet, the first also the Google Cloud
-	// CLI's default project in the seat's box. Required while the seat is on:
-	// an empty list is no project, never every project. Crewlet's
-	// `projects`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=128
-	// +kubebuilder:validation:items:MinLength=6
-	// +kubebuilder:validation:items:MaxLength=284
-	// +kubebuilder:validation:items:Pattern=`^([a-z0-9][a-z0-9.-]*[a-z0-9]:)?[a-z][a-z0-9-]{4,28}[a-z0-9]$`
-	Projects []string `json:"projects,omitempty"`
-}
-
-// MetaAdsLevel is what a seat may do through the engine's Meta Ads tools on
-// its ad accounts, least access first. It maps onto Crewlet's level (Read
-// `read`, Operate `operate`, Administer `administer`). Read reads ad accounts,
-// campaigns, ad sets, ads, creatives, audiences and insights; Operate adds, at
-// once, a change that raises no spend and shows nobody anything new (a pause,
-// a lowered budget or bid, a change nothing serves yet), and asking an
-// administrator for any spend or anything customers see; Administer adds
-// asking for account changes and deletes.
-// +kubebuilder:validation:Enum=Read;Operate;Administer
-type MetaAdsLevel string
-
-// The Meta Ads levels.
-const (
-	MetaAdsLevelRead       MetaAdsLevel = "Read"
-	MetaAdsLevelOperate    MetaAdsLevel = "Operate"
-	MetaAdsLevelAdminister MetaAdsLevel = "Administer"
-)
-
-// MetaAdsIdentity is whose identity a seat's Meta Ads calls go as, which Meta
-// records against each one. It maps onto Crewlet's identity (Own `own`,
-// Company `company`). Own is the seat's own system user, which the engine
-// makes with the company's admin token, or a person makes in Business
-// settings; the engine checks it before keeping it and on every pass, and
-// until it keeps one the seat reads Needs you on its dashboard. Company is the
-// company's system user.
-// +kubebuilder:validation:Enum=Own;Company
-type MetaAdsIdentity string
-
-// The Meta Ads identities.
-const (
-	MetaAdsIdentityOwn     MetaAdsIdentity = "Own"
-	MetaAdsIdentityCompany MetaAdsIdentity = "Company"
-)
-
-// MetaAdsSeatIntegration is a seat's access to Meta Ads. It maps onto
-// Crewlet's role integrations.meta_ads and needs the company's Meta Ads
-// Integration. The seat holds no token: the engine makes each call the seat
-// asks for as the company's system user or, with identity Own, as the seat's
-// own, within its level and ad accounts, and holds a spend, something
-// customers see or an account change for an administrator.
-// +kubebuilder:validation:XValidation:rule="!self.enabled || (has(self.adAccounts) && size(self.adAccounts) > 0)",message="adAccounts is required while the seat is on: a Meta Ads agent given no ad account can reach nothing",fieldPath=".adAccounts"
-type MetaAdsSeatIntegration struct {
-	// enabled is whether the seat may use Meta Ads through the engine's
-	// tools. Crewlet's `enabled`.
-	// +required
-	Enabled *bool `json:"enabled,omitempty"`
-
-	// level is what the seat may do on its ad accounts. Unset is Read.
-	// Crewlet's `level`.
-	// +optional
-	Level MetaAdsLevel `json:"level,omitempty"`
-
-	// adAccounts are the IDs of the ad accounts the seat may touch, each
-	// act_ and its digits, or its digits alone, which Crewlet reads as act_
-	// and them; each once, in either spelling. They are among the
-	// Integration's adAccounts where it lists them: the engine's dry run
-	// refuses another. Required while the seat is on. Crewlet's
-	// `ad_accounts`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=200
-	// +kubebuilder:validation:items:MinLength=1
-	// +kubebuilder:validation:items:MaxLength=24
-	// +kubebuilder:validation:items:Pattern=`^(act_)?[0-9]{1,20}$`
-	// +kubebuilder:validation:XValidation:rule="!self.exists(a, ('act_' + a) in self)",message="adAccounts names one ad account twice: its digits alone are act_ and them"
-	AdAccounts []string `json:"adAccounts,omitempty"`
-
-	// businessResources lets the seat reach, within its level, what no ad
-	// account owns (the business portfolio, Pages, Instagram accounts,
-	// pixels, catalogs, apps, billing), and name it in a change. Unset is
-	// false. Crewlet's `business_resources`.
-	// +optional
-	BusinessResources *bool `json:"businessResources,omitempty"`
-
-	// identity is whose identity the seat's calls go as: Own, its own system
-	// user, or Company, the company's system user. Unset is Company.
-	// Crewlet's `identity`.
-	// +optional
-	Identity MetaAdsIdentity `json:"identity,omitempty"`
-}
-
-// GooglePlayLevel is what a seat may do in each of its Google Play apps, least
-// access first. It maps onto Crewlet's level (Read `read`, Operate `operate`,
-// Administer `administer`). Read reads reviews, listings, releases, products,
-// vitals and reports, changing nothing; Operate adds draft releases, halted
-// rollouts, tester groups and draft products made at once, and asking an
-// administrator to approve each review reply, listing change, release, price
-// and refund; Administer adds asking for user, access, key, deletion and
-// other irreversible changes. Raising a seat to Operate or Administer needs a
-// fresh sign-in on the dashboard. The Play Console permissions a person gives
-// the seat's identity on each app are Google's own ceiling beside it.
-// +kubebuilder:validation:Enum=Read;Operate;Administer
-type GooglePlayLevel string
-
-// The Google Play levels.
-const (
-	GooglePlayLevelRead       GooglePlayLevel = "Read"
-	GooglePlayLevelOperate    GooglePlayLevel = "Operate"
-	GooglePlayLevelAdminister GooglePlayLevel = "Administer"
-)
-
-// GooglePlaySeatIntegration is a seat's access to the company's Google Play
-// apps. It maps onto Crewlet's role integrations.google_play and needs the
-// company's Google Play Integration. The seat signs in as its own Google
-// growth identity, which the engine makes through the company's Google Cloud
-// Integration and a person invites in Play Console; the engine mints its
-// tokens inside itself at use and holds every call to the seat's level and
-// apps, so no Seat names a Google Play credential.
-// +kubebuilder:validation:XValidation:rule="!self.enabled || (has(self.apps) && size(self.apps) > 0)",message="apps is required while the seat is on: a Google Play agent with no app can reach nothing",fieldPath=".apps"
-type GooglePlaySeatIntegration struct {
-	// enabled is whether the seat may reach Google Play. False turns its
-	// Google growth identity off. Crewlet's `enabled`.
-	// +required
-	Enabled *bool `json:"enabled,omitempty"`
-
-	// level is what the seat may do in each of its apps. Unset is Read.
-	// Crewlet's `level`.
-	// +optional
-	Level GooglePlayLevel `json:"level,omitempty"`
-
-	// apps are the package names of the apps the seat may reach
-	// (com.example.app), each within the Google Play Integration's apps where
-	// it lists them: Crewlet refuses another, which the engine's dry run
-	// reports as Invalid on the Seat. Required while the seat is on.
-	// Crewlet's `apps`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=200
-	// +kubebuilder:validation:items:MinLength=3
-	// +kubebuilder:validation:items:MaxLength=150
-	// +kubebuilder:validation:items:Pattern=`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$`
-	Apps []string `json:"apps,omitempty"`
-}
-
 // SeatIntegrations is a seat's own identity and access on the company's
-// integrations, one block per vendor: whether the seat is on it, what it may
-// do there in the vendor's own terms, and, where the vendor has one, the scope
-// it may do it in. A vendor without a block is off for the seat. The
-// credential the engine mints for a seat's account is sealed under a name the
-// engine gives it for the seat, and the engine hands it to the vendor's tool
-// server itself, so spec.mcp holds none for these vendors.
+// integrations: whether the seat is on each, what it may do there in the
+// module's own terms, and where. A connection without an entry is off for the
+// seat.
 // +kubebuilder:validation:MinProperties=1
 type SeatIntegrations struct {
-	// jira is the seat's access on Jira.
-	// +optional
-	Jira JiraSeatIntegration `json:"jira,omitzero"`
-
-	// confluence is the seat's access on Confluence.
-	// +optional
-	Confluence ConfluenceSeatIntegration `json:"confluence,omitzero"`
-
-	// googleCloud is the seat's own service account on Google Cloud.
-	// +optional
-	GoogleCloud GoogleCloudSeatIntegration `json:"googleCloud,omitzero"`
-
-	// metaAds is the seat's access to Meta Ads, through the engine's tools.
-	// +optional
-	MetaAds MetaAdsSeatIntegration `json:"metaAds,omitzero"`
-
-	// googlePlay is the seat's access to Google Play apps.
-	// +optional
-	GooglePlay GooglePlaySeatIntegration `json:"googlePlay,omitzero"`
-
 	// modules is the seat's part in the modules the company connected, by
 	// the connection's name.
 	// +optional
@@ -611,30 +300,10 @@ type SeatIntegrations struct {
 //
 // Crewlet refuses two seats that claim one account, so a Seat claiming an
 // account another Seat of the company already claims is reported as a
-// Conflict. atlassianAccount and accounts are compared exactly.
+// Conflict. Accounts are compared exactly.
 // The engine refuses two accounts that differ in case alone where the module says its app ignores it.
 // +kubebuilder:validation:MinProperties=1
 type SeatContact struct {
-	// atlassianAccount is the person's identity on the company's Jira and
-	// Confluence, one value for both: their account id on Atlassian Cloud,
-	// such as 557058:f58131cb-b67d-43c7-b30d-6b58d40bd077 and never their
-	// email address, and their username on a Data Center instance, such as
-	// jane.doe. Webhooks name the person by it, so it attributes what they do
-	// there to their seat, and agents assign and mention them by it.
-	// Crewlet's `atlassian_account_id`, which holds the username on Data
-	// Center despite its name. Any value up to 255 characters without
-	// whitespace is taken, since a Data Center username may hold almost any
-	// character. Where the company reaches Jira or Confluence on Atlassian
-	// Cloud, a value outside the form of an account id (letters, digits,
-	// '_', '|', ':' and '-', at most 128 characters) is applied and reported
-	// on the Seat as ResolvedRefs=False with the reason NotAnAccountID.
-	// +optional
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=255
-	// +kubebuilder:validation:Pattern=`^\S+$`
-	// +kubebuilder:validation:XValidation:rule="!self.contains('${')",message="atlassianAccount may not hold ${: the engine reads a ${NAME} there as a reference, resolved from its own secret store and environment, which hold credentials that are not this object's to name"
-	AtlassianAccount string `json:"atlassianAccount,omitempty"`
-
 	// accounts are the person's accounts at the apps the company connected
 	// through modules, one for each connection. Crewlet's `accounts`. The
 	// module says what an account looks like at its app, so the engine
@@ -695,10 +364,10 @@ type SeatSpec struct {
 	// +kubebuilder:validation:Pattern=`^[^\p{Cc}\p{Zl}\p{Zp}]*[^\p{Cc}\p{Z}][^\p{Cc}\p{Zl}\p{Zp}]*$`
 	Title string `json:"title,omitempty"`
 
-	// email is the seat's email address. Crewlet's `email`. Each seat has its
-	// own: the engine finds a seat by its address, compared lower-cased and
-	// with any plus tag dropped, so a Seat whose address another Seat's
-	// matches that way is reported as a Conflict.
+	// email is the address the seat's commits name as their author, and an
+	// agent's CREWLET_AGENT_EMAIL. Crewlet's `email`. Several Seats may share
+	// one. Unset, a commit names the seat's handle at the company's identity
+	// domain.
 	// +optional
 	// +kubebuilder:validation:MinLength=3
 	// +kubebuilder:validation:MaxLength=254
@@ -779,15 +448,11 @@ type SeatSpec struct {
 	// itself on each server, and its own settings, such as the path of a cache
 	// no other seat may share. They are merged
 	// over its unit's, per variable. One entry per server, keyed by its
-	// name. A credential of a vendor the engine provisions for the company
-	// (Google Cloud, an Atlassian organization) is never given here: the engine hands the seat's own to
-	// that vendor's server itself, and refuses one given here, which the engine's dry run reports as Invalid on the
-	// Seat. A credential given here is the seat's alone: Crewlet refuses a
+	// name. A credential given here is the seat's alone: Crewlet refuses a
 	// Secret key another seat or an Integration names too. An entry holds
 	// values for a server that reaches the seat (the MCPServer's access) and
-	// grants nothing: one for a server that does not reach it is refused the
-	// same way, unless the server is named
-	// atlassian, jira or confluence, which Crewlet reads itself. Crewlet's
+	// grants nothing: one for a server that does not reach it is refused by
+	// the engine's dry run, which is reported as Invalid on the Seat. Crewlet's
 	// `mcp_env`, a credential position.
 	// +optional
 	// +listType=map
@@ -885,12 +550,12 @@ type SeatSpec struct {
 	// engine as theirs. It applies to Human seats only, and is optional: a
 	// person who works only through the engine's dashboard has no account to
 	// name, and signs in on the seat through the engine's own identity
-	// directory. On a company that talks on a vendor's chat the engine warns
+	// directory. On a company whose chat is a module's app the engine warns
 	// of a Human seat with no account there (one of accounts, by the
 	// connection's name), since nothing addressed to it there
 	// reaches anybody; an account anywhere else does not count, and the
 	// operator records the warning as an EngineWarnings event on the Company.
-	// On Chatlet, which a company connected to no other chat talks on, the
+	// On Chatlet, which a company that names no other chat talks on, the
 	// person reads the rooms on the dashboard as their seat, and nothing is
 	// warned.
 	// +optional

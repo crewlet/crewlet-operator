@@ -69,8 +69,6 @@ roles:
     task: Audit last week's decisions.
   space: COS
 - availability: Mornings only
-  contact:
-    atlassian_account_id: 557058:f58131cb-b67d-43c7-b30d-6b58d40bd077
   email: wile@acme.example
   handle: wile
   kind: human
@@ -105,7 +103,8 @@ units:
       lead: smith
       name: Alloys Squad
       roles:
-      - handle: smith
+      - email: forge@acme.example
+        handle: smith
         kind: agent
         manages:
         - welder
@@ -113,7 +112,8 @@ units:
         placement:
           labels:
             crewlet.ai/pool: data
-      - handle: welder
+      - email: forge@acme.example
+        handle: welder
         kind: agent
         name: welder
         placement:

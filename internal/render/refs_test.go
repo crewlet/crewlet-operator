@@ -2,7 +2,6 @@ package render
 
 import (
 	"errors"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -291,41 +290,25 @@ func TestCompanyRefusesWhatItCannotRender(t *testing.T) {
 				v1alpha1.ReasonReferenceNotAllowed}},
 		},
 		{
-			name:   "google play routes held acts to a seat that does not exist",
-			mutate: func(in *Input) { withGooglePlay(in, "growth") },
-			want: []refusal{{KindIntegration, caseGooglePlay, "spec.googlePlay.approverRefs[0].name",
+			name:   "a module routes held calls to a seat that does not exist",
+			mutate: func(in *Input) { withApprovers(in, "growth") },
+			want: []refusal{{KindIntegration, connectionPager, "spec.module.approverRefs[0].name",
 				v1alpha1.ReasonRefNotFound}},
 		},
 		{
-			name:   "google play routes held acts to an agent",
-			mutate: func(in *Input) { withGooglePlay(in, seatJane, seatAna) },
-			want: []refusal{{KindIntegration, caseGooglePlay, "spec.googlePlay.approverRefs[1].name",
+			name:   "a module routes held calls to an agent",
+			mutate: func(in *Input) { withApprovers(in, seatJane, seatAna) },
+			want: []refusal{{KindIntegration, connectionPager, "spec.module.approverRefs[1].name",
 				v1alpha1.ReasonAgentSeat}},
 		},
 		{
-			name: "two integrations connect jira",
-			mutate: func(in *Input) {
-				jira := v1alpha1.JiraIntegration{
-					URL:            "https://jira.example.com",
-					TokenSecretRef: v1alpha1.SecretKeyReference{Name: "jira", Key: "apiToken"},
-				}
-				for _, name := range []string{"jira-a", "jira-b"} {
-					i := *integration(in, sampleCloud)
-					i.Name = name
-					i.Spec = v1alpha1.IntegrationSpec{CompanyRef: i.Spec.CompanyRef, Jira: jira}
-					in.Integrations = append(in.Integrations, i)
-				}
-			},
-			want: []refusal{{KindIntegration, "jira-b", "spec.jira", v1alpha1.ReasonConflict}},
-		},
-		{
-			name: "two integrations connect one vendor",
+			name: "two integrations make one connection",
 			mutate: func(in *Input) {
 				i := *integration(in, sampleCloud)
 				i.Name = sampleCloud + "-2"
 				in.Integrations = append(in.Integrations, i)
 			},
-			want: []refusal{{KindIntegration, sampleCloud + "-2", "spec.googleCloud", v1alpha1.ReasonConflict}},
+			want: []refusal{{KindIntegration, sampleCloud + "-2", "spec.module.connection", v1alpha1.ReasonConflict}},
 		},
 
 		// What Crewlet's own validation refuses as duplicates is refused
@@ -339,25 +322,15 @@ func TestCompanyRefusesWhatItCannotRender(t *testing.T) {
 			},
 		},
 		{
-			// Crewlet compares addresses lower-cased, with the plus tag
-			// dropped (iam.NormalizeEmail).
-			name:   "two seats declare one email",
-			mutate: func(in *Input) { seat(in, seatAna).Spec.Email = "CTO+ops@nimbus.example" },
-			want: []refusal{
-				{KindSeat, seatAna, "spec.email", v1alpha1.ReasonConflict},
-				{KindSeat, seatCTO, "spec.email", v1alpha1.ReasonConflict},
-			},
-		},
-
-		{
-			name: "two seats claim one Atlassian account",
+			name: "two seats claim one account at a connection",
 			mutate: func(in *Input) {
-				seat(in, seatJane).Spec.Contact.AtlassianAccount = "5b10ac8d82e05b22cc7d4ef5"
-				seat(in, seatAna).Spec.Contact.AtlassianAccount = "5b10ac8d82e05b22cc7d4ef5"
+				account := []v1alpha1.SeatModuleAccount{{Connection: sampleCloud, Account: "5b10ac8d82e05b22cc7d4ef5"}}
+				seat(in, seatJane).Spec.Contact.Accounts = account
+				seat(in, seatAna).Spec.Contact.Accounts = account
 			},
 			want: []refusal{
-				{KindSeat, seatAna, "spec.contact." + contactAtlassian, v1alpha1.ReasonConflict},
-				{KindSeat, seatJane, "spec.contact." + contactAtlassian, v1alpha1.ReasonConflict},
+				{KindSeat, seatAna, "spec.contact." + contactModules, v1alpha1.ReasonConflict},
+				{KindSeat, seatJane, "spec.contact." + contactModules, v1alpha1.ReasonConflict},
 			},
 		},
 	} {
@@ -399,6 +372,17 @@ func TestCompanyLetsSeatsAndUnitsShareADisplayName(t *testing.T) {
 	}
 }
 
+// TestCompanyLetsSeatsShareAnEmailAddress: the address is what a seat's commits
+// name as their author, and Crewlet finds no seat by it, so agents that commit as
+// one bot account have one between them.
+func TestCompanyLetsSeatsShareAnEmailAddress(t *testing.T) {
+	in := companyCaseNamed(t, sampleCompany).input(t)
+	seat(in, seatAna).Spec.Email = seat(in, seatCTO).Spec.Email
+	if _, err := Company(in); err != nil || seat(in, seatCTO).Spec.Email == "" {
+		t.Fatalf("Company() refuses seats that share an email address: %v", err)
+	}
+}
+
 // reportedCase is a finding of the basis Reported: an input broken so that
 // the render records one at fn, which it renders past.
 type reportedCase struct {
@@ -417,29 +401,6 @@ type reportedFinding struct{ kind, name, field, reason string }
 // engine applies and only the object at fault suffers.
 func reportedCases() []reportedCase {
 	return []reportedCase{
-		{
-			// Nothing mints the value until the company has the vendor's
-			// Integration: the seat's executor runs without it.
-			name: "a seat names a provisioned credential of a vendor the company has no integration of", fn: fnSeatCredential,
-			input: sampleCompany,
-			mutate: func(in *Input) {
-				seat(in, seatAna).Spec.Sandbox.Env = []v1alpha1.SeatEnvVar{{Name: "JIRA_API_TOKEN",
-					ValueFrom: v1alpha1.SeatCredentialSource{Provisioned: v1alpha1.ProvisionedCredential{
-						Vendor: v1alpha1.ProvisionedAtlassian, Field: v1alpha1.ProvisionedToken,
-					}}}}
-			},
-			want:   []reportedFinding{{KindSeat, seatAna, "spec.sandbox.env[0].valueFrom", v1alpha1.ReasonNoProvisioner}},
-			writes: "JIRA_API_TOKEN: ${ATLASSIAN_TOKEN_ANA}",
-		},
-		{
-			// Jira and Confluence on Cloud name a person by account id: the
-			// engine registers the address, which no webhook carries.
-			name: "a person's Atlassian account is an email address on Cloud", fn: fnAtlassianAccounts,
-			input:  caseAtlassian,
-			mutate: func(in *Input) { seat(in, seatLena).Spec.Contact.AtlassianAccount = "lena@helix.example" },
-			want:   []reportedFinding{{KindSeat, seatLena, "spec.contact." + contactAtlassian, v1alpha1.ReasonNotAnAccountID}},
-			writes: "atlassian_account_id: lena@helix.example",
-		},
 		{
 			// A pin to a label no pod carries: the seat runs nowhere until
 			// the Company declares the pool.
@@ -560,7 +521,7 @@ func TestAttributeFindsTheInnermostObject(t *testing.T) {
 		{"providers.llm.anthropic.auth.api_key", ObjectRef{KindLLMProvider, "anthropic"}},
 		{"providers.llm.platform-claude.model", ObjectRef{KindEngineClass, "standard"}},
 		{"mcp_servers[0].url", ObjectRef{KindMCPServer, sampleGitHub}},
-		{"integrations.google_cloud.federation_key", ObjectRef{KindIntegration, sampleCloud}},
+		{"integrations.google_cloud.settings.identity_project", ObjectRef{KindIntegration, sampleCloud}},
 		{"chat.typing_status", company},
 		{"integrations.google_cloud", ObjectRef{KindIntegration, sampleCloud}},
 		{"roles[0].contact", ObjectRef{KindSeat, seatJane}},
@@ -630,9 +591,7 @@ func segmentsOf(t *testing.T, path string) []engine.Segment {
 // TestEveryReferenceInADocumentIsTheOperators holds every rendered document to
 // the invariant checkReferences enforces: a ${NAME} appears only as the whole
 // of a value, and names a store entry of a Secret key the document declares
-// in Refs, which the secret sync fills, or of a provisioned credential it
-// declares in Provisioned, which the engine's provisioning fills. Anything
-// else would be resolved by the engine from its own store or environment.
+// in Refs, which the secret sync fills. Anything else would be resolved by the engine from its own store or environment.
 func TestEveryReferenceInADocumentIsTheOperators(t *testing.T) {
 	for _, c := range companyCases() {
 		t.Run(c.name, func(t *testing.T) {
@@ -644,9 +603,6 @@ func TestEveryReferenceInADocumentIsTheOperators(t *testing.T) {
 			declared := map[string]bool{}
 			for _, k := range doc.Refs {
 				declared["${"+in.StoreName(k)+"}"] = true
-			}
-			for _, name := range doc.Provisioned {
-				declared["${"+name+"}"] = true
 			}
 			var tree any
 			if err := yaml.Unmarshal(doc.YAML, &tree); err != nil {
@@ -707,23 +663,4 @@ func withModule(in *Input, setting *v1alpha1.ModuleSetting) {
 			Name: connectionPager, Settings: []v1alpha1.ModuleSetting{*setting},
 		}},
 	})
-}
-
-// TestARefusedIntegrationIsNamedAtItsOwnMember holds the field a second
-// Integration for one vendor is refused at to the API's own: Crewlet's key for
-// a vendor is not how the API spells its member.
-func TestARefusedIntegrationIsNamedAtItsOwnMember(t *testing.T) {
-	members := map[string]bool{}
-	for f := range reflect.TypeFor[v1alpha1.IntegrationSpec]().Fields() {
-		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
-		members[name] = true
-	}
-	for vendor := range ownIntegrations {
-		if vendor == "check_interval_seconds" {
-			continue
-		}
-		if got := integrationMember(vendor); !members[got] {
-			t.Errorf("%s is named as spec.%s, which an Integration does not have", vendor, got)
-		}
-	}
 }

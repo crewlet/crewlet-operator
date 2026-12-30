@@ -443,7 +443,7 @@ var _ = Describe("Company config", Ordered, func() {
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(c), c)).To(Succeed())
 		own := &crewletaiv1alpha1.EngineClass{}
 		Expect(k8sClient.Get(ctx, client.ObjectKey{Name: c.Spec.EngineClassName}, own)).To(Succeed())
-		in := &render.Input{Company: c, Class: own, StoreName: secretsync.StoreName, ProvisionedName: secretsync.ProvisionedName}
+		in := &render.Input{Company: c, Class: own, StoreName: secretsync.StoreName}
 		in.Units = listOf[crewletaiv1alpha1.Unit](&crewletaiv1alpha1.UnitList{}, namespace, c.Name)
 		in.Seats = listOf[crewletaiv1alpha1.Seat](&crewletaiv1alpha1.SeatList{}, namespace, c.Name)
 		in.LLMProviders = listOf[crewletaiv1alpha1.LLMProvider](&crewletaiv1alpha1.LLMProviderList{}, namespace, c.Name)
@@ -480,6 +480,12 @@ var _ = Describe("Company config", Ordered, func() {
 				c.Spec.EngineClassName = class.Name
 			}
 		}
+		// The engine holds the module already, cut down to what the samples
+		// say of it, so nothing is fetched from a registry.
+		definition, err := os.ReadFile(filepath.Join("..", "render", "testdata", "modules", "google_cloud.yaml"))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(nimbus.Spec.Modules).To(HaveLen(1))
+		nimbus.Spec.Modules[0].Source, nimbus.Spec.Modules[0].Digest = "", e.AddModule(GinkgoT(), definition, nil)
 		values := map[string]string{}
 		probe := inputOf(append([]client.Object{class}, objects...))
 		probeDoc, err := render.Company(probe)
@@ -585,7 +591,7 @@ var _ = Describe("Company config", Ordered, func() {
 				g.Expect(err).NotTo(HaveOccurred())
 				var state engine.IntegrationState
 				for _, t := range tools {
-					if t.Key == healthTool(render.Vendor(in)) {
+					if t.Key == render.ConnectionName(&in.Spec.Module) {
 						state = t.State
 					}
 				}
@@ -597,11 +603,7 @@ var _ = Describe("Company config", Ordered, func() {
 				}
 				g.Expect(reasonOf(in, crewletaiv1alpha1.ConditionHealthy)(g)).To(Equal(want))
 			}).WithTimeout(settle).Should(Succeed())
-			want := ""
-			if vendor := render.Vendor(in); companyWebhook(vendor) {
-				want = baseURL + "/webhooks/" + vendor
-			}
-			Expect(in.Status.WebhookURL).To(Equal(want))
+			Expect(in.Status.WebhookURL).To(Equal(baseURL + "/webhooks/" + render.ConnectionName(&in.Spec.Module)))
 		}
 
 		By("recording the apply, with no Secret value in any event")
@@ -1459,8 +1461,8 @@ var _ = Describe("Company config", Ordered, func() {
 		secret(boRegistry, map[string]string{"user": "bo", seatTokenKey: "k"})
 		c := company(name, crewletaiv1alpha1.ManagementPolicyEnforce, "ana")
 		bo := newSeat(namespace, name, "bo", func(s *crewletaiv1alpha1.Seat) {
-			of := func(key string) crewletaiv1alpha1.SeatCredentialSource {
-				return crewletaiv1alpha1.SeatCredentialSource{SecretKeyRef: crewletaiv1alpha1.SecretKeyReference{Name: boRegistry, Key: key}}
+			of := func(key string) crewletaiv1alpha1.SecretValueSource {
+				return crewletaiv1alpha1.SecretValueSource{SecretKeyRef: crewletaiv1alpha1.SecretKeyReference{Name: boRegistry, Key: key}}
 			}
 			s.Spec.Sandbox.Env = []crewletaiv1alpha1.SeatEnvVar{
 				{Name: "REGISTRY_USER", ValueFrom: of("user")}, {Name: "REGISTRY_TOKEN", ValueFrom: of(seatTokenKey)},
@@ -1730,7 +1732,6 @@ var _ = Describe("Company config", Ordered, func() {
 			Spec: crewletaiv1alpha1.SeatSpec{
 				CompanyRef: crewletaiv1alpha1.CompanyReference{Name: name},
 				Kind:       crewletaiv1alpha1.SeatKindHuman,
-				Contact:    crewletaiv1alpha1.SeatContact{AtlassianAccount: name + "-jane"},
 			},
 		}
 		Expect(k8sClient.Create(ctx, jane)).To(Succeed())

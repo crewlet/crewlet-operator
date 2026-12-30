@@ -59,10 +59,7 @@ type MCPCredentialValue struct {
 
 	// valueFrom is the Secret key a credential comes from. For a header the
 	// value is the whole header, scheme included (for example "Bearer
-	// <token>"). A credential the engine mints for a seat's account at a
-	// vendor it provisions is never named here: the engine gives it to the
-	// vendor's tool server itself, and refuses a credential of that vendor's
-	// server here.
+	// <token>").
 	// +optional
 	ValueFrom SecretValueSource `json:"valueFrom,omitzero"`
 }
@@ -223,9 +220,9 @@ type UnitSpec struct {
 	// +kubebuilder:validation:items:MaxLength=1024
 	Goals []string `json:"goals,omitempty"`
 
-	// channel is the unit's channel on the company's chat surface, by name,
+	// channel is the unit's channel on the company's chat, by name,
 	// such as platform; child units without one inherit it. On Chatlet, the
-	// engine's own chat and the surface of a company connected to no other,
+	// engine's own chat and that of a company that names no other,
 	// each channel a unit names is a room
 	// whose members follow the org chart. Crewlet takes lowercase letters,
 	// digits, - and _, starting with a letter or a digit, up to 64
@@ -274,8 +271,7 @@ type UnitSpec struct {
 	// on the Seat. An entry holds values for the seats a server reaches (the
 	// MCPServer's access) and grants nothing: one for a server that reaches
 	// none of the unit's own agent seats is refused by the engine's dry run,
-	// reported as Invalid on the Unit, unless the server is named atlassian,
-	// jira or confluence, which Crewlet reads itself.
+	// reported as Invalid on the Unit.
 	// +optional
 	// +listType=map
 	// +listMapKey=name

@@ -13,12 +13,10 @@ import (
 // about what the reference makes of the object: the object named does not
 // exist, the chain of parents it starts loops, it names something Crewlet
 // would read as a different object or something that cannot be there (a
-// person where the engine runs a turn, an agent where a person approves, a
-// provisioned credential nothing provisions), or it places a seat in a pool the company does not declare or
+// person where the engine runs a turn, an agent where a person approves), or it places a seat in a pool the company does not declare or
 // its EngineClass does not let it run, or whose pods cannot keep the login of
 // a provider it runs on, or gives a seat an executor chain with no harness that
-// can run its executor, or names a person's Atlassian account in a form the
-// company's Jira or Confluence on Atlassian Cloud names nobody by.
+// can run its executor.
 //
 // Its Basis says whether it holds the company's document, and why
 // (ADR-0005). A finding that holds is a refusal: the document is applied
@@ -43,11 +41,10 @@ type RefError struct {
 	// v1alpha1.ReasonRefNotFound, v1alpha1.ReasonCycle,
 	// v1alpha1.ReasonConflict, v1alpha1.ReasonReferenceNotAllowed,
 	// v1alpha1.ReasonHumanSeat, v1alpha1.ReasonAgentSeat,
-	// v1alpha1.ReasonNoProvisioner, or for a
+	// or for a
 	// placement v1alpha1.ReasonPoolNotFound, v1alpha1.ReasonPerSeatNotAllowed,
 	// v1alpha1.ReasonPoolCapacityExceeded, v1alpha1.ReasonSeatPoolsNotAllowed
-	// or v1alpha1.ReasonHarnessAuthNotPortable, or for a person's Atlassian account
-	// v1alpha1.ReasonNotAnAccountID.
+	// or v1alpha1.ReasonHarnessAuthNotPortable.
 	Reason string
 	// Message says what is wrong and what to do, for a condition message.
 	Message string
@@ -58,7 +55,7 @@ type RefError struct {
 // Basis is why a finding holds the company's document, or that it does not
 // (ADR-0005). One reason can hold on one basis in one place and on another,
 // or not at all, in another (an object that does not exist is refused by
-// the engine as a Meta Ads approver, and is harm beyond the object as a Unit's
+// the engine as a module's approver, and is harm beyond the object as a Unit's
 // parent), so each place that records a finding names its own: a
 // compile error if it does not, and TestEveryFindingHasABasis holds every
 // place to the table of them.

@@ -14,28 +14,23 @@ import (
 	"github.com/crewlet/crewlet-operator/internal/engine/enginetest"
 )
 
-// The engine's function that names where it reads a seat's Atlassian token,
-// and its file that declares how it reads a credential's name.
-const (
-	atlassianCredentials = "internal/atlassian/seatcred.go"
-	atlassianTokenKeys   = "tokenKeys"
-	harnessProfile       = "internal/providers/llm/harness/harnessprofile/profile.go"
-)
+// harnessProfile is the engine's file that declares how it reads a
+// credential's name.
+const harnessProfile = "internal/providers/llm/harness/harnessprofile/profile.go"
 
 // literalSettings are names of settings that are no credential, which the
 // tool-server API takes as a literal value: a server's own, an
 // address, a proxy, names that hold a credential's word only inside a longer
 // part, and the headers GitHub's remote server reads its toolsets from.
 var literalSettings = []string{
-	envWikiCache, "WIKI_MCP_ADD_PAGE_TOOL", envJiraURL, envProxy, "HERMES_MAX_TOKENS", "MY_KEY2",
+	envWikiCache, "WIKI_MCP_ADD_PAGE_TOOL", envWikiURL, envProxy, "HERMES_MAX_TOKENS", "MY_KEY2",
 	"MONKEY", "KEYRING_PATH", "AUTHOR", headerToolsets, "X-MCP-Readonly",
 }
 
 // TestToolServerLiteralsFollowTheEngine holds the tool-server API's refusal
 // of a literal value to how the engine reads a credential's name, which the
 // engine itself never applies to a tool server's values: it takes any
-// literal there and masks it as a credential. Every name the engine reads a
-// seat's tool credential under (the Atlassian token keys of tokenKeys), and every word of its
+// literal there and masks it as a credential. Every word of its
 // credentialWords, alone, as a part of a variable's name and as a part of a
 // header's, is refused a literal value on a Seat's and a Unit's spec.mcp
 // and, where its grammar fits, an MCPServer's env and headers; the settings
@@ -56,7 +51,7 @@ func TestToolServerLiteralsFollowTheEngine(t *testing.T) {
 		return src
 	}
 
-	credentials := stringsOf(t, atlassianCredentials, read(atlassianCredentials), atlassianTokenKeys)
+	var credentials []string
 	words := stringSlice(t, harnessProfile, read(harnessProfile), "credentialWords")
 	if len(words) == 0 {
 		t.Fatalf("%s declares no credential words", harnessProfile)
@@ -66,8 +61,7 @@ func TestToolServerLiteralsFollowTheEngine(t *testing.T) {
 		credentials = append(credentials, word, "VENDOR_"+word, strings.ToLower(word)+"_value", "X-"+header+"-Value")
 	}
 
-	// The engine's lists name some of the same names (Authorization, the
-	// Atlassian tokens under each product): each is offered once.
+	// Two words may make one name: each is offered once.
 	slices.Sort(credentials)
 	credentials = slices.Compact(credentials)
 

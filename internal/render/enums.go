@@ -51,8 +51,6 @@ func trackerBackend(t v1alpha1.TrackerSettings) string {
 	switch t.Backend {
 	case v1alpha1.TrackerWorklet:
 		return "worklet"
-	case v1alpha1.TrackerJira:
-		return "jira"
 	case v1alpha1.TrackerModule:
 		return t.Connection
 	case v1alpha1.TrackerNone:
@@ -65,8 +63,6 @@ func knowledgeBackend(k *v1alpha1.KnowledgeSettings) string {
 	switch k.Backend {
 	case v1alpha1.KnowledgeDoclet:
 		return "doclet"
-	case v1alpha1.KnowledgeConfluence:
-		return "confluence"
 	case v1alpha1.KnowledgeModule:
 		return k.Connection
 	case v1alpha1.KnowledgeNone:
@@ -75,12 +71,12 @@ func knowledgeBackend(k *v1alpha1.KnowledgeSettings) string {
 	return ""
 }
 
-func chatBackend(b v1alpha1.ChatBackend) string {
-	switch b {
+func chatBackend(c *v1alpha1.ChatSettings) string {
+	switch c.Backend {
 	case v1alpha1.ChatChatlet:
 		return "chatlet"
-	case v1alpha1.ChatVendor:
-		return "vendor"
+	case v1alpha1.ChatModule:
+		return c.Connection
 	case v1alpha1.ChatNone:
 		return crewletNone
 	}
@@ -184,7 +180,7 @@ func workingStatus(s v1alpha1.WorkingStatus) string {
 func modulePermissionLevel(l v1alpha1.ModulePermissionLevel) string {
 	switch l {
 	case v1alpha1.ModulePermissionRead:
-		return levelRead
+		return "read"
 	case v1alpha1.ModulePermissionWrite:
 		return "write"
 	}
@@ -279,135 +275,13 @@ func secondFactor(f v1alpha1.SecondFactor) string {
 	return ""
 }
 
-// provisionedVendor maps onto the vendor's name in the engine's own name for a
-// credential it mints, which is also the key of its integrations block.
-func provisionedVendor(v v1alpha1.ProvisionedVendor) string {
-	if v == v1alpha1.ProvisionedAtlassian {
-		return VendorAtlassian
-	}
-	return ""
-}
-
-// The fields of the engine's own names for the credentials it mints.
-const (
-	sealedToken = "TOKEN"
-	sealedEmail = "EMAIL"
-)
-
-// provisionedField maps onto the field in the engine's own name for a
-// credential it mints.
-func provisionedField(f v1alpha1.ProvisionedField) string {
-	switch f {
-	case v1alpha1.ProvisionedToken:
-		return sealedToken
-	case v1alpha1.ProvisionedEmail:
-		return sealedEmail
-	}
-	return ""
-}
-
-// seatCredentialKind maps onto the integration's name in Crewlet's
-// seat_credentials.
-func seatCredentialKind(k v1alpha1.SeatCredentialKind) string {
-	switch k {
-	case v1alpha1.SeatCredentialAtlassian:
-		return VendorAtlassian
-	case v1alpha1.SeatCredentialGoogleCloud:
-		return VendorGoogleCloud
-	}
-	return ""
-}
-
-// The level names Google Play's and Meta Ads' seats share in Crewlet.
-const (
-	levelRead       = "read"
-	levelOperate    = "operate"
-	levelAdminister = "administer"
-)
-
-// The identities a Meta Ads seat may name in Crewlet: whose identity at Meta
-// the engine's calls for the seat go as.
-const (
-	identityOwn     = "own"
-	identityCompany = "company"
-)
-
-// accessViewer is the least level as the engine spells a Google Cloud seat's.
-const accessViewer = "viewer"
-
-// googleCloudLevel maps onto a seat's Google Cloud level. Unset maps to
-// nothing, which Crewlet reads as viewer.
-func googleCloudLevel(l v1alpha1.GoogleCloudLevel) string {
-	switch l {
-	case v1alpha1.GoogleCloudLevelViewer:
-		return accessViewer
-	case v1alpha1.GoogleCloudLevelOperator:
-		return "operator"
-	case v1alpha1.GoogleCloudLevelAdminister:
-		return levelAdminister
-	}
-	return ""
-}
-
-// metaAdsLevel maps onto a seat's Meta Ads level. Unset maps to nothing,
-// which Crewlet reads as read.
-func metaAdsLevel(l v1alpha1.MetaAdsLevel) string {
-	switch l {
-	case v1alpha1.MetaAdsLevelRead:
-		return levelRead
-	case v1alpha1.MetaAdsLevelOperate:
-		return levelOperate
-	case v1alpha1.MetaAdsLevelAdminister:
-		return levelAdminister
-	}
-	return ""
-}
-
-// metaAdsIdentity maps onto a seat's Meta Ads identity. Unset maps to
-// nothing, which Crewlet reads as company.
-func metaAdsIdentity(i v1alpha1.MetaAdsIdentity) string {
-	switch i {
-	case v1alpha1.MetaAdsIdentityOwn:
-		return identityOwn
-	case v1alpha1.MetaAdsIdentityCompany:
-		return identityCompany
-	}
-	return ""
-}
-
 // moduleIdentity is whose account an agent works with at a module's app, "" for unset.
 func moduleIdentity(i v1alpha1.ModuleIdentity) string {
 	switch i {
 	case v1alpha1.ModuleIdentityOwn:
-		return identityOwn
+		return "own"
 	case v1alpha1.ModuleIdentityCompany:
-		return identityCompany
-	}
-	return ""
-}
-
-// googlePlayLevel maps onto a seat's Google Play level. Unset maps to nothing,
-// which Crewlet reads as read.
-func googlePlayLevel(l v1alpha1.GooglePlayLevel) string {
-	switch l {
-	case v1alpha1.GooglePlayLevelRead:
-		return levelRead
-	case v1alpha1.GooglePlayLevelOperate:
-		return levelOperate
-	case v1alpha1.GooglePlayLevelAdminister:
-		return levelAdminister
-	}
-	return ""
-}
-
-// seatCredentialField maps onto the field of Crewlet's seat_credentials,
-// which is the field of the engine's own name for the credential.
-func seatCredentialField(f v1alpha1.SeatCredentialField) string {
-	switch f {
-	case v1alpha1.SeatCredentialToken:
-		return sealedToken
-	case v1alpha1.SeatCredentialEmail:
-		return sealedEmail
+		return "company"
 	}
 	return ""
 }

@@ -83,25 +83,20 @@ func TestSetupStepOptionalKeysFollowTheEngine(t *testing.T) {
 
 // TestSeatSandboxOptionalKeysFollowTheEngine holds the API's verdict on a
 // Seat's spec.sandbox.optionalKeys to Crewlet's, both ways, as
-// TestSetupStepOptionalKeysFollowTheEngine holds a step's: a variable of env,
-// read from a Secret or provisioned, is taken, and anything else, a
+// TestSetupStepOptionalKeysFollowTheEngine holds a step's: a variable of env
+// is taken, and anything else, a
 // variable's name in place of its key included, refused.
 func TestSeatSandboxOptionalKeysFollowTheEngine(t *testing.T) {
 	namespace := newNamespace(t)
 	shapes := [][]string{
-		{envDatabaseURL}, {envJiraToken}, {envDatabaseURL, envJiraToken},
+		{envDatabaseURL}, {envWikiToken}, {envDatabaseURL, envWikiToken},
 		{"PROXY_URL"}, {"database_url"}, {optionalStoreName("coder-db", "url")},
 	}
 	sandbox := func(keys []string) v1.SeatSandbox {
 		return v1.SeatSandbox{
 			Env: []v1.SeatEnvVar{
-				{Name: envDatabaseURL, ValueFrom: seatFromSecret("coder-db", "url")},
-				{
-					Name: envJiraToken,
-					ValueFrom: v1.SeatCredentialSource{Provisioned: v1.ProvisionedCredential{
-						Vendor: v1.ProvisionedAtlassian, Field: v1.ProvisionedToken,
-					}},
-				},
+				{Name: envDatabaseURL, ValueFrom: fromSecret("coder-db", "url")},
+				{Name: envWikiToken, ValueFrom: fromSecret("coder-wiki", "token")},
 			},
 			OptionalKeys: keys,
 		}

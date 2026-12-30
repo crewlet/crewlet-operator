@@ -199,24 +199,34 @@ const (
 	// cut short.
 	dataPodStateLogs = 14
 	// dataPodJoinSeconds is the join's reads of where the fleet stands: a
-	// listing of the nodes' positions (45 s: 40 for a listing, whose key
-	// index is one page of the bucket's subjects at 5 s, read before its
-	// watch's consumer is asked for, once and for 30 s on a lone member
-	// (jsprovision.MakeOwn, at AskTerm), then a 5 s idle pass, with nothing
-	// waiting for that consumer's removal; and 5 to read back its one row),
-	// every log's trim floor, each the one read of its key and all of them
-	// at once (5 s, readFloors), each log's stats at 30 s, and, when the node
-	// needs a donor's snapshot, what its rows hold that a log may have lost,
-	// every log asked at once and all of them inside 41 s (undecided,
-	// statelog.WeighBudget), however much one is asked. Holding the
-	// offered snapshots against the logs, 41 s for all of them, is not
-	// counted: a company has one data pod, and a node answers for a snapshot
-	// only once its own join is over, so its boot has no offer to weigh. Nor
-	// is a second read of a log's stats, 30 s, for each log whose generation
-	// in the pod's own position row is past its database's (fleetGenerations):
-	// the row is in the broker's store, on the one volume the database is on,
-	// so a volume restored brings both back at one age.
-	dataPodJoinSeconds = 45 + 5 + 30*dataPodStateLogs + 41
+	// listing of the nodes' positions (140 s: three passes at most, the
+	// engine's passesMost, each 45 s: 5 for its key index, one page of the
+	// bucket's subjects, 30 for its consumer, asked for once on a lone member
+	// (jsprovision.OwnTerm, at AskTerm), and 5 for each next word from it, of
+	// which a listing of one row waits for two, the row and what shows that the
+	// copy is whole, the bucket's newest message or a heartbeat; and 5 more to
+	// read that row by its key, where no pass came to its end. That a row its
+	// pass missed is gone takes an index more, which is not counted: only the
+	// pod itself writes that row), every log's trim floor, each
+	// the one read of its key and all of them at once (5 s, readFloors), each
+	// log's stats at 30 s, and, when the node needs a donor's snapshot, what
+	// its rows hold that a log may have lost, every log asked at once and all
+	// of them inside 41 s (undecided, statelog.WeighBudget), however much one
+	// is asked. Holding the offered snapshots against the logs, 41 s for all
+	// of them, is not counted: a company has one data pod, and a node answers
+	// for a snapshot only once its own join is over, so its boot has no offer
+	// to weigh. Nor is a second read of the stats of each log whose
+	// generation in the pod's own position row is past its database's, 30 s
+	// for all of them at once (fleetGenerations): the row is in the broker's
+	// store, on the one volume the database is on, so a volume restored
+	// brings both back at one age.
+	// Nor is what the join asks each log beside a position row it can't read,
+	// the pod's own or one that a pod now gone left: the log's stats again
+	// and who opened its generations, 30 s each and every log at once, and
+	// whether that pod was readmitted, 5 s for every log together. Such a row
+	// is damaged or a newer engine's, and before Crewlet asked this, it ended
+	// every start, so a window that cuts one short takes nothing a pod had.
+	dataPodJoinSeconds = 3*(5+30+2*5) + 5 + 5 + 30*dataPodStateLogs + 41
 	// dataPodBootSeconds is every bound the engine puts on a data pod's
 	// boot but its object store's, each step waiting after the one before
 	// it on the boot's one goroutine, read from Crewlet's source (the
@@ -242,7 +252,7 @@ const (
 	//     (soloSequenceBudget), which every read of a run's record ends by;
 	//   - 5: the look for what the node's earlier processes left on the
 	//     broker's streams (leftConsumersBound);
-	//   - 85: the fleet's record of its object store, as on a seat pod
+	//   - 90: the record of where the company's files are, as on a seat pod
 	//     (seatPodBootSeconds), but with nothing for its record's crossings,
 	//     since its writes cross no link;
 	//   - 50: four registrations of what the node answers, and one of what
@@ -270,14 +280,16 @@ const (
 	//     30 s), created (soloBudget, 30 s), read back where the create went
 	//     unanswered, and its facts read (ReadBack, 5 s, each). The broker's
 	//     room is read in the engine's own process, which asks nothing;
-	//   - the join (dataPodJoinSeconds, 511 s);
+	//   - the join (dataPodJoinSeconds, 606 s);
 	//   - 5: the window for a donor's offer, when the node is behind;
 	//   - 191: each state log's consumer (soloSequenceBudget, 120 s) and the
 	//     two reads that verify the last one's checkpoint past that window,
 	//     of the log's state (30 s) and of its record (41 s). The usage log
 	//     can ask for two more, the oldest record since and what the trim
 	//     removed, but it is not started last;
-	//   - 1: the 25 ms polls of the library lock and the listeners.
+	//   - 1: the 25 ms polls of the library lock and the listeners, and the
+	//     tenth of a second a pass waits past its index for the subject of the
+	//     bucket's newest message.
 	// Those counts are the topology's: one data node, dataPodStateLogs logs.
 	// A log's stats, and the read of its state that verifies its checkpoint,
 	// are counted at 30 s: the engine asks such a read again while the broker
@@ -308,22 +320,25 @@ const (
 	// waits for none of it: the engine takes the snapshot of the company's
 	// secrets, builds the company and restores its harnesses' logins after
 	// /health answers 200.
-	dataPodBootSeconds = 60 + 30 + 60 + 120 + 60 + 60 + 120 + 5 + 85 + 50 + 25 + 5 + 20 + 100 +
+	dataPodBootSeconds = 60 + 30 + 60 + 120 + 60 + 60 + 120 + 5 + 90 + 50 + 25 + 5 + 20 + 100 +
 		10 + 35 + 120 + 70 + dataPodJoinSeconds + 5 + 191 + 1
-	// dataPodNATSObjectsSeconds is the object store's step on the default
-	// backend: the broker's limit read (LookupBudget, 30 s), then the bucket
-	// looked up (30 s), created (30 s, soloBudget), read back and bound
-	// (5 s each), inside a window of soloSequenceBudget that never binds
-	// them (natsobj.Open).
+	// dataPodNATSObjectsSeconds is the object store's step where the
+	// company's files are in the bucket on its event stream: the broker's
+	// limit read (LookupBudget, 30 s), then the bucket looked up (30 s),
+	// created (30 s, soloBudget), read back and its settings read (5 s
+	// each), inside a window of soloSequenceBudget that never binds them
+	// (natsobj.Open).
 	dataPodNATSObjectsSeconds = 30 + 30 + 30 + 5 + 5
-	// s3ProbeSeconds is the object store's step on an S3 backend, a data
-	// pod's or a seat pod's: the probe of the bucket every boot makes
-	// (s3obj's probe), a put of a probe object (60 s, callBudget and
-	// objstore.MiBPace for its body), its delete, three presigned puts, the
-	// delete of a probe a provider stored that it should have refused, and
-	// the delete of the probe however the probe ends (30 s each,
-	// callBudget).
-	s3ProbeSeconds = 60 + 30 + 3*30 + 30 + 30
+	// s3ObjectsSeconds is that step, a data pod's or a seat pod's, where
+	// they are in an S3 bucket: the read of its two credentials from the
+	// company's own secrets, which name them for a bucket that the whole
+	// fleet was told of (LookupBudget, 30 s, bucketKeys.read), and the probe
+	// of the bucket every boot makes (s3obj's probe): a put of a probe
+	// object (60 s, callBudget and objstore.MiBPace for its body), its
+	// delete, three presigned puts, the delete of a probe a provider stored
+	// that it should have refused, and the delete of the probe however the
+	// probe ends (30 s each, callBudget).
+	s3ObjectsSeconds = 30 + 60 + 30 + 3*30 + 30 + 30
 	// dataPodRecoverySecondsPerGiB is four times the 1.5 s/GiB the engine
 	// measured recovering after a crash on a fast local disk: a network-
 	// attached volume reads slower, and a window too short restarts a
@@ -331,15 +346,12 @@ const (
 	dataPodRecoverySecondsPerGiB = 6
 )
 
-// dataPodBootWindow is every bound the engine puts on a data pod's boot, its
-// object store's by the class's backend: the least window a data pod is
-// given, whatever its volume.
-func dataPodBootWindow(class *crewletaiv1alpha1.EngineClass) int32 {
-	if class.Spec.Objects.Backend == crewletaiv1alpha1.ObjectBackendS3 {
-		return dataPodBootSeconds + s3ProbeSeconds
-	}
-	return dataPodBootSeconds + dataPodNATSObjectsSeconds
-}
+// dataPodBootWindow is every bound the engine puts on a data pod's boot: the
+// least window a data pod is given, whatever its volume and whatever store its
+// class names. An administrator of the company moves its files to a bucket, or
+// back onto the event stream, while it works, and from then on a pod starts on
+// the store that they are in.
+const dataPodBootWindow = dataPodBootSeconds + max(dataPodNATSObjectsSeconds, s3ObjectsSeconds)
 
 // dataPodStartupSeconds is how long a data pod's engine may take to answer
 // /health 200, which it does once it has recovered what its volume holds (503
@@ -349,14 +361,13 @@ func dataPodBootWindow(class *crewletaiv1alpha1.EngineClass) int32 {
 // which moves under a running company only when its owner grows its claim,
 // and the window grows with what it then holds.
 func dataPodStartupSeconds(class *crewletaiv1alpha1.EngineClass, volume resource.Quantity) int32 {
-	boot := dataPodBootWindow(class)
 	// The class's own window gives way to the boot's bounds where it falls
 	// under them. The API refuses such a window when it is written, but the
 	// API server's ratcheting keeps one stored under an older floor, which an
 	// engine whose boot waits longer has since raised, and a window under the
 	// bounds restarts a boot the engine would finish, into the same boot.
 	if s := class.Spec.Data.StartupSeconds; s > 0 {
-		return max(s, boot)
+		return max(s, dataPodBootWindow)
 	}
 	const gibibyte = 1 << 30
 	// A volume too large for the sum below to be taken in an int64 takes the
@@ -371,14 +382,14 @@ func dataPodStartupSeconds(class *crewletaiv1alpha1.EngineClass, volume resource
 	// Never under the boot's own window: a quantity below zero, which no
 	// claim has, would otherwise take a recovery's seconds away from it.
 	if recovery <= 0 {
-		return boot
+		return dataPodBootWindow
 	}
 	// Bounded by the day before it is converted, the recovery converts
 	// checked rather than assumed, and the sum cannot overflow.
 	if recovery >= maxStartupSeconds {
 		return maxStartupSeconds
 	}
-	return min(boot+int32(recovery), maxStartupSeconds)
+	return min(dataPodBootWindow+int32(recovery), maxStartupSeconds)
 }
 
 // maxStartupSeconds is the longest startup window the API admits, a day: past

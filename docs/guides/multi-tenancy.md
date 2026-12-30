@@ -347,8 +347,8 @@ kubectl wait company/acme -n tenant-7f3a9c --for=condition=Ready --timeout=10m
 | `Seat.status.seatID` | The seat's identity in the engine, derived from the company's name and the seat's handle: stable for the seat's life, and the same if a deleted Seat is created again with the handle. Key your own records about a seat by it. |
 | `Seat.status.placement`, a Seat's `Ready` | The pool and StatefulSet that run the seat, and the pod whose engine holds it as the engine reports it: `Ready=False Unplaced` while none does and the seat's messages wait; `Ready=False PoolNotFound` while its pool is not one the Company declares, which no wait fixes. `Ready=True LeaseHeld` names the provider and the harness its executor runs on, and the pod its box is on. Show the message, which names the field to change. |
 | `Seat.status.integrations.modules`, a Seat's `SignedIn` | Whether each module's app took the credential the Seat gives it, and as whom. |
-| `Integration.status.webhookURL` | The company-wide address a vendor delivers to (Jira's webhook). |
-| each object's `Accepted`, `ResolvedRefs`, `Applied` | `Applied` says whether that object is in the running revision, and if not, why. `ResolvedRefs=False` while `Applied` is `True` holds nothing: the object is applied, and the reason (`PoolNotFound`, `NoProvisioner`, `SecretValueEmpty`, `NotAnAccountID`) is what it cannot do until it is fixed ([What blocks a document](../concepts/company-document.md#what-blocks-a-document)). |
+| `Integration.status.webhookURL` | The company-wide address an app delivers to. |
+| each object's `Accepted`, `ResolvedRefs`, `Applied` | `Applied` says whether that object is in the running revision, and if not, why. `ResolvedRefs=False` while `Applied` is `True` holds nothing: the object is applied, and the reason (`PoolNotFound`, `SecretValueEmpty`) is what it cannot do until it is fixed ([What blocks a document](../concepts/company-document.md#what-blocks-a-document)). |
 
 An Integration's URL is set as soon as the Company has a public address, before
 any seat has a credential, so the control plane can tell the vendor where to

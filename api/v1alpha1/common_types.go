@@ -115,67 +115,8 @@ type SecretValueSource struct {
 	SecretKeyRef SecretKeyReference `json:"secretKeyRef,omitzero"`
 }
 
-// ProvisionedVendor is a vendor whose seat accounts the engine creates, under
-// an Integration of it. It maps onto the vendor's name in the engine's own name
-// for a credential it mints (Atlassian is `atlassian`).
-// +kubebuilder:validation:Enum=Atlassian
-type ProvisionedVendor string
-
-// The provisioned vendors.
-const (
-	ProvisionedAtlassian ProvisionedVendor = "Atlassian"
-)
-
-// ProvisionedField is one credential the engine mints for a seat's account at
-// a vendor. It maps onto the field in the engine's own name for it (Token is
-// `TOKEN`, Email `EMAIL`).
-// +kubebuilder:validation:Enum=Token;Email
-type ProvisionedField string
-
-// The provisioned fields.
-const (
-	ProvisionedToken ProvisionedField = "Token"
-	ProvisionedEmail ProvisionedField = "Email"
-)
-
-// ProvisionedCredential is one of a seat's credentials the engine mints: an
-// Integration of the vendor (Atlassian) makes the seat's account there, mints
-// the account's credential, and seals it in the engine's own secret store under
-// a name the engine gives it for the seat, `<VENDOR>_<FIELD>_<HANDLE>`, such as
-// ATLASSIAN_TOKEN_ANA. The engine hands it to the vendor's tool server itself;
-// naming it here hands it to the seat's executor runs too, such as the
-// Atlassian token a script uses in the seat's box. Nothing but the engine ever
-// writes that store entry: the operator pushes no value into it and deletes
-// none it finds there (ADR-0004).
-type ProvisionedCredential struct {
-	// vendor is the vendor whose account the credential is of.
-	// +required
-	Vendor ProvisionedVendor `json:"vendor,omitempty"`
-
-	// field is which of the account's credentials.
-	// +required
-	Field ProvisionedField `json:"field,omitempty"`
-}
-
-// SeatCredentialSource says where one of a seat's own credentials comes from:
-// a Secret key, or the engine, which provisions it (see
-// ProvisionedCredential).
-// +kubebuilder:validation:XValidation:rule="has(self.secretKeyRef) != has(self.provisioned)",message="exactly one of secretKeyRef and provisioned must be set"
-// +kubebuilder:validation:MinProperties=1
-type SeatCredentialSource struct {
-	// secretKeyRef selects the Secret key that holds the value.
-	// +optional
-	SecretKeyRef SecretKeyReference `json:"secretKeyRef,omitzero"`
-
-	// provisioned is a credential the engine mints for the seat's account at a
-	// vendor, under that vendor's Integration.
-	// +optional
-	Provisioned ProvisionedCredential `json:"provisioned,omitzero"`
-}
-
 // SeatEnvVar is a named credential of a seat delivered as an environment
-// variable of its sandbox runs (a Seat's spec.sandbox.env): from a Secret, or
-// provisioned by the engine.
+// variable of its sandbox runs (a Seat's spec.sandbox.env), from a Secret.
 type SeatEnvVar struct {
 	// name is the variable's name. It may not be one Crewlet sets in a box
 	// itself, which Crewlet refuses in every company document:
@@ -193,9 +134,9 @@ type SeatEnvVar struct {
 	// +kubebuilder:validation:XValidation:rule="!(self in ['BASHOPTS', 'BASHPID', 'BASH_ALIASES', 'BASH_ARGC', 'BASH_ARGV', 'BASH_CMDS', 'BASH_COMMAND', 'BASH_LINENO', 'BASH_SOURCE', 'BASH_SUBSHELL', 'BASH_VERSINFO', 'DIRSTACK', 'EPOCHREALTIME', 'EPOCHSECONDS', 'EUID', 'FUNCNAME', 'GROUPS', 'HISTCMD', 'LINENO', 'OPTIND', 'PPID', 'RANDOM', 'SECONDS', 'SHELLOPTS', 'SHLVL', 'SRANDOM', 'UID', '_'])",message="bash or dash keeps this name for itself, so a command in some boxes would not see the value set here, and Crewlet refuses a company document that sets it; give the variable another name"
 	Name string `json:"name,omitempty"`
 
-	// valueFrom is where the value comes from.
+	// valueFrom is the Secret key the value is read from.
 	// +required
-	ValueFrom SeatCredentialSource `json:"valueFrom,omitzero"`
+	ValueFrom SecretValueSource `json:"valueFrom,omitzero"`
 }
 
 // SecretEnvVar is a named credential delivered as an environment variable,
@@ -403,12 +344,11 @@ const (
 
 	// ConditionResolvedRefs reports whether every object and Secret a child
 	// references exists and has the keys it needs, and is what it must be
-	// (an Agent seat where the engine runs a turn, an Integration that
-	// provisions a provisioned credential). False holds the company's
+	// (an Agent seat where the engine runs a turn). False holds the company's
 	// document, and the part reports it on Applied too, except for the
 	// findings the operator applies and reports only, because only the part
-	// at fault suffers them: a Seat's PoolNotFound, NoProvisioner and
-	// NotAnAccountID, and a value a tool server or a seat's executor run is
+	// at fault suffers them: a Seat's PoolNotFound, and a value a tool
+	// server or a seat's executor run is
 	// started with that a Secret holds empty (SecretValueEmpty). Applied
 	// says which. True names, in its message, every value the child gives a
 	// tool server or an executor run under a key an optionalKeys list lets
@@ -978,29 +918,6 @@ const (
 	// Company has no public address of the class's.
 	ReasonWebhooksHostInUse = "WebhooksHostInUse"
 
-	// ReasonNotExposed is Healthy=False on an integration that needs inbound
-	// delivery when the company has no public address
-	// (status.endpoints.publicBaseURL).
-	ReasonNotExposed = "NotExposed"
-
-	// ReasonNoProvisioner is ResolvedRefs=False on a Seat that names a
-	// provisioned credential while its Company has no Integration of the
-	// vendor: nothing creates the value, so the engine starts none of the
-	// seat's tool servers that take it, unless the key the value is written
-	// under is optional, when each starts without it; its chat app, and its
-	// executor runs, run without it. The seat is applied, with the reference
-	// the engine fills once there is one.
-	ReasonNoProvisioner = "NoProvisioner"
-
-	// ReasonNotAnAccountID is ResolvedRefs=False on a Seat whose
-	// spec.contact.atlassianAccount is not in the form of an Atlassian
-	// account id while its Company reaches Jira or Confluence on Atlassian
-	// Cloud, which names a person by account id alone: an email address, or
-	// a Data Center username. Nothing the person does there reaches the seat
-	// as theirs, and an agent's mention of them names nobody. The seat is
-	// applied with the value as written.
-	ReasonNotAnAccountID = "NotAnAccountID"
-
 	// ReasonValid is Accepted=True.
 	ReasonValid = "Valid"
 
@@ -1065,8 +982,8 @@ const (
 	ReasonSecretValueEmpty = "SecretValueEmpty"
 
 	// ReasonOptionalKeyUnused is ResolvedRefs=False on an MCPServer whose
-	// spec.optionalKeys names a key no value read from a Secret, or
-	// provisioned, is written under: not by its own env or headers, nor by
+	// spec.optionalKeys names a key no value read from a Secret
+	// is written under: not by its own env or headers, nor by
 	// any Seat's or Unit's spec.mcp for it. Nothing is left out for the
 	// entry, and the key it was meant for stays one the server is not
 	// started without, so Crewlet refuses the document, which is held.
@@ -1074,7 +991,7 @@ const (
 
 	// ReasonConflict is Accepted=False when the object collides with
 	// another of its company in a way Crewlet refuses: two Integrations for
-	// one vendor (Jira, Confluence and Atlassian are three vendors); two
+	// one connection; two
 	// Seats with one handle, one displayName or one contact account (any
 	// field of spec.contact); two Units that answer to one key (a
 	// displayName or a name, compared without case); or an LLMProvider
@@ -1122,7 +1039,7 @@ const (
 	ReasonHumanSeat = "HumanSeat"
 
 	// ReasonAgentSeat is ResolvedRefs=False on an Integration whose
-	// approverRefs names an Agent seat, as a Google Play Integration's may:
+	// approverRefs names an Agent seat, as a module Integration's may:
 	// only a person is asked to approve an agent's held acts, so the engine
 	// refuses it. Name Human seats alone.
 	ReasonAgentSeat = "AgentSeat"

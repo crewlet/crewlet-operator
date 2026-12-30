@@ -675,10 +675,8 @@ func TestEngineIntegrationsOfACompanyWithoutAny(t *testing.T) {
 			t.Errorf("tool %+v, want not in use with no surfaces", tool)
 		}
 	}
-	for _, want := range []string{"google_cloud", atlassian} {
-		if !slices.Contains(keys, want) {
-			t.Errorf("Integrations() reports tools %v, want %s among them", keys, want)
-		}
+	if !slices.Contains(keys, "ssh") {
+		t.Errorf("Integrations() reports tools %v, want ssh among them", keys)
 	}
 }
 

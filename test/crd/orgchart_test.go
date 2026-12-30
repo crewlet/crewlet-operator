@@ -184,6 +184,11 @@ func contactOnly(c *v1.SeatContact) func(*v1.Seat) {
 	return func(s *v1.Seat) { s.Spec.Contact = *c }
 }
 
+// pagerAccount is a person's account at the module's app, and nowhere else.
+func pagerAccount(account string) v1.SeatContact {
+	return v1.SeatContact{Accounts: []v1.SeatModuleAccount{{Connection: modulePager, Account: account}}}
+}
+
 func TestSeatValidation(t *testing.T) {
 	rename := func(name string) func(*v1.Seat) {
 		return func(s *v1.Seat) { s.Name = name }
@@ -192,7 +197,7 @@ func TestSeatValidation(t *testing.T) {
 	asHuman := func(change func(*v1.Seat)) func(*v1.Seat) {
 		return func(s *v1.Seat) {
 			s.Spec.Kind = v1.SeatKindHuman
-			s.Spec.Contact = v1.SeatContact{AtlassianAccount: "jane.doe"}
+			s.Spec.Contact = pagerAccount("P-1042")
 			change(s)
 		}
 	}
@@ -233,7 +238,7 @@ func TestSeatValidation(t *testing.T) {
 		},
 		{
 			name:   "contact on an agent seat is refused",
-			mutate: func(s *v1.Seat) { s.Spec.Contact = v1.SeatContact{AtlassianAccount: "ana"} },
+			mutate: func(s *v1.Seat) { s.Spec.Contact = pagerAccount("P-7") },
 			want:   msgAgentContact,
 		},
 		// A title is one line that is not blank, as Crewlet holds it.
@@ -271,16 +276,7 @@ func TestSeatValidation(t *testing.T) {
 			want:   msgAgentContact,
 		},
 
-		// Contact accounts, each in its platform's own form.
-		{
-			name: "a human seat with every contact account is accepted",
-			mutate: asHuman(func(s *v1.Seat) {
-				s.Spec.Contact = v1.SeatContact{
-					AtlassianAccount: "557058:f58131cb-b67d-43c7-b30d-6b58d40bd077",
-					Accounts:         []v1.SeatModuleAccount{{Connection: modulePager, Account: "P-1042"}},
-				}
-			}),
-		},
+		// Accounts at connected modules.
 		{
 			name: "accounts at two connected modules are accepted",
 			mutate: asHuman(contactOnly(&v1.SeatContact{Accounts: []v1.SeatModuleAccount{
@@ -302,46 +298,22 @@ func TestSeatValidation(t *testing.T) {
 			want: "account may not hold ${",
 		},
 		{
-			name:   "an Atlassian Cloud account id of 24 hexadecimal digits is accepted",
-			mutate: asHuman(contactOnly(&v1.SeatContact{AtlassianAccount: "5b10ac8d82e05b22cc7d4ef5"})),
+			name:   "an account at a module holding a reference is refused",
+			mutate: asHuman(contactOnly(new(pagerAccount("jane-${SUFFIX}")))),
+			want:   "account may not hold ${",
 		},
 		{
-			// A Data Center username: the render, not the API, knows
-			// whether the company's Jira and Confluence are on Cloud.
-			name:   "an Atlassian Data Center username with a dot is accepted",
-			mutate: asHuman(contactOnly(&v1.SeatContact{AtlassianAccount: "jane.doe"})),
+			name:   "an account at a module with a dollar sign alone is accepted",
+			mutate: asHuman(contactOnly(new(pagerAccount("svc$pager")))),
 		},
 		{
-			name:   "an Atlassian Data Center username that is an address is accepted",
-			mutate: asHuman(contactOnly(&v1.SeatContact{AtlassianAccount: "jane.doe@acme.example"})),
+			name:   "an account at a module of 255 characters is accepted",
+			mutate: asHuman(contactOnly(new(pagerAccount(strings.Repeat("a", 255))))),
 		},
 		{
-			name:   "an Atlassian account with a space is refused",
-			mutate: asHuman(contactOnly(&v1.SeatContact{AtlassianAccount: "jane doe"})),
-			want:   msgAtlassianAccount,
-		},
-		{
-			name:   "an Atlassian account written as a reference is refused",
-			mutate: asHuman(contactOnly(&v1.SeatContact{AtlassianAccount: "${JANE_ATLASSIAN}"})),
-			want:   msgAtlassianReference,
-		},
-		{
-			name:   "an Atlassian account holding a reference is refused",
-			mutate: asHuman(contactOnly(&v1.SeatContact{AtlassianAccount: "jane-${SUFFIX}"})),
-			want:   msgAtlassianReference,
-		},
-		{
-			name:   "an Atlassian account with a dollar sign alone is accepted",
-			mutate: asHuman(contactOnly(&v1.SeatContact{AtlassianAccount: "svc$jira"})),
-		},
-		{
-			name:   "an Atlassian account of 255 characters is accepted",
-			mutate: asHuman(contactOnly(&v1.SeatContact{AtlassianAccount: strings.Repeat("a", 255)})),
-		},
-		{
-			name:   "an Atlassian account of 256 characters is refused",
-			mutate: asHuman(contactOnly(&v1.SeatContact{AtlassianAccount: strings.Repeat("a", 256)})),
-			want:   "spec.contact.atlassianAccount: Too long",
+			name:   "an account at a module of 256 characters is refused",
+			mutate: asHuman(contactOnly(new(pagerAccount(strings.Repeat("a", 256))))),
+			want:   "spec.contact.accounts[0].account: Too long",
 		},
 		{
 			name:   "llm on a human seat is refused",
@@ -409,18 +381,7 @@ func TestSeatValidation(t *testing.T) {
 		{
 			name: "integrations on a human seat are refused",
 			mutate: asHuman(func(s *v1.Seat) {
-				s.Spec.Integrations.Jira = v1.JiraSeatIntegration{Enabled: new(true)}
-			}),
-			want: msgHumanForbidden,
-		},
-		{
-			// A person signs in to Play Console as themselves: the engine
-			// gives a Human seat no growth identity.
-			name: "Google Play access on a human seat is refused",
-			mutate: asHuman(func(s *v1.Seat) {
-				s.Spec.Integrations.GooglePlay = v1.GooglePlaySeatIntegration{
-					Enabled: new(true), Apps: []string{playApp},
-				}
+				s.Spec.Integrations.Modules = []v1.ModuleSeatIntegration{{Connection: modulePager, Enabled: new(true)}}
 			}),
 			want: msgHumanForbidden,
 		},
@@ -592,31 +553,6 @@ func TestSeatValidation(t *testing.T) {
 			want: msgEnvExactlyOne,
 		},
 	})
-}
-
-// TestSeatEmptyScopesAreNoScope proves an empty list reads as no list at all,
-// as Crewlet reads it: a seat on Jira with `projects: []` and no project role
-// holds product access only, and a Confluence spaceRole beside
-// `operations: []` is one grant, not two. Only an unstructured object can
-// send an empty list, since the typed client omits one.
-func TestSeatEmptyScopesAreNoScope(t *testing.T) {
-	namespace := newNamespace(t)
-	content, err := runtime.DefaultUnstructuredConverter.ToUnstructured(seat(namespace, "scoped"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	obj := &unstructured.Unstructured{Object: content}
-	obj.SetGroupVersionKind(v1.GroupVersion.WithKind("Seat"))
-	integrations := map[string]any{
-		"jira": map[string]any{"enabled": true, "projects": []any{}},
-		"confluence": map[string]any{
-			"enabled": true, "spaceRole": spaceRoleID, "operations": []any{}, "spaces": []any{spaceENG},
-		},
-	}
-	if err := unstructured.SetNestedMap(obj.Object, integrations, "spec", "integrations"); err != nil {
-		t.Fatal(err)
-	}
-	expect(t, k8sClient.Create(ctx, obj), "")
 }
 
 // TestSeatEmptySandboxIsRefused proves a Seat's spec.sandbox written as {}

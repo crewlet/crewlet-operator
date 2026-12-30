@@ -20,11 +20,7 @@ import (
 // the run in, how the box reaches the seat's tools from there, and what of its
 // provider and of the pod a box is
 // given, which Crewlet reaches only when a seat launches a run, never on a
-// write or in an answer of its API; and which Atlassian deployment the company's Jira and
-// Confluence are on, and the identity each names a person by there, which
-// it reaches only when it connects to them and when a webhook arrives, and
-// against which the render reports a person's Atlassian account
-// (atlassianAccounts); and how a name says it holds a credential, which the
+// write or in an answer of its API; and how a name says it holds a credential, which the
 // tool-server API's refusal of a literal value copies and the engine never
 // applies to a tool server's values, taking any literal there; and whether
 // the address a data pod's engine is told is on loopback, and whether it is
@@ -69,15 +65,8 @@ const (
 	companyGo      = "internal/config/company.go"
 	limitsGo       = "internal/executorkeep/limits.go"
 
-	contactGo       = "internal/render/contact.go"
-	integrationsMd  = "docs/guides/integrations.md"
-	jiraClient      = "internal/jira/client.go"
-	confluenceGo    = "internal/confluence/client.go"
-	atlassianHostGo = "internal/atlassianhost/atlassianhost.go"
-	integrationsGo  = "internal/config/integrations.go"
-	atlassianRead   = "v0.1.1-0.20261012064104-c5d26af1f2b1"
-	cloudRuleRead   = "v0.1.1-0.20261012225007-e3313b767056"
-	addressRead     = "v0.1.1-0.20261012231821-14c93cab2ee6"
+	integrationsMd = "docs/guides/integrations.md"
+	integrationsGo = "internal/config/integrations.go"
 
 	credentialNameRead = "v0.1.1-0.20261012231821-14c93cab2ee6"
 
@@ -86,27 +75,13 @@ const (
 	// resolves to nothing is left out where the layer that wins lists its key
 	// in optional_keys, and holds a tool server back otherwise; a value a
 	// provisioning pass mints for the seat is waited for whatever the
-	// declaration says (refGap.hold). The render follows it: the
-	// NoProvisioner report says which gestures go without the value.
+	// declaration says (refGap.hold), and no document the operator renders
+	// asks for one.
 	optionalKeysRead = "v0.1.1-0.20261021054645-37bd6f2e0c50"
-	// seatAppTokenRead is crewlet#395's engine, read at the head of its branch
-	// before that change merged, which every mirror it moved was read again
-	// at. A seat whose GitHub App is installed is issued its installation
-	// token at use, as ${GITHUB_APP_TOKEN_<HANDLE>}, and only the seat's own
-	// resolution answers it: runEnvironment, sandboxMCP and seatSpecs read the
-	// seat's values through that resolution, resolveServer and refGap.hold
-	// take what is minted or issued for the seat as one set, and a value
-	// naming the token waits for the app's installation as a minted one waits
-	// for its seal. Every layer, every merge order and every optional_keys
-	// rule is as it was. The operator follows it by writing nothing: the API
-	// refuses every ${NAME} the operator did not write, and the render writes
-	// no ${GITHUB_APP_TOKEN_<HANDLE>}, so no value it renders is one the
-	// engine issues, and each copy below holds for every document it renders.
-	seatAppTokenRead = "v0.1.1-0.20261026223946-d58ab9ddf7af"
 	// toolCredentialsGo is where the engine decides what a value that
 	// resolves to nothing does to a tool server or an executor run.
 	toolCredentialsGo = "internal/engine/toolcredentials.go"
-	// renderCompanyGo is the render's NoProvisioner report.
+	// renderCompanyGo is the render of the company's own blocks.
 	renderCompanyGo = "internal/render/company.go"
 	// renderOptionalGo is the render's start values and its check of an
 	// MCPServer's optionalKeys against the company.
@@ -352,8 +327,6 @@ const (
 	// so no declaration read here showed it, and the windows missed it until
 	// gitLaneRead.
 	gitletRead = "v0.1.1-0.20261025200628-15c2f1a96275"
-	// casTimerRead: casRetry takes its wait from a test seam; production waits are unchanged.
-	casTimerRead = "v0.1.1-0.20261115154517-04e2e48dda3d"
 
 	// gitLaneRead is crewlet/crewlet#298's engine with the estate service's
 	// git lane, on which a node with the gitlet role answers the git reads of
@@ -435,47 +408,12 @@ const (
 	// read again there.
 	clockSkewRead = "v0.1.1-0.20261026011712-cbc031701107"
 
-	// bootStanceRead is crewlet/crewlet#298's engine at the pushed head of
-	// its branch, where every row of this table was compared again: 195 of
-	// the 198 hold there, three of them boot rows whose digests had moved
-	// since they were read, recorded at this version. The other three,
-	// (*Engine).bootSecrets, (*Engine).join and (*Engine).startStateLog, stay
-	// at bootRecoveryRead, crewlet#311 on crewlet's main, which #298's branch
-	// has not merged: at its head bootSecrets is not declared, and join and
-	// startStateLog are the branch's own, so the three rows fail there. They
-	// hold the operator to the engine #298 lands as, which carries #311, and
-	// are read against bootWindows at the head of the branch once it has
-	// taken main in, as is every other row, this version's included. None of
-	// the three recorded here asks the broker anything it did not ask before,
-	// so no window moves and their decision texts stand. A log's start hands
-	// the reading of the log's end it took to the runner paired with where
-	// the runner stands, its checkpoint and the barriers its loop reached
-	// past it ((*statelog.Runner).Stance, read under the runner's own lock),
-	// where it paired the reading with the checkpoint alone
-	// (crewlet/crewlet@19aa26ea1): a value in memory, so the start still
-	// reads its stats, attaches its consumer and verifies its checkpoint, as
-	// (*stateLog).start's row says. The estate service gives the engine
-	// writes a Gitlet node answers for its peers a bound of their own, a slot
-	// each until it is answered (crewlet/crewlet@7468263a7), which estate's
-	// Serve makes as a channel when it builds the one server every lane
-	// answers through: its lanes are registered as they were, one after the
-	// other through the queue's Serve, the two git lanes only beside a git
-	// half, which no pod the operator runs is handed. And a log's state read
-	// notes how many members store the log as the broker reports it
-	// ((*DomainLog).stateInfo, crewlet/crewlet@09db07e30), which decides what
-	// a barrier that did not commit is refused as, and is still one read
-	// through ReadWith. The registered domains, which every loop of the boot
-	// over them multiplies and no digest sees, are the eight the windows
-	// count.
-	bootStanceRead = "v0.1.1-0.20261101062317-46be603c9402"
-
 	// tenLogsRead is crewlet/crewlet#298's engine at the pushed head of its
 	// branch once the branch had taken crewlet's main in
 	// (crewlet/crewlet@ec453fd43), where each of the 116 rows read against
 	// bootWindows was compared again: 104 hold there, and the twelve that
 	// had moved, two of them gone, are read again and recorded at this
-	// version, two of bootStanceRead's three deferred rows among them (the
-	// third, bootSecrets, holds). The registered domains are ten there:
+	// version. The registered domains are ten there:
 	// main brought the chat log and Ask Crewlet's to the branch's eight. No
 	// digest sees that, but two loops of the boot that the windows count read
 	// once for each domain, the admission's read of each log's maintenance
@@ -490,7 +428,12 @@ const (
 	//     a signal on a channel. And (*stateLog).start hands each log's runner
 	//     a hook for its first drain and one for when its loop comes level,
 	//     both run by the loop, never by the boot (crewlet/crewlet@420a7b0fa,
-	//     @9da72601f).
+	//     @9da72601f), and the reading of the log's end it took paired with
+	//     where the runner stands, a value in memory (@19aa26ea1).
+	//   - estate's Serve gives the engine writes a Gitlet node answers for its
+	//     peers a bound of their own, a channel made with the one server that
+	//     every lane answers through (@7468263a7): the lanes are registered as
+	//     they were.
 	//   - attachCoordination floors each seat's fencing epoch above the
 	//     epochs its sandbox runs carry, one listing of the runs and a floor
 	//     for each seat (floorSeatEpochs, crewlet/crewlet@e30315557), under
@@ -525,32 +468,6 @@ const (
 	//     did not answer from one it refused (crewlet/crewlet@387ed35c9).
 	tenLogsRead = "v0.1.1-0.20261102031859-ec453fd43cc8"
 
-	// chatLogRead is crewlet's main at abd826b859, where crewlet#142 merged
-	// Chatlet, the engine's own chat, as a ninth state log every data node
-	// runs, and crewlet#478 merged per-seat integration access. The chat log
-	// is one more in the register, so each step of the boot that reads the
-	// logs one at a time reads one more, as with the Dashboard Assistant's
-	// log before it: the join's listings of the trim floors, one more of them
-	// and one more row in each, and one more log's stats, and the admission's
-	// read of one more maintenance window. dataPodBootSeconds followed it,
-	// counted from dataPodStateLogs, to 1766 seconds before the object store,
-	// where eight logs had taken 1646. Every other boot step it moved reads
-	// what it read: the inbox relay became the live relay, one registration
-	// for every domain's announcements where it was one for the inbox's;
-	// armHistory builds no reader on a node without data, which registered
-	// nothing before either; armPresence times its moves; the join's refusal
-	// names its logs in words; startStateLog and a log's start hand the
-	// seat-claim gate a hook the apply loop calls; createKey marks a write
-	// that went out unanswered; and a boot's handshake, which replaced the
-	// call to admit, is admit alone in the normal mode every engine pod runs
-	// in. A launch now asks the turn's fence again of every refusal it meets,
-	// and classes a refusal of the configuration's, both after every decision
-	// the render copies; a Confluence webhook carries its body's source and
-	// author beside the actor it names as before; and seatCredentialFields
-	// reads one per-kind table that also holds the values only the engine
-	// reads, keeping the same fields a tool server may read.
-	chatLogRead = "v0.1.1-0.20261030170958-abd826b8591e"
-
 	// The engine files most of the bounds on a boot are read from, and the
 	// guide that quotes the windows they add up to.
 	jsprovisionGo     = "internal/jsprovision/jsprovision.go"
@@ -558,6 +475,9 @@ const (
 	jsapiGo           = "internal/jsapi/jsapi.go"
 	jsapiLeaderGo     = "internal/jsapi/leader.go"
 	jsapiListingGo    = "internal/jsapi/listing.go"
+	jsapiNewestGo     = "internal/jsapi/newest.go"
+	jsapiEveryGo      = "internal/jsapi/every.go"
+	jsapiSettingsGo   = "internal/jsapi/settings.go"
 	jsapiWriteGo      = "internal/jsapi/write.go"
 	embeddedGo        = "internal/queue/jetstream/embedded.go"
 	queueContractGo   = "internal/queue/queue.go"
@@ -568,13 +488,16 @@ const (
 	scatterGo         = "internal/queue/jetstream/scatter.go"
 	stateLogGo        = "internal/engine/statelog.go"
 	backendsGo        = "internal/engine/backends.go"
+	filesRecordGo     = "internal/engine/objectbackends.go"
+	filesFollowedGo   = "internal/objstore/whereabouts/whereabouts.go"
+	filesRecordKVGo   = "internal/coord/kv/objectbackends.go"
+	recordClassGo     = "internal/coord/kv/modelrecords.go"
 	leftConsumersGo   = "internal/engine/leftconsumers.go"
 	walkGo            = "internal/coord/kv/walk.go"
 	positionsGo       = "internal/coord/kv/positions.go"
 	fleetGo           = "internal/coord/kv/fleet.go"
-	casLineGo         = "internal/coord/kv/casline.go"
 	settleGo          = "internal/coord/kv/settle.go"
-	bucketWatchGo     = "internal/coord/kv/bucketwatch.go"
+	leaderCopyGo      = "internal/coord/kv/leaderpass.go"
 	harnessPendingGo  = "internal/coord/kv/harnesspending.go"
 	coordValuesGo     = "internal/coord/values.go"
 	natsObjGo         = "internal/objstore/natsobj/natsobj.go"
@@ -593,10 +516,6 @@ const (
 	// designs alone.
 	kindSummariesRead = "v0.1.1-0.20261224175518-c34d7b063d0e"
 
-	// seatAccessRead is the engine of per-seat integration access, which
-	// stores each seat's access at each vendor in the vendor's own terms
-	// and refuses a level outside the vendor's fixed set.
-	seatAccessRead = "v0.1.1-0.20261030031001-d520e92d60f7"
 	// entryRulesRead is crewlet#534's engine, read on crewlet's main where it
 	// merged (1ecc48d5ca), which holds an MCP server's name, tool prefix, url
 	// and value keys to what every client can use. sandboxMCP gives no box a
@@ -617,21 +536,13 @@ const (
 	// seat through one grant on its entry (ADR-0076). mcp_servers[].access
 	// absent reaches every agent seat, and written reaches the seats it names,
 	// a unit standing for every agent seat beneath it at any depth
-	// (placeSeats); a server reading a vendor's per-seat credential reaches
-	// the seats on at that integration's lane instead (markAccessLanes), and
-	// refuses access (MCPServer.Reach). Grants is Reach on a server that is on,
+	// (placeSeats). Grants is Reach on a server that is on,
 	// so a per-seat server starts a child for every agent seat it reaches,
 	// whether or not the seat holds an mcp_env block for it (seatSpecs, which
 	// asks Grants, is unchanged), and sandboxMCP gives a box only a server its
 	// seat is granted. The render follows it: markStarted starts a seat's
 	// instance and box by reaches, and the API's access renders the grant.
 	mcpAccessRead = "v0.1.1-0.20261102112847-60028e53a804"
-	// moduleLanesRead is crewlet/crewlet#3767's engine, read at its merge
-	// (0456a4a643), where a seat's lanes are Crewlet's own and then the
-	// connections of installed modules the seat names. The render writes none of
-	// those, and a server reading a vendor's per-seat credential is granted by
-	// Crewlet's own lanes alone, so whom the render finds it reaches still holds.
-	moduleLanesRead = "v0.1.1-0.20261227014222-0456a4a6430e"
 	// mcpAccessGo is where the engine decides whom a tool server reaches.
 	mcpAccessGo = "internal/config/mcpaccess.go"
 	// toolApprovalRead is crewlet/crewlet#591's engine, read on crewlet's main
@@ -694,15 +605,6 @@ const (
 	// the box (homePaths), none of them in the run's sign-in, so no verdict
 	// the operator copies moves.
 	digitaloceanRead = "v0.1.1-0.20261103231155-e49a3efa1c55"
-	// subjectsSinceRead is crewlet/crewlet#848's engine, read on crewlet's
-	// main where it merged (f874e2a254). The page loop of (*Leader).Subjects
-	// moved unchanged into (*Leader).SubjectsSince, which also answers the
-	// stream's last sequence as the leader stated it on the listing's first
-	// page; Subjects calls it and drops that sequence. A listing of a
-	// stream's subjects still asks its leader a page at a time, each page held
-	// to the reader's bound, the client's DefaultTimeout, and makes no request
-	// more than the windows count for one.
-	subjectsSinceRead = "v0.1.1-0.20261109034042-f874e2a254d0"
 	// writeCrossingRead is crewlet/crewlet#1092's engine, read at the head of
 	// its branch (c4d05adf36) before that change merged, where every boot row
 	// it moved, and every row that counts a write, was read again against the
@@ -786,7 +688,7 @@ const (
 	// three crossings of its key, its value and kvHeaderBytes at the object
 	// store's floor, so the agreement of the object store's record on a seat
 	// pod's boot is still given 0.81 s of crossings on the event stream and at
-	// most 7.64 s on S3 (seatPodNATSRecordSeconds, seatPodS3RecordSeconds),
+	// most 7.64 s on S3 (seatPodRecordSeconds),
 	// and a data pod's writes still cross nothing. sendCrossing, which that
 	// budget now rests on, is read for the first time. The figure derived from
 	// it for a run's record (Reach.valueCrossing, coord.MaxValueCrossing) and
@@ -910,18 +812,6 @@ const (
 	// coordination buckets' window, is still read at the term, so no window
 	// moves.
 	everyKeyClassedRead = "v0.1.1-0.20261124190629-9a7d58ce1cd0"
-	// releaseTrainRead is crewlet's release train of crewlet/crewlet#2138,
-	// #2142, #2144 and #2146, read at the head of its branch (d5269c8e26)
-	// before it merged. The positions register gains a class for each
-	// person's Ask Crewlet instructions (#2146), held to
-	// coord.MaxAssistantInstructionsRecordBytes (8,448 bytes, under a small
-	// value) and read deciding. A person's question reads them, never a boot,
-	// so every key a boot lists is still a small class read at the term and
-	// no window moves. #2144 names each growth shape's pattern as a constant
-	// the dashboard reads too, every pattern as it was: each compiled shape
-	// is read again, and its pattern's constant for the first time, since
-	// the shape's digest no longer covers it.
-	releaseTrainRead = "v0.1.1-0.20261125162951-d5269c8e267c"
 	// bodyClassKeyedRead is crewlet/crewlet#2074's engine as it merged
 	// (2c0d5a546e): the config bucket files an activation's bodies under
 	// coord.BodyClass, its holding declaring "body.>" for them where it
@@ -1045,32 +935,10 @@ const (
 	// and give take and give back, are named by what they hold (memory, not
 	// data or space). What either does is unchanged, so no operator copy moves.
 	rebuildRoomFieldsRead = "v0.1.1-0.20261220212530-cd72c2ba7224"
-	// toolBindingGo is where the engine names the seat credential kinds.
-	toolBindingGo = "internal/config/toolbinding.go"
-	// googleCloudRead is crewlet's Google Cloud integration, read on crewlet's
-	// main where crewlet/crewlet#645 merged (992ae3f944), after #641, #632, #631
-	// and #643: each agent seat's own service account, granted its level on the
-	// projects it names, with an access token the engine issues at use and seals
-	// nowhere. Google Cloud joins the lanes and the seat credential kinds, whose
-	// one field, ACCESS_TOKEN, a tool server reads. The shapes the API's patterns
-	// copy are compiled at first use there, their patterns unchanged.
-	googleCloudRead = "v0.1.1-0.20261104035040-992ae3f94420"
-	// oauthClientRead is the engine at a9860da817 (crewlet/crewlet#1873), where
-	// a Google OAuth client's ID was read first.
-	oauthClientRead = "v0.1.1-0.20261122121850-a9860da8174f"
-	// googlePlayRead is crewlet's Google Play integration, read on crewlet's main
-	// at the same merge (crewlet/crewlet#1865): each agent seat reaches the
-	// company's apps as its own Google growth identity, at one of three levels.
-	// Google Play joins the lanes, and a seat on at it names an app, as every
-	// growth lane's does.
-	googlePlayRead = "v0.1.1-0.20261122154439-839759fe422c"
-	// googleSignInRead is crewlet/crewlet#2142's engine, read at the head of
-	// its branch (76e2d26583) before it merged: google_cloud names
-	// sign_in_client, the one OAuth client every Google sign-in is made as,
-	// which a product's own oauth overrides for that product, so an
-	// Integration's oauth is optional and the Google Cloud Integration's
-	// signInClient maps onto sign_in_client.
-	googleSignInRead = "v0.1.1-0.20261125110529-76e2d265830e"
+	// growthCapsRead is the engine at 839759fe42 (crewlet/crewlet#1894), where the
+	// rules over a block's spending caps and the shapes of an amount and a
+	// currency were read.
+	growthCapsRead = "v0.1.1-0.20261122154439-839759fe422c"
 	// orgLimitsGo is where the engine resolves what the limits on the way
 	// down to a seat hold each server to, and mcpLimitsGo where it refuses
 	// a limit, and a sandbox listing a limit holds back.
@@ -1087,37 +955,13 @@ const (
 	renderEnumsGo = "internal/render/enums.go"
 	// commonTypesGo is the API's shared types and condition reasons.
 	commonTypesGo = "api/v1alpha1/common_types.go"
-	// googleCloudGo is where the engine states Google Cloud's levels and the
-	// shapes of its provider and a project ID, and integrationTypesGo the API
-	// that copies them as an Integration's provider and identity project.
-	googleCloudGo      = "internal/config/googlecloud.go"
+	// integrationTypesGo is the Integration API.
 	integrationTypesGo = "api/v1alpha1/integration_types.go"
-	// googleSignInGo is where the engine states the shape of an OAuth client ID
-	// and what an OAuth client needs.
-	googleSignInGo = "internal/config/googlesignin.go"
-	// growthRead is crewlet's growth framework, read on crewlet's main at
-	// 23fac08c10: the levels every growth lane's seat holds.
-	growthRead    = "v0.1.1-0.20261121190018-23fac08c105f"
+	// growthGo is where the engine holds a connection's spending caps to their
+	// rules, and growthMoneyGo where it states the shapes of an amount and a
+	// currency.
 	growthGo      = "internal/config/growth.go"
-	growthClassGo = "internal/growth/class.go"
 	growthMoneyGo = "internal/growth/money.go"
-	// metaAdsRead is crewlet's Meta Ads integration, read on crewlet's main at
-	// a9860da817, the merge that lands it (crewlet/crewlet#1851): the meta_ads
-	// block and seat lane,
-	// whose agents must name ad accounts. It joins the lanes and no seat
-	// credential kind, since the engine makes every call. Its seat levels are
-	// every growth lane's, its spend caps the growth framework's, whose shapes
-	// growthMoneyGo states, and its ad accounts Meta's act_ and digits, bare
-	// digits read as act_ and them. The tokens it renews are sealed under
-	// growth/, a namespace of the engine's own, which no name of the operator's
-	// (K8S_ and no slash) can enter.
-	metaAdsRead = "v0.1.1-0.20261122121850-a9860da8174f"
-	metaAdsGo   = "internal/config/metaads.go"
-	// metaAdsIdentityRead is crewlet/crewlet#1961, which gives a Meta Ads
-	// agent its own system user, made with the business's Admin system
-	// user's token: a new credential position the block holds only beside
-	// its business ID, which the API's CEL copies.
-	metaAdsIdentityRead = "v0.1.1-0.20261123035210-18ce07e49e1b"
 	// answerBudgetRead is crewlet's main at 293cfc9978, after crewlet/crewlet#1845
 	// held every payload answer to one node-wide byte budget: each answerer
 	// acquires inside the answer it registers, and every registration below
@@ -1136,13 +980,6 @@ const (
 	// boot. The data pod's floors go to 1852 and 1992 s, a seat pod's to 1274
 	// and 1331 s.
 	metadataTermRead = "v0.1.1-0.20261210053455-aed65f968c5b"
-	// multiFilterPassRead is crewlet's main at 6a3341bc59, after
-	// crewlet/crewlet#2504 let one pass read several classes of a bucket: one
-	// key-index read and one consumer for every filter. A pass over one filter,
-	// the positions register's walk the boot windows count, makes the requests
-	// it made before (the same index read, the bucket's own watch, the same
-	// quiet), so no window moves.
-	multiFilterPassRead = "v0.1.1-0.20261210074530-6a3341bc59a0"
 	// keptGuardRead is crewlet's main at aed65f968c, where crewlet/crewlet#2232
 	// (first read at its branch's head, 4278057b57) and #2484 have merged: a
 	// signed write's id is kept in the node's own file, so the estate service
@@ -1203,11 +1040,6 @@ const (
 	// nothing sends, which the engine's dry run reports on the MCPServer
 	// (TestContractAccessRefusalsReachTheirObject).
 	orgKeyRead = "v0.1.1-0.20261124222823-a3092c9f35da"
-	// googlePlayGo is where the engine states the shape of a Google Play app,
-	// developer account and reports bucket, growthGo the shared rules over a
-	// growth block's spending caps, growthMoneyGo the shapes of an amount and a
-	// currency, and growthClassGo the levels every growth lane's seat holds.
-	googlePlayGo = "internal/config/googleplay.go"
 	// nativeLibRead is crewlet/crewlet#2970's engine, read at the head of its
 	// branch (e587563ecc), where the lock on the store's native library is the
 	// kernel's: freed however its holder ends, where a container killed while
@@ -1215,15 +1047,6 @@ const (
 	// its caller's bound, tursoPrepareTimeout's minute as before, so each boot
 	// window counts that minute.
 	nativeLibRead = "v0.1.1-0.20261222004444-e587563eccea"
-	// smallClassesRead is the engine at 27b66f6bb8ec, where two declarations
-	// are read again and recorded at this version:
-	//   - positionsHolding declares two more classes of the positions
-	//     register, each a small value. Every key a boot lists is still of a
-	//     small class, so no boot window the operator counts moves.
-	//   - (*GoogleOAuthClient).validate also checks the shape of a project
-	//     the client names, which is optional. The API states no project, and
-	//     client_id and client_secret are required as before.
-	smallClassesRead = "v0.1.1-0.20261201182047-27b66f6bb8ec"
 	// founderRead is the engine the founder seed's render was written
 	// against: the link secret's shape, which the engine checks only when the
 	// link is redeemed, so no contract test can show it at start.
@@ -1290,24 +1113,25 @@ const (
 	// kubeBoxName names every box pod box- and 12 lowercase hexadecimal
 	// digits, and the engine execs into a pod it reached by such a name alone.
 	boxExecRead = "v0.1.1-0.20261209064243-10adb8555a05"
-	// noDatadogRead is where Lanes, SeatCredentialKinds and seatFields lose
-	// Datadog, an installed module since, as Expo was before it, with the Seat
-	// and Integration fields that copied it; and where resolveServer hands a
-	// tool server its own values and the seat's alone.
-	noDatadogRead = "v0.1.1-0.20261227134900-21d3643a5297"
-	// noScalewayRead is where scopeRequiredLanes loses Scaleway, an installed
-	// module since.
-	noScalewayRead = "v0.1.1-0.20261227195042-fd688749d7d1"
-	// noAWSRead is where Lanes loses AWS too, an installed module since, and
-	// seatSpecs and boxHolds the server whose requests the engine signed with
-	// a seat's session.
+	// noAWSRead is where seatSpecs and boxHolds lose the server whose requests
+	// the engine signed with a seat's session, AWS being an installed module
+	// since.
 	noAWSRead = "v0.1.1-0.20261228092245-a1fb5e4b70f2"
-	// noGitHubRead is where Lanes and SeatCredentialKinds lose GitHub, an
-	// installed module since, and seatFields the values of a seat's app.
+	// noGitHubRead is where no key of a tool server's values is one that GitHub's
+	// app fills, GitHub being an installed module since.
 	noGitHubRead = "v0.1.1-0.20261228100811-da81003f9646"
-	// noSlackRead is where Lanes, SeatCredentialKinds and SeatFields lose Slack,
-	// an installed module there.
-	noSlackRead = "v0.1.1-0.20261228192138-2d2d5e4377df"
+	// noMetaAdsRead is where Lanes loses Meta Ads, an installed module since as
+	// Google Play, AdMob and AdSense are, and SeatScopeRequired asks
+	// scopeRequiredLanes alone.
+	noMetaAdsRead = "v0.1.1-0.20261228220520-7f6a1a1d4e2f"
+	// noGoogleCloudRead is where Lanes and scopeRequiredLanes lose Google Cloud,
+	// an installed module since.
+	noGoogleCloudRead = "v0.1.1-0.20261229024346-fdb4e3ffd1b6"
+	// noAtlassianRead is where Lanes loses Jira and Confluence, products of an
+	// installed module since, and with them goes a tool server's value that is a
+	// seat's credential at a vendor: Reach grants every server by its access,
+	// and resolveServer lays a seat's block over the server's own values alone.
+	noAtlassianRead = "v0.1.1-0.20261229110121-614c885fd385"
 	// fleetSettingsRead is crewlet/crewlet#3988's engine, where an administrator of
 	// a company sets the streams' copies and the event age for all its nodes. A boot
 	// reads both before it makes its streams, under the ceiling that those are made
@@ -1329,6 +1153,58 @@ const (
 	//   - New ends with startRoutedDirectory: raising the bucket went on beside the
 	//     boot and was counted by no window.
 	fleetSizesRead = "v0.1.1-0.20261228125213-6903c87a2ef2"
+	// nodeRemovalRead is crewlet/crewlet#4137's engine, where one request removes a
+	// node from the fleet, which stays down from then on. No boot window moves:
+	//   - whether the node was removed is asked before it makes its streams, under
+	//     the ceiling that those are made under and that the windows count whole;
+	//   - its broker is started by Join, which asks nothing more and starts no server
+	//     over unless that is a member of a cluster, as no pod's is;
+	//   - what it says of itself names its roles, which it reads nowhere, and
+	//     positionsHolding declares removals where it declared retirements, both
+	//     small values.
+	nodeRemovalRead = "v0.1.1-0.20261229000507-d1938806af6e"
+	// filesRecordRead is crewlet/crewlet#4164's engine, where the fleet's record
+	// of its object store says where the company's files are: the store that new
+	// ones go into, and any other that still holds some, each by the settings
+	// that say which one it is.
+	//   - AgreeObjectBackend created the record or read it back. agreeObjects
+	//     reads it first, creates it only where nobody has, and reads it again
+	//     where another node came first: 5 s more, so a data pod's floors go to
+	//     1848 and 1988 s, and a seat pod's to 1304 and 1358 s;
+	//   - its tries are recordTries now, no longer casRetry's attempts, and still
+	//     a boot meets one;
+	//   - it lies in the positions register and no longer in the objects bucket,
+	//     both of which hold a small value (positionsHolding);
+	//   - the engine holds the settings to 5 KiB (MaxObjectBackendBytes), so the
+	//     record's crossings on S3 are at most 4.49 s where they were 7.78;
+	//   - settledBucket.update hands its publish to settledBucket.write, which
+	//     another write is conditioned with too, one that no boot makes.
+	filesRecordRead = "v0.1.1-0.20261229032505-f550adc4faf0"
+	// filesFollowedRead is crewlet/crewlet#4188's engine, where a node goes by the
+	// fleet's record of where the company's files are for as long as it runs. No
+	// boot window moves:
+	//   - openObjects hands the record to whereabouts.Open. That opens the store
+	//     that new files go into by what openObjects did itself (openObjectStore
+	//     now), and beside it any other that the record names, for ten seconds at
+	//     most (startWait), less than the windows count for either kind of store;
+	//   - startObjects takes the start's context for what follows the record from
+	//     then on, and the start waits for none of that.
+	filesFollowedRead = "v0.1.1-0.20261229090521-d4c980e09846"
+	// filesToldRead is crewlet/crewlet#4221's engine, with #4219 before it, where the
+	// fleet's record can say that every node is told of the store it names, which a
+	// node then opens whatever its own file says. No boot window moves:
+	//   - openObjectStore only says which of three it is: the broker's bucket
+	//     (openBrokerBucket, under the ceiling openObjectStore set itself), the S3
+	//     bucket of the node's own file, or one that every node is told of
+	//     (openToldBucket). For that one a start reads two credentials from the
+	//     coordination store first, both under one LookupBudget of 30 s
+	//     (bucketKeys.read). No window counts it: nothing in this engine tells a fleet
+	//     of a store yet;
+	//   - openBucketOn and openBucket are the one call that opens either kind, which
+	//     openObjectStore made itself;
+	//   - a restore asks for the broker's limit too, so what bounds that read is
+	//     storageAsked.budget, which (*Queue).budget hands the queue's own client.
+	filesToldRead = "v0.1.1-0.20261229132647-357298961282"
 	// fleetStampsRead is crewlet/crewlet#2519's head, where the tool bridge's
 	// Build and BuildOtelReceiver each take the fleet's clock their tokens are
 	// minted and judged by (crewlet's internal/fleettime): it changes no
@@ -1473,19 +1349,6 @@ const (
 	// backups there as free, for they go as it fills. That is one statfs as before
 	// and a directory read, and asks the network nothing, so no window moves.
 	ownBackupsRead = "v0.1.1-0.20261222215346-8910cef228ba"
-	// backupCopiesRead is crewlet/crewlet#3164's engine, where a data node copies
-	// its backups to a bucket. openObjects takes the files' bucket from
-	// bucketConfig, which both buckets' clients are opened with, and sets the
-	// same fields with the same bounds: what it asks at boot does not move. The
-	// backups' own bucket is opened beside the schedule, and no boot waits for it.
-	backupCopiesRead = "v0.1.1-0.20261222221910-18db60ee4687"
-	// trimmedSinceRead is crewlet/crewlet#3147's engine, where the trim says when
-	// the newest record it removed was stored. Verifying a checkpoint of the
-	// usage log can also read that, the trim's row, and that is not the log
-	// started last, the one whose verification dataPodBootSeconds counts.
-	// A log's stats also say how old its first record is, from the one answer
-	// they read. So no window moves.
-	trimmedSinceRead = "v0.1.1-0.20261223001223-1f65816a4bd9"
 	// lateRowsRead is crewlet/crewlet#3154's engine, where a node that a peer's
 	// reanchor passed asks the donors whether they hold its newest records, in
 	// the ask and the answer a join had already. Before it asks, it reads off
@@ -1574,12 +1437,6 @@ const (
 	// older one, for each log re-anchored since. dataPodJoinSeconds says why it
 	// is not counted. So no window moves.
 	ownReanchorRead = "v0.1.1-0.20261223141025-8d3bed416954"
-	// usageGapRead is the engine of crewlet/crewlet#3485, where a node waits for usage
-	// days the trim removed. The join (replayable) takes what age may have removed from
-	// the instant beside each log's checkpoint, in the read of that row it made anyway,
-	// and asks no artefact to cover a usage record a newer one replaced. The floors it
-	// judges by are the ones it read already. So no window moves.
-	usageGapRead = "v0.1.1-0.20261225003614-136367f0dcdd"
 	// peopleToldRead is crewlet/crewlet#3320's engine, read at its merge
 	// (63a1988b16), where a person is told on their own devices what comes to
 	// wait on them. armPresence also starts every node's listener for who is
@@ -1672,13 +1529,6 @@ const (
 	// below one answer at a time, then one subscription and one flush. No pod has
 	// a stand-in, since its kubelet starts the engine again. No boot window moves.
 	failedOrdersRead = "v0.1.1-0.20261225040139-bddeab3c1d50"
-	// keptUsageDaysRead is crewlet/crewlet#3510's engine, read at its merge
-	// (1010e727ce), where a node keeps the usage days only its rows hold and puts them
-	// back on the log. The join copies them into the node's own file once a peer's
-	// snapshot is in hand and before it replaces the rows, and a log's start hands the
-	// runner the same for a log that lost records, which its loop runs. Both read the
-	// node's own databases alone. So no window moves.
-	keptUsageDaysRead = "v0.1.1-0.20261225050830-1010e727cebd"
 	// leftConsumersRead is crewlet/crewlet#3656's engine, read at the head of its
 	// branch (46f1242d53), where a consumer that a node makes for itself alone says
 	// whose it is, and each start has the broker remove what the node's earlier
@@ -1727,24 +1577,6 @@ const (
 	// adds the log's word on each reference nothing answered for, as it had it before.
 	// What is expanded, from where and before what is the same.
 	nodeSettingsRead = "v0.1.1-0.20261226145457-6185052a936f"
-	// replacedDatabaseRead is crewlet/crewlet#3729's engine, read at its merge (5beb30b0d3),
-	// where a node whose database was replaced re-anchors a log. Whose generation counts
-	// still asks whether this node may go past each other node ahead (goneOn), which reads
-	// that node's row by its key and the log for its records. A lone data node has no other
-	// to ask about and returns before any of it, and a log's start hands the runner the
-	// question, which its loop asks, never the boot. Both calls lost an argument that was
-	// always 0. So no window moves.
-	replacedDatabaseRead = "v0.1.1-0.20261226210850-5beb30b0d37a"
-	// chatSendersRead is crewlet/crewlet#3828's engine, read at its merge (1ebb79264a),
-	// where who a chat message comes from is read off another data node while this one's
-	// copy of the accounts is out of service:
-	//   - startCore hands the party registry the directory that asks so, and asks it
-	//     nothing. The first registry is built with the company, once the engine has
-	//     recovered, which is past the window.
-	//   - (*stateLog).start reads which record its rows lack as it builds the runner: one
-	//     read of the node's own database, inside the recovery's seconds as each such read.
-	// So no boot window moves.
-	chatSendersRead = "v0.1.1-0.20261227051341-1ebb79264a69"
 	// nodeLogRead is crewlet/crewlet#3876's engine, read at its merge (893f2014ef),
 	// where every node keeps a copy of its own log beside its store.
 	nodeLogRead = "v0.1.1-0.20261227131922-893f2014ef2b"
@@ -1790,6 +1622,89 @@ const (
 	//     client that answers requests itself, a test's, is asked instead of it.
 	// So no boot window moves.
 	decodedOnceRead = "v0.1.1-0.20261228180428-279d07a6ff7b"
+	// readFurtherRead is the engine of crewlet/crewlet#3967 as merged (854dadfe11),
+	// where a node remembers how far it had read each log and refuses one that ends before
+	// that, until an operator decides:
+	//   - startStateLog reads what the node's own database, its row in the coordination
+	//     store and its newest snapshot's manifest say of that, once it has joined and
+	//     under the consumers' ceiling, which now begins before that read.
+	//   - (*stateLog).start judges each log by it before it verifies the checkpoint, with
+	//     four reads of the broker at most, under the same ceiling.
+	//   - join hands what an installation needs to one function, which the way back to the
+	//     node's own snapshot shares, and does what it did. It still keeps the usage days
+	//     only its rows hold (crewlet/crewlet#3510) by its own databases alone.
+	// So no boot window moves.
+	readFurtherRead = "v0.1.1-0.20261229040012-854dadfe119c"
+	// leadersCopyRead is the engine of crewlet/crewlet#4035 as merged (6dc3b8d37d),
+	// where a listing of a bucket's keys reads the stream leader's own copy:
+	//   - A listing is a pass over that copy ((*Leader).Newest) and no watch. Its consumer
+	//     is asked for once, within the term of one its maker alone reads, and each word
+	//     from it is waited for within the quiet of its keys.
+	//   - A pass always shows that its copy is whole, so one over a single row waits for two
+	//     words: the row, and the bucket's newest message or a heartbeat.
+	//   - A pass that does not come to its end is thrown away, where it was ended at its
+	//     quiet and what it had not delivered read by key. Another is made, on a key index
+	//     of its own. A bucket of a company has one copy, on its one data pod, so three
+	//     are made at most, and after them each key is read by itself.
+	// So a listing of the positions register costs 140 s where it cost 45 (three passes of
+	// 45 s, and its one row read by its key), and the data pod's floors go to 1943 and
+	// 2083 s. A seat pod's stay at 1304 and 1358 s: its boot lists the standing of the
+	// sandbox runs alone, inside the coordination buckets' window. No step a window counts
+	// waits for a watch now, so how a watch is made is read here no more.
+	leadersCopyRead = "v0.1.1-0.20261229131254-6dc3b8d37de1"
+	// unreadRowRead is the engine of crewlet/crewlet#3904's first change, read on its
+	// branch (c3ff7fe8f0), where a node starts beside a row of the fleet's positions that
+	// it can't read, which ended the start before:
+	//   - replayable lists the positions once, as it did, and takes the rows that read.
+	//     For another node's row that can't be read it asks each log whether that node was
+	//     readmitted since this one last read it, if ever, and goes by where it stood then.
+	//     It still takes what age may have removed from the read of each log's
+	//     checkpoint it made anyway (crewlet/crewlet#3485).
+	//   - fleetGenerations asks a log more only beside a row that can't be read: its
+	//     stats, and who opened its generations. Whether this node may go past another
+	//     node ahead it asks as it did (crewlet/crewlet#3729), and a lone data node
+	//     has no other to ask about.
+	//   - A log's stats also say when its last record was stored, from the one answer
+	//     they read, as they say how old its first is (crewlet/crewlet#3147). Verifying
+	//     a checkpoint of the usage log can still read the trim's row too, and that is not
+	//     the log started last, the one whose verification dataPodBootSeconds counts.
+	//   - startStateLog reads what the node's own database keeps of the others' rows, before
+	//     it joins, and asks nobody for it.
+	// dataPodJoinSeconds says why what is asked beside such a row is not counted. So no
+	// window moves.
+	unreadRowRead = "v0.1.1-0.20261229144553-c3ff7fe8f092"
+	// everyLogAtOnceRead is the engine of crewlet/crewlet#4052, read on its branch
+	// (56a44269bd), where a member that wrongly knows no leader of a stream no longer
+	// answers for it, and one log's silence no longer holds the others up:
+	//   - A leader request refused for want of a leader is put once more, where every
+	//     member's answer comes back (heard), inside the bounds it had.
+	//   - What a stream is set to is asked of its leader, and a member's word taken where
+	//     the stream has none (SettingsOf, SettledSettings). The object store's step and a
+	//     coordination bucket's facts read that now, at the lookup ceiling and the
+	//     read-back window they had: a member's word can only end a question sooner.
+	//   - Settings are changed by what the leader said right before (ChangeSettings), a
+	//     lookup and then the topology's budget. boundBucket's row has the sum.
+	//   - A log's state is asked of its leader, at the ceiling it had ((*Leader).Info).
+	//   - The join asks every log at once which generation it is on (fleetGenerations).
+	// So no window moves.
+	everyLogAtOnceRead = "v0.1.1-0.20261229205455-56a44269bd28"
+	// filesMovedRead is crewlet/crewlet#4272's engine, where an administrator of a
+	// company moves its files to a bucket, or back onto the event stream, with one
+	// request while it works. So any fleet may be told of a store now, whatever its
+	// class names, and both windows count the longer of the object store's two
+	// steps, an S3 bucket's: its two credentials read under one LookupBudget, which
+	// no window counted, and its probe, 270 s in all. A data pod's floor goes to
+	// 2113 s and a seat pod's to 1388 s.
+	//   - openToldBucket reads the credentials by toldBucket, which the check of such
+	//     a request shares;
+	//   - positionsHolding declares two small classes more, how far the files have come and
+	//     which marks a company's collector left in its store (crewlet/crewlet#4302), and
+	//     no boot reads either;
+	//   - answerForNode hands over what a node says of the files where it takes no more
+	//     work, and asks nothing for it;
+	//   - what moves the files is started beside the collector, and the start waits
+	//     for none of it.
+	filesMovedRead = "v0.1.1-0.20261229233745-5ad2d15f1585"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -1809,14 +1724,9 @@ const (
 	maintenanceModeGo = "internal/engine/maintenance_mode.go"
 )
 
-// seatAccess is every operator file that copies a vendor's fixed set of what
-// a seat may hold: the Seat API, which offers and refuses it, the render,
-// which writes it in the vendor's identifiers, and the guide that lists it.
 // keptBoxesCopies are the operator files that render the kept boxes' budget
 // from an engine pod's sandboxes limit, or say how.
 var keptBoxesCopies = []string{"internal/render/keptboxes.go", engineClassGo, runtimeMd}
-
-var seatAccess = []string{seatTypesGo, "internal/render/org.go", renderEnumsGo, integrationsMd}
 
 // adr0008Md is the record of where a seat's executor runs, and
 // credentialsConceptMd the page that says what reaches an engine pod and a
@@ -1886,17 +1796,6 @@ var addressCopies = []string{addressGo, companyTypesGo, engineClassGo, companyEx
 // holds a data pod back on it, the EngineClass API's spec.signIn, which says
 // so, and the guide that tells a platform when to acknowledge it.
 var signInPosture = []string{bootstrapGo, engineClassGo, "docs/guides/people.md"}
-
-// atlassianAccount is every operator file that copies which deployment the
-// company's Jira and Confluence are on, and what names a person there: the
-// render's report on a Seat's atlassianAccount, and the guide that tells a
-// person which value to give.
-var atlassianAccount = []string{contactGo, seatTypesGo, integrationsMd}
-
-// cloudIDGateway is every operator file that copies which gateway a cloud_id
-// is read through: those of atlassianAccount, to which a product named by
-// one is on Cloud, and the Integration API, which says whose gateway it is.
-var cloudIDGateway = append([]string{integrationTypesGo}, atlassianAccount...)
 
 // credentialNames is every operator file that copies how the engine reads a
 // credential's name: the API's rules that read one (the LLMProvider and
@@ -2118,24 +2017,19 @@ var bootWindows = []string{
 // and its cells (TestContractEngineRefusesWhatItHolds), what it applies and
 // the catalogue every document writes (TestContractDirectCell), the sign-in a
 // provider's settings give it (test/crd's TestHarnessSignInFollowsTheEngine),
-// the deployment its validation reads a
-// Jira or Confluence address on (TestContractAtlassianDeploymentIsTheEngines),
-// and the lists TestExecutorHarnessesFollowTheEngineSource,
-// TestAtlassianDeploymentFollowsTheEngineSource and
+// and the lists TestExecutorHarnessesFollowTheEngineSource and
 // TestCredentialNameFollowsTheEngineSource read.
 //
 // Two decide what a value that resolves to nothing costs a seat:
 // runEnvironment, which lays a run's environment and leaves out a key the
 // layer that wins declares optional, and refGap.hold, which waits for a value
-// a provisioning pass mints for the seat whatever the declaration says. The
-// render's start values and its NoProvisioner report copy them; what a
-// tool server is started with is shown by a running engine instead
-// (TestContractAnOptionalKeyIsLeftOut). Which values each instance of a tool
+// the engine issues the seat whatever the declaration says. The render's start
+// values copy them; what a tool server is started with is shown by a running
+// engine instead (TestContractAnOptionalKeyIsLeftOut). Which values each instance of a tool
 // server is started with, which the render's StartValue.Started copies and the
-// config reconciler reports an empty value by, is decided by eight more:
+// config reconciler reports an empty value by, is decided by seven more:
 // startSharedServers, seatSpecs and Grants (which instances run, the company's
-// and the seats'), Reach with the seat facts it reads, placeSeats (the units a
-// seat sits in) and markAccessLanes (the integrations it is on at), which
+// and the seats'), Reach and placeSeats (the units a seat sits in), which
 // decide whom a server reaches, inheritMCPEnv (a unit's block under its
 // members') and sandboxMCP (an executor's box), which gives no box a server
 // not every tool of which runs at allow (MCPToolPolicy.AllowsEveryTool), a
@@ -2160,21 +2054,6 @@ var bootWindows = []string{
 // once its waits are over (launchGiven, launchValues). The rest are the direct cell's: where a direct box lives
 // (NewLocal, BoxRoot, DefaultBoxRoot, localOptions) and what of the pod's
 // environment it is given (childEnv, PassthroughEnv).
-//
-// The Atlassian ones are the chain from a company's Jira or Confluence block
-// to the deployment the engine's clients for it run on, which it shows only
-// when it connects: the address a client reads (jiraBaseURL,
-// confluenceBaseURL, ResolvedBaseURL, BaseURL, atlassianGatewayURL, Gateway),
-// the company's declaration (Declared) and the rule (DeploymentOf, Of and
-// what Of calls). Which declaration each of the engine's many constructions
-// of a client is handed is not read here: Crewlet's
-// TestEveryAtlassianClientIsGivenTheCompanysDeclaration requires every one to
-// name it, and its validation, which
-// TestContractAtlassianDeploymentIsTheEngines holds, reads an address by the
-// same rule with the same declaration. Nor is startConfluence, which reads
-// BaseURL over a copy of the block it resolves itself rather than through
-// confluenceBaseURL, since everything else it does would make every change to
-// its wiring a read.
 //
 // externalLoopback and the ExternalBase it reads are a decision the engine
 // shows without a run: `crewlet validate` refuses an optional second factor limit off loopback,
@@ -2216,9 +2095,9 @@ var bootWindows = []string{
 // boot's read of the company's secrets, which waits out a store that does not
 // answer for as long as the boot lives, as the pages that say what a boot
 // does after /health answers 200 state. One more is a wait the engine bounds
-// by no time, which the windows count as a boot meets it: the agreement of
-// the object store's fleet record, bounded by a number of attempts
-// (casRetry, fleetCASAttempts), counted at the one attempt a boot meets
+// by no time, which the windows count as a boot meets it: the writing of the
+// fleet's record of where the company's files are (agreeObjects), bounded by
+// a number of tries (recordTries), counted at the one try a boot meets
 // unless someone removes the record meanwhile. How long a read a step makes
 // may wait is read down to the function that bounds it, for every read the
 // engine asks again while nobody answers it (hedge): ReadBoundedWith holds
@@ -2227,14 +2106,17 @@ var bootWindows = []string{
 // DefaultTimeout ((*Leader).get, ask, askTimed and the askWith both ask
 // through, NewLeader), the request term every client the engine builds is
 // given (RequestTerm, API.Client), as are the pages of a pass's key index
-// (keysUnder, (*Leader).Subjects, page, sorted) and the broker's limit read
-// ((*Queue).budget); a leader read of a key of a small class, which every
-// leader read the windows count is, carries no arrival (NewLeader,
-// newLeaderReader, (*leaderReader).leaderFor), and of the classes a boot
+// (keysUnder, (*Leader).Index, sorted, (*Leader).subjectsPage,
+// (*Leader).answerTo) and the broker's limit read (storageAsked.budget); a
+// leader read of a key of a small class, which every leader read the windows
+// count is, carries no arrival (NewLeader, newLeaderReader,
+// (*leaderReader).leaderFor), and of the classes a boot
 // reads before /health answers 200, the one declared large, a sandbox run's
 // value, it reads only inside the coordination buckets' window. A read of a
-// log's state is handed Lookup itself (ReadWith, with the queue's timing,
-// (*Queue).provisioning and Clustered.Timing), and a read of its record
+// log's state is held to Lookup itself ((*DomainLog).stateInfo and
+// (*Leader).Info, with the queue's timing, (*Queue).provisioning and
+// Clustered.Timing), as is one of what a stream is set to (SettingsOf and
+// ReadWith), and a read of a log's record
 // Lookup and the time its reply takes to arrive (Timing.Crossing), both of
 // which a boot's read waits out, its context having no deadline. That
 // arrival is counted for the largest message its stream stores, whose size is
@@ -2250,12 +2132,13 @@ var bootWindows = []string{
 // reach the queue's connection ((*Queue).DomainLog, (*Queue).leaderCarries):
 // a leaf's own connection, and never a member's (linkOf), so a data pod's
 // read of a record is its stream leader's. Each read of one key the windows
-// count, of the key's live value ((*FleetStore).get, getLatest,
-// (*leaderReader).live), in a round of a create ((*FleetStore).create,
-// createKey) or as a certified listing's read back, is one leader read of
-// the key's newest message ((*leaderReader).last, (*Leader).Last). Every
-// write the windows count is read down to its bound as well: the
-// admission's and each round of that create's, before its read. Each is a
+// count, of the key's live value ((*FleetStore).get, entryClass.read,
+// getLatest, (*leaderReader).live), in a round of a create
+// ((*FleetStore).create, createKey) or as a certified listing's read back,
+// is one leader read of the key's newest message ((*leaderReader).last,
+// (*Leader).Last). Every write the windows count is read down to its bound
+// as well: the admission's and each round of that create's, before its
+// read. Each is a
 // write of a settled bucket, its value held first to what one key holds
 // without a request (settledBucket.carriedBack), which only ever ends a write
 // sooner, and given its budget's whole bound at once where its caller set no
@@ -2272,14 +2155,13 @@ var bootWindows = []string{
 // (*Sends).Pause it waits in). Whether a node's connection
 // crosses a link is read where the engine decides it for the coordination
 // store (coordinationStoresOf, coordinationReach, acrossLink), and what the
-// agreement's writes carry where the record is named (objectBackendKey,
-// StoreObjects.Identity). The objects bucket the agreement writes holds every
-// key as a small value (objectsHolding, smallValue, SmallValueBytes), so the
-// record is read at the term and its write held to a bound the widest record
-// the API admits fits. That bucket is settled where the fleet store opens it
-// (OpenFleet), with that holding and the reach the store was opened with,
-// which is not read here: it changes with every bucket the fleet store gains.
-// Crewlet's
+// writes of that record carry where it is made (StoreObjects.Recorded, with
+// the bound of MaxObjectBackendBytes). The positions register, which it lies
+// in, holds it as a small value (positionsHolding, smallValue,
+// SmallValueBytes), so it is read at the term. That bucket is settled where
+// the fleet store opens it (OpenFleet), with that holding and the reach the
+// store was opened with, which is not read here: it changes with every bucket
+// the fleet store gains. Crewlet's
 // TestAConditionalWriteIsAnsweredByWhatTheLeaderDecided requires that bucket
 // to be settled, and its
 // TestAListingAcrossALeafsLinkIsWaitedForAsLongAsItsBytesTakeToCross requires
@@ -2307,14 +2189,17 @@ var bootWindows = []string{
 // positions register is one walk of the register ((*FleetStore).eachPositionKey),
 // a filtered walk of a fleet bucket one certified listing, its leader reader
 // addressed without a request ((*FleetStore).eachUnder, eachEntryUnder,
-// newLeaderReader), and a certified listing a pass begun after its key
-// index, walked to its end at its quiet, stopped and certified (listUnder,
-// beginPass, (*pass).walk, passOver, passIdle, passQuiet,
-// settledBucket.quiet and the key classes it reads, holding.of,
-// holding.most and each bucket's holding, (*pass).stop, certify), its
-// watcher the bucket's own consumer (settledBucket.Watch,
-// settledBucket.watch, API.Push, (*bucketWatcher).Stop), whose certifying
-// read of a key is one leader read ((*leaderReader).last,
+// eachEntryUnderAny, newLeaderReader), and a certified listing a number of
+// passes, each after a key index of its own, and a read by key of what the
+// last did not deliver (listUnder, answerUnder, passesMost, passesFor,
+// indexUnder, certify, (*leaderReader).each, (*leaderReader).atOnce). How many
+// passes it makes rests on what the leader says of its group (jsapi's settled),
+// and how long one takes on its consumer's create and on each wait for its next
+// word (settledBucket.passUnder, settledBucket.passOf, OwnTerm, AskTerm, passIdle,
+// settledBucket.quietUnder, settledBucket.quiet and the key classes it reads,
+// holding.of, holding.most and each bucket's holding, and jsapi's
+// (*Leader).Newest, openInbox, (*Leader).pass, deliveries, beat and
+// waited). Its read of a key is one leader read ((*leaderReader).last,
 // (*leaderReader).leaderFor, (*Leader).Last). So a request added below that
 // listing, whose own code need not change for it, sends somebody to the
 // windows as well.
@@ -2583,8 +2468,8 @@ var mirrored = []mirror{
 			"whole, and logged, while the agent still needs something at it; and git's counted entries close up over " +
 			"one left out; and a host that git signs in to with one of those files is returned apart (gitHosts), " +
 			"with whom the commits there are by",
-		digest: "6e97404874109b0686d56a9ba7047842854101634ebb0f6e5727c3dd30ce99ce",
-		read:   boxGitRead,
+		digest: "c8d8216a6bc137f7104d496d14833f9f15420342b9ded181b11e41596d6900ae",
+		read:   noAtlassianRead,
 	},
 	{
 		file: toolCredentialsGo, name: "resolveServer",
@@ -2595,17 +2480,17 @@ var mirrored = []mirror{
 			"where the server's optional_keys lists its key, whichever layer wrote it, and holds the server back " +
 			"otherwise; and a url that resolves to nothing holds it back whatever optional_keys says (and, for a " +
 			"server signed in to with OAuth, which the operator does not render, its client secret too)",
-		digest: "4bbbc9ef6bbe9d2f83a692b07b352845e65dd8bb5dba034141922c77851fce31",
-		read:   noDatadogRead,
+		digest: "a1fa2b1c107a8e538c25b99a2ba6d7964605979a2b86eccdf46b29e27edeb8a2",
+		read:   noAtlassianRead,
 	},
 	{
 		file: toolCredentialsGo, name: "(*refGap).hold",
 		against: []string{renderCompanyGo, mcpServerTypesGo, seatTypesGo},
-		decides: "a value a provisioning pass mints or the engine issues for the seat holds a tool server back, and " +
-			"is logged as awaited where it is missing from an executor run, whatever optional_keys says, and a " +
-			"declared key's value that nothing mints or issues is left out",
-		digest: "1aa6cffd1765e774ef6b019ed89ebfefcd385c60a585307f017e631d33e369bd",
-		read:   seatAppTokenRead,
+		decides: "a value the engine issues the seat holds a tool server back, and is logged as awaited where it is " +
+			"missing from an executor run, whatever optional_keys says, and a declared key's value that it does " +
+			"not issue is left out",
+		digest: "80a1a232937673f2c748af54f7294a8b2292f386a117ec283cc086669fbb2020",
+		read:   noAtlassianRead,
 	},
 	{
 		file: engineMCPGo, name: "(*Engine).startSharedServers",
@@ -2636,12 +2521,11 @@ var mirrored = []mirror{
 	{
 		file: mcpAccessGo, name: "(*MCPServer).Reach",
 		against: []string{renderOptionalGo, configOptionalGo, mcpServerTypesGo, toolServersMd},
-		decides: "a server reading a vendor's per-seat credential reaches the agent seats on at a lane of that " +
-			"integration, and any other server every agent seat when it has no access, else a seat access.seats " +
-			"names, else none access.except names, else one in or beneath a unit access.units names; seats wins " +
-			"over except, and a person's seat is reached by nothing",
-		digest: "9f3dedc242744c73900474381223ea831e139004e724c0e9436c7995e5b2a5a3",
-		read:   mcpAccessRead,
+		decides: "a server reaches every agent seat when it has no access, else a seat access.seats names, else " +
+			"none access.except names, else one in or beneath a unit access.units names; seats wins over except, " +
+			"and a person's seat is reached by nothing",
+		digest: "21a66ccc22b5a580e325c1f63c28cb712dd88efc2fb81c0c49c2ca47da065439",
+		read:   noAtlassianRead,
 	},
 	{
 		file: orgGo, name: "(*Organization).placeSeats",
@@ -2650,14 +2534,6 @@ var mirrored = []mirror{
 			"a unit is matched against",
 		digest: "5eb18739035ebf9838d2fc3009bd01d0ea02384fbcf296c1686da494e35f3bb7",
 		read:   mcpAccessRead,
-	},
-	{
-		file: mcpAccessGo, name: "(*Company).markAccessLanes",
-		against: []string{renderOptionalGo, mcpServerTypesGo},
-		decides: "an agent seat's lanes are the integrations it is on at (roles[].integrations.<lane>.enabled true), " +
-			"which a server reading a vendor's per-seat credential is granted by",
-		digest: "a9ddb6885d604e916b88ca82115b62b93c9907696af986f198dd8ddbbe614595",
-		read:   moduleLanesRead,
 	},
 	{
 		file: orgGo, name: "(*Organization).inheritMCPEnv",
@@ -3283,158 +3159,6 @@ var mirrored = []mirror{
 		read:   executorFinalRead,
 	},
 	{
-		file: jiraClient, name: "DeploymentOf",
-		against: atlassianAccount,
-		decides: "Jira is on Atlassian Cloud exactly where atlassianhost.Of answers Cloud for the address the engine " +
-			"reads it at and the deployment the company declared, and on Data Center otherwise",
-		digest: "9858f45393fbdab8d5148123b227c00ce57138335c7d96c680559c6835a4b9f8",
-		read:   cloudRuleRead,
-	},
-	{
-		file: confluenceGo, name: "DeploymentOf",
-		against: atlassianAccount,
-		decides: "Confluence is on Atlassian Cloud by the same rule as Jira, atlassianhost.Of, and on Data Center " +
-			"otherwise",
-		digest: "9858f45393fbdab8d5148123b227c00ce57138335c7d96c680559c6835a4b9f8",
-		read:   cloudRuleRead,
-	},
-	{
-		file: atlassianHostGo, name: "Of",
-		against: atlassianAccount,
-		decides: "an address whose written host is Atlassian Cloud's own (isCloudHost) is Cloud whatever was " +
-			"declared, any other is the deployment the company declared, and one that declared none is Data Center",
-		digest: "dcdecbbc5c58e3d21efa7bbb922c25e98648791aa4247fdd858776eeec891943",
-		read:   cloudRuleRead,
-	},
-	{
-		file: atlassianHostGo, name: "isCloudHost",
-		against: atlassianAccount,
-		decides: "a host is Atlassian Cloud's own when it is a site of one of its environments or one of their " +
-			"gateways",
-		digest: "91bd18d44e65e07521f8ffca43e6dac018e83c40115a75b693036339544a7fd3",
-		read:   cloudRuleRead,
-	},
-	{
-		file: atlassianHostGo, name: "isGatewayHost",
-		against: atlassianAccount,
-		decides: "a gateway is the host of one of the environments' gateways exactly, never a host under it",
-		digest:  "e8f3b84b85bfd1a5657b4919e1df1b9620660b0b9046ec8f4f203076e82171ac",
-		read:    cloudRuleRead,
-	},
-	{
-		file: atlassianHostGo, name: "environmentOfSite",
-		against: atlassianAccount,
-		decides: "a site is a host under one of an environment's site domains, the environments table " +
-			"TestAtlassianDeploymentFollowsTheEngineSource holds",
-		digest: "c5436ff0b1545a290a0fb137f50a67b7a279c57b920e670cda64594f991b4882",
-		read:   cloudRuleRead,
-	},
-	{
-		file: atlassianHostGo, name: "hostOf",
-		against: atlassianAccount,
-		decides: "an address holding no ${NAME}, as every url the API admits, has its host written, and is judged " +
-			"by that host",
-		digest: "da86eccfe7137e20f4234dfd73d909964f75f592a8a287c9bccf878eb4be9639",
-		read:   cloudRuleRead,
-	},
-	{
-		file: atlassianHostGo, name: "host",
-		against: atlassianAccount,
-		decides: "a host compares without case and without an absolute name's trailing dot, and an address that " +
-			"does not parse has none",
-		digest: "6d24b643eb1f8e30fd37f6d5ccb9d2b7e08fcdc02905a38167b965efde3c8b76",
-		read:   cloudRuleRead,
-	},
-	{
-		file: atlassianHostGo, name: "Gateway",
-		against: cloudIDGateway,
-		decides: "a cloud id is read through the gateway of its site's environment, Government Cloud's for a site " +
-			"under atlassian-us-gov-mod.net and the commercial Cloud's for any other, so always through one of " +
-			"the environments' gateways, and a product named by a cloud_id, given or discovered, is on Cloud",
-		digest: "bab4934fed37904531e5b3b8da88f62845d677bd2479d4ab11fb73bcfa507daf",
-		read:   cloudRuleRead,
-	},
-	{
-		file: integrationsGo, name: "atlassianGatewayURL",
-		against: cloudIDGateway,
-		decides: "a cloud_id's address is on the host of the gateway Gateway names for its site",
-		digest:  "45027e6bb99e10f82f436c16f02b6bbca826dae57f16214143c191ec997b5210",
-		read:    cloudRuleRead,
-	},
-	{
-		file: integrationsGo, name: "(*Jira).BaseURL",
-		against: cloudIDGateway,
-		decides: "Jira named by a cloud_id is read at its gateway address (atlassianGatewayURL), and by a url at " +
-			"the url",
-		digest: "3519295ac5e07dd3f0acf201cd9fab0bcef0aeb3769aa39e2de41f6538121b66",
-		read:   cloudRuleRead,
-	},
-	{
-		file: integrationsGo, name: "(*Confluence).BaseURL",
-		against: cloudIDGateway,
-		decides: "Confluence named by a cloud_id is read at its gateway address (atlassianGatewayURL), and by a " +
-			"url at the url",
-		digest: "9fe72f7427e9d3f6a889b230bc8842287ae0e02670a417f1d2dcbc3384c720a2",
-		read:   cloudRuleRead,
-	},
-	{
-		file: integrationsGo, name: "(*Jira).ResolvedBaseURL",
-		against: atlassianAccount,
-		decides: "Jira is read at BaseURL of its url, cloud_id and site_url, each with its ${NAME} references " +
-			"resolved and its spaces trimmed, which leaves the url the operator renders, holding none, as written",
-		digest: "3fe27899fa6491dbbaffb5cab77690c6fa62b8652f5243a94028255449c89db4",
-		read:   addressRead,
-	},
-	{
-		file: integrationsGo, name: "(*Confluence).ResolvedBaseURL",
-		against: atlassianAccount,
-		decides: "Confluence is read at BaseURL of its url, cloud_id and site_url, each with its ${NAME} " +
-			"references resolved and its spaces trimmed, which leaves the url the operator renders, holding none, " +
-			"as written",
-		digest: "cffc562ba4852ccb7345e3f8acba365220049656bd6347a2146c84121555c544",
-		read:   addressRead,
-	},
-	{
-		file: "internal/engine/jira.go", name: "jiraBaseURL",
-		against: atlassianAccount,
-		decides: "the engine derives Jira's deployment and builds its clients (startJira, rewireJira and the " +
-			"setup pass) at ResolvedBaseURL of the company's jira block",
-		digest: "f1c2e48505b4224df1b3ee4c3229e88491533e85bec1630c246938734cff4454",
-		read:   addressRead,
-	},
-	{
-		file: "internal/engine/integrations.go", name: "confluenceBaseURL",
-		against: atlassianAccount,
-		decides: "the setup pass, which registers Confluence's webhooks as its deployment has them, builds its " +
-			"client at ResolvedBaseURL of the company's confluence block",
-		digest: "699e7b7fcfebc0fe31da4309ff0151693c125c7802a70422e394301b7488b83f",
-		read:   addressRead,
-	},
-	{
-		file: integrationsGo, name: "(*Atlassian).Declared",
-		against: atlassianAccount,
-		decides: "a company whose integrations.atlassian names no deployment, as every document the operator " +
-			"renders, declares none (atlassianhost.Unknown), never the form's default of cloud",
-		digest: "c17c2425fd965b5664acc2bb1cf785dadededc0b80011c4b8579784d58b236fa",
-		read:   cloudRuleRead,
-	},
-	{
-		file: "internal/jira/payload.go", name: "personID",
-		against: atlassianAccount,
-		decides: "a Jira webhook names a person by accountId on Cloud and by name, the username, on Data Center, " +
-			"which is what a person's atlassian_account_id is matched against",
-		digest: "f3e78974748a84706859ffe74740d238a17a72477bda196106b7837d7e2f105f",
-		read:   atlassianRead,
-	},
-	{
-		file: "internal/confluence/parse.go", name: "(*Parser).base",
-		against: atlassianAccount,
-		decides: "a Confluence webhook names its actor by accountId on Cloud and by username, else the user key, on " +
-			"Data Center, which is what a person's atlassian_account_id is matched against",
-		digest: "8627214fb2abd0b1200a4878b6a61e474152251f2cb5c033fde198bdce89ac8a",
-		read:   chatLogRead,
-	},
-	{
 		file: profileFile, name: "IsCredentialName",
 		against: credentialNames,
 		decides: "a name says it holds a credential when one of its parts, cut at every character that is not a " +
@@ -3655,14 +3379,62 @@ var mirrored = []mirror{
 		read:   addressShapeRead,
 	},
 	{
-		file: "internal/coord/kv/objects.go", name: "(*FleetStore).AgreeObjectBackend",
+		file: filesRecordGo, name: "agreeObjects",
 		against: bootWindows,
-		decides: "the object store's fleet record is created, or read back, in casRetry's attempts, each a create " +
-			"(createKey) and a leader read at the request term, the create's writes given their record's crossings " +
-			"besides across a link, and an attempt is lost only to a record removed between the create's refusal and " +
-			"the read",
-		digest: "22378d242561f7e5c397fe5d5e9a184f947ec8144ba0908b33aa85e5d2281d95",
-		read:   writeCrossingRead,
+		decides: "a start reads the fleet's record of where the company's files are, creates it where nobody has, and " +
+			"reads it again where another's create came first",
+		digest: "55ee01e32c7c29ec1fdc299b4d041eb3b68ee2ce982f116856dcd246863a92f1",
+		read:   filesRecordRead,
+	},
+	{
+		file: filesRecordGo, name: "recordTries",
+		against: bootWindows,
+		decides: "a number of tries bounds that, and no time",
+		digest:  "31039060e35bfcfde2766e39408f41bb4fe16e68b1d76303490b8651f093ee7c",
+		read:    filesRecordRead,
+	},
+	{
+		file: filesRecordKVGo, name: "(*FleetStore).ObjectBackends",
+		against: bootWindows,
+		decides: "the record is read as its class reads its one entry (entryClass.read)",
+		digest:  "d21f323f81c5dbcea26ec5e9bc4d261235bbd74bdb15569683dab9326471fd06",
+		read:    filesRecordRead,
+	},
+	{
+		file: filesRecordKVGo, name: "(*FleetStore).SetObjectBackends",
+		against: bootWindows,
+		decides: "a record that was never read is created, by its class's create of its one entry (entryClass.create)",
+		digest:  "4cf6040d976a0327068ccd62b6acbac2c67fc67b3c594548e8512a487a782220",
+		read:    filesRecordRead,
+	},
+	{
+		file: recordClassGo, name: "entryClass.read",
+		against: bootWindows,
+		decides: "a class's entry is read from the stream's leader (getLatest)",
+		digest:  "ee3fd95aef9055e95a20c35d84722c1908d40dc12f900584f6aedccef52d16f2",
+		read:    filesRecordRead,
+	},
+	{
+		file: recordClassGo, name: "entryClass.readBy",
+		against: bootWindows,
+		decides: "that is the one read of its key",
+		digest:  "b1affb58974304f465267bed06d8ae070a8a03f6cc94f839437ae1dc0e349ca5",
+		read:    filesRecordRead,
+	},
+	{
+		file: recordClassGo, name: "entryClass.create",
+		against: bootWindows,
+		decides: "a class's entry is created by one create of its key ((*FleetStore).create), and one that is there " +
+			"already is left to the caller",
+		digest: "5e30f0d5d86ba862a136646a64bec257ce470b545144a0839599153d8d861608",
+		read:   filesRecordRead,
+	},
+	{
+		file: "internal/coord/objectbackends.go", name: "MaxObjectBackendBytes",
+		against: bootWindows,
+		decides: "the settings that say which object store it is take at most 5 KiB of the record",
+		digest:  "31d9137e085adffa36815ad18237aa6b06859829966e480865d7014011687192",
+		read:    filesRecordRead,
 	},
 	{
 		file: positionsGo, name: "(*FleetStore).Floor",
@@ -3696,28 +3468,43 @@ var mirrored = []mirror{
 	{
 		file: walkGo, name: "eachEntryUnder",
 		against: bootWindows,
-		decides: "a filtered walk addresses its certifying reads without a request, then is one certified listing " +
-			"of the keys' values",
-		digest: "6a0fdf42955864ac312b0bea96403c68e42a43dc14d57009597d6db3190cde8c",
-		read:   multiFilterPassRead,
+		decides: "a filtered walk of a fleet bucket is eachEntryUnderAny over its one filter",
+		digest:  "6a0fdf42955864ac312b0bea96403c68e42a43dc14d57009597d6db3190cde8c",
+		read:    leadersCopyRead,
+	},
+	{
+		file: walkGo, name: "eachEntryUnderAny",
+		against: bootWindows,
+		decides: "a filtered walk addresses its reads by key without a request, then is one certified listing of the " +
+			"keys' values",
+		digest: "29086f841ce2c6b49e78816a51b282f030efbbefc9aa531fb758df3944245b0d",
+		read:   leadersCopyRead,
 	},
 	{
 		file: walkGo, name: "newLeaderReader",
 		against: bootWindows,
-		decides: "a bucket's leader reads are addressed by NewLeader for the bucket's stream, without a request, " +
-			"and carry the key classes and the pace of a settled bucket, by which each read is timed (leaderFor)",
-		digest: "de545d498b03cd6f8aa7aa5aba184fd4ec772a99e7908d9a0b3edc03b350e735",
-		read:   keyClassRead,
+		decides: "a bucket's leader reads are addressed by NewLeader for the bucket's stream, without a request, and " +
+			"carry the key classes and the pace of a settled bucket, by which each read is timed (leaderFor)",
+		digest: "c66ff332466b53b02f9857f8735993c140659b00bf6b07cdb0945d37433815b9",
+		read:   leadersCopyRead,
 	},
 	{
 		file: walkGo, name: "(*leaderReader).leaderFor",
 		against: bootWindows,
-		decides: "a read of a key asks the bucket's leader at the read term, adding nothing for a class read at " +
-			"the term, which every key a boot reads before /health answers 200 outside the coordination buckets' " +
-			"window is; a deciding class (a run's value) adds its reply's crossing at the bucket's pace, none in " +
-			"process, and a carrying class (the activation's body) or a reply its caller sized adds its arrival",
-		digest: "50fcd28d525f888e663b04e564c1675fc57fc5a8279ae007a13b4c2e38fefb5a",
-		read:   keyClassRead,
+		decides: "a read of a key asks the bucket's leader as its key's class says (holding.of, timed), and one " +
+			"whose reply its caller sized adds its arrival",
+		digest: "0a82c28c5695b11ae835669bd732087a52f37de30fffb9d19945ba158ae1cb7b",
+		read:   leadersCopyRead,
+	},
+	{
+		file: walkGo, name: "(*leaderReader).timed",
+		against: bootWindows,
+		decides: "a read of a class read at the term adds nothing to the read term, which every key a boot reads " +
+			"before /health answers 200 outside the coordination buckets' window is; a deciding class (a run's " +
+			"value) adds its reply's crossing at the bucket's pace, none in process, and a carrying class (the " +
+			"activation's body) its arrival",
+		digest: "1d9fdec39a273b9f07737a0a0ad9c2687c3978e6e0e827ddc2eb7aef9cafb0ee",
+		read:   leadersCopyRead,
 	},
 	{
 		file: positionsGo, name: "(*FleetStore).PutAdmission",
@@ -3728,113 +3515,152 @@ var mirrored = []mirror{
 		read:   writeCrossingRead,
 	},
 	{
-		file: walkGo, name: "beginPass",
-		against: bootWindows,
-		decides: "a pass reads the key index first, then creates its watcher, through the bucket's Watch or, for " +
-			"the keys' headers alone, the settled bucket's own (settledBucket.watch), and either is given the quiet " +
-			"of its keys (passQuiet)",
-		digest: "425a0335cc6a126bbe5c35bf08677a920ab5748ccfbfa269330b0f6f14993d0c",
-		read:   multiFilterPassRead,
-	},
-	{
 		file: walkGo, name: "listUnder",
 		against: bootWindows,
-		decides: "a certified listing begins a pass, walks it to its end, stops its watcher and certifies it " +
-			"against the key index the pass read first (certify), over the keys' values or their headers alone",
-		digest: "6babaa80831af652dca8ac076a958829e458a8fe9bd5e9f437be68bb1281bf4d",
-		read:   multiFilterPassRead,
+		decides: "a certified listing is one answer (answerUnder), over the keys' values or their headers alone, " +
+			"handed on without another request",
+		digest: "0b308ed38c78b8dc67a2a413c1e758e5ce8fa5b659f1f343e048ee6336a99c0a",
+		read:   leadersCopyRead,
+	},
+	{
+		file: walkGo, name: "answerUnder",
+		against: bootWindows,
+		decides: "a certified listing makes one pass after another, each on a key index of its own (indexUnder, " +
+			"passUnder), until one comes to its end and what it missed is accounted for (certify): where the " +
+			"stream's leader has heard from every member and no other server answered as the leader, as none does " +
+			"for a stream with one copy, passesMost at most, and after the last each key by itself; else more of " +
+			"them, begun within passesFor of the listing's start",
+		digest: "0f7acf13b4818dfeb3bbce0d8883b0644b36cb88a05351918f3802efa372498f",
+		read:   leadersCopyRead,
+	},
+	{
+		file: walkGo, name: "passesMost",
+		against: bootWindows,
+		decides: "a certified listing makes at most three passes before it reads each key by itself",
+		digest:  "b9780adf354bdea5167d3ff6430ec90a0f3671096c5980f970ebf1c54e747ef3",
+		read:    leadersCopyRead,
+	},
+	{
+		file: walkGo, name: "passesFor",
+		against: bootWindows,
+		decides: "a pass past passesMost, which a listing of a stream with one copy never makes, is begun no later " +
+			"than the client's DefaultTimeout after the listing where its caller set no deadline, and LookupBudget " +
+			"where it did",
+		digest: "2238e037e71edac9bba8a0413e1dd70765477db8e17a537d4d562b854bd4b7ee",
+		read:   leadersCopyRead,
+	},
+	{
+		file: walkGo, name: "indexUnder",
+		against: bootWindows,
+		decides: "a pass's key index is one keysUnder, under the filter itself where there is one, else under every " +
+			"key; the subject of the bucket's newest message is asked for beside it unless the listing is of every " +
+			"key",
+		digest: "04b913c4218cf2b259689c094b727a6e7b221e016496bec14a54ce12b98c9a1a",
+		read:   leadersCopyRead,
+	},
+	{
+		file: leaderCopyGo, name: "settledBucket.passUnder",
+		against: bootWindows,
+		decides: "a pass over a bucket's keys is one Newest of its stream's leader, as passOf says",
+		digest:  "a2e0df1caf9cf56ada3309471adea50eef4d22499bfdb342df851c3ebf9479fc",
+		read:    leadersCopyRead,
+	},
+	{
+		file: leaderCopyGo, name: "settledBucket.passOf",
+		against: bootWindows,
+		decides: "a pass's consumer is waited for as long as its bucket's timing gives one its maker alone reads " +
+			"(OwnTerm), and each word from it for the quiet of its keys (settledBucket.quietUnder); its copy always " +
+			"shows that it reaches the index's last revision, by the bucket's newest message where that is read " +
+			"along",
+		digest: "170b852fb1b5c114ad264f7a1d8a55ba5cff73ea0fa4b4d7067def780f0bd5e9",
+		read:   leadersCopyRead,
+	},
+	{
+		file: jsapiNewestGo, name: "(*Leader).Newest",
+		against: bootWindows,
+		decides: "a pass is one over, whose consumer delivers the stream's newest message beside the filters' where " +
+			"they do not cover it",
+		digest: "67e1639f6585026c5b06fd9b3bfbc53331e8ed5652ea4bf965f066de13d5753c",
+		read:   leadersCopyRead,
+	},
+	{
+		file: jsapiNewestGo, name: "(*Leader).over",
+		against: bootWindows,
+		decides: "a pass listens, has the leader make its consumer once ((*Leader).pass), and takes what that delivers " +
+			"(deliveries); whatever cuts one of them short ends the pass, and no step is made twice",
+		digest: "a1451af25650f1c1a88a01b9acba5daf5006baef3831c4dd0e266d40e8fe22be",
+		read:   everyLogAtOnceRead,
+	},
+	{
+		file: jsapiNewestGo, name: "(*Leader).IndexAndNewest",
+		against: bootWindows,
+		decides: "the subject of a stream's newest message is asked for beside the index and waited for past it for " +
+			"a passBeat at most",
+		digest: "08992cceb0e8f5145ed64e09c97732a242a8f9004dcecdec8bd23751b26d5784",
+		read:   leadersCopyRead,
+	},
+	{
+		file: jsapiNewestGo, name: "passBeat",
+		against: bootWindows,
+		decides: "a pass's consumer that stands still says how far it has looked every 100 ms",
+		digest:  "10e93df73ddb10e5341a22ede10b018bbe041ad058b2ab05f5550c7f98457f02",
+		read:    leadersCopyRead,
+	},
+	{
+		file: jsapiEveryGo, name: "openInbox",
+		against: bootWindows,
+		decides: "a pass listens on an inbox of its own, which asks the server nothing and waits for nothing",
+		digest:  "872ef9f06c6ff8eca290aff5e675550cf236f827b0c8377436b2818fbba925de",
+		read:    everyLogAtOnceRead,
+	},
+	{
+		file: jsapiNewestGo, name: "(*Leader).pass",
+		against: bootWindows,
+		decides: "a pass's consumer is asked for once and waited for within the pass's Term",
+		digest:  "0d5a4949312614ece1e29b00b17e3ef4e6dafbec0b3238d57a0d18946f6253a9",
+		read:    everyLogAtOnceRead,
+	},
+	{
+		file: jsapiNewestGo, name: "deliveries",
+		against: bootWindows,
+		decides: "a pass waits for each next word within its Quiet, and ends with the last message its consumer had " +
+			"pending as it was made, once one of them or a heartbeat has shown that the copy reaches the index's " +
+			"last revision: so a pass over one row, which nothing holds back, waits for two words at most, the row " +
+			"and the newest message or a heartbeat",
+		digest: "24c68232ca40e8bfaf8fbeb4374ba08f0c20682a74ac23d48993265fb68b5e6e",
+		read:   leadersCopyRead,
+	},
+	{
+		file: jsapiNewestGo, name: "beat",
+		against: bootWindows,
+		decides: "a heartbeat of a consumer that is not held back ends a pass or loses it, and one of a consumer " +
+			"held back, which more than a mebibyte of deliveries is, has it go on",
+		digest: "52ba2fd3b94274f540543c79f53f3787ec1bcc5a73e7bf8dded5b4a4be21ae3d",
+		read:   leadersCopyRead,
+	},
+	{
+		file: jsapiNewestGo, name: "waited",
+		against: bootWindows,
+		decides: "one wait of a pass ends at the bound it is handed, or sooner with its caller's context",
+		digest:  "ba67ab7f2104bc6ff960c711f356c16a433b414342c0d55b405967fd68ca1535",
+		read:    leadersCopyRead,
 	},
 	{
 		file: walkGo, name: "passIdle",
 		against: bootWindows,
-		decides: "a certified listing ends a pass that delivered nothing for 5 s in process and over a class " +
-			"read at the term; across a link its quiet adds the crossing of the largest value it may deliver " +
-			"(settledBucket.quiet)",
+		decides: "a pass whose consumer says nothing for 5 s, in process and over a class read at the term, is lost; " +
+			"across a link its quiet adds the crossing of the largest value it may deliver (settledBucket.quiet)",
 		digest: "a4e20590cf172727d11914965721b0568320621fdb22673a56eac5a14eeb237f",
-		read:   bootBoundsRead,
-	},
-	{
-		file: walkGo, name: "passQuiet",
-		against: bootWindows,
-		decides: "a pass over a settled bucket's keys may go the bucket's quiet for them without a delivery " +
-			"(settledBucket.quiet), and any other pass passIdle",
-		digest: "368dbc20e084f078a5b34318055db368169c39527d08a068808d169d144ad209",
-		read:   multiFilterPassRead,
-	},
-	{
-		file: walkGo, name: "passOver",
-		against: bootWindows,
-		decides: "a pass ends on its end marker, or once it has gone its quiet without a delivery, counted from " +
-			"its start and again from each delivery",
-		digest: "e0c414f8c31d5181448326cd26b5ab8add6068ad59dbb9b28cf40147e469dec6",
-		read:   keyClassRead,
-	},
-	{
-		file: walkGo, name: "(*pass).walk",
-		against: bootWindows,
-		decides: "a pass is walked to its end by one passOver at its quiet",
-		digest:  "8f3cb429d88285a2aa34efc0cc37583cd449ef42b01ed75065e666a8fdaea7bf",
-		read:    keyClassRead,
-	},
-	{
-		file: walkGo, name: "(*pass).stop",
-		against: bootWindows,
-		decides: "a pass's watcher is stopped once, by its own Stop",
-		digest:  "bf2ef70d2391df82d61fb4a08234c45a354c82ab959dbc5a281ef27d988de124",
-		read:    clockSkewRead,
-	},
-	{
-		file: bucketWatchGo, name: "settledBucket.Watch",
-		against: bootWindows,
-		decides: "a watch of a settled bucket is the bucket's own watcher (settledBucket.watch), beating at the " +
-			"bucket's quiet for its keys (settledBucket.quiet), and one handed an option is refused before anything " +
-			"is sent",
-		digest: "ffa78c0c7d0a1c18fd169efb74de4c00891be0df4047f144d93a093cb6b8ed56",
-		read:   multiFilterPassRead,
-	},
-	{
-		file: bucketWatchGo, name: "settledBucket.watch",
-		against: bootWindows,
-		decides: "a watch's consumer is asked for as one its maker alone reads (MakeOwn), within the bucket's ask " +
-			"term or its caller's sooner deadline, each ask one subscription (settledBucket.subscribe) through its " +
-			"bucket's API (API.Push)",
-		digest: "6cc833508dcaf5e9c902d3a6e3c6f392a4bdb40ce7472706541317609a8351a1",
-		read:   leftConsumersRead,
-	},
-	{
-		file: bucketWatchGo, name: "settledBucket.subscribe",
-		against: bootWindows,
-		decides: "one ask for a watch is one ordered push consumer, given up when the ask ends unanswered, its " +
-			"heartbeat the beat it is handed: the bucket's quiet for its keys (settledBucket.quiet) for a watch, " +
-			"the pass's quiet (passQuiet) for a pass of headers alone",
-		digest: "10a38e00a3c19b4354c26a9435b85a3cc7a42be7abd235784a3b7022f2c177da",
-		read:   leftConsumersRead,
-	},
-	{
-		file: bucketWatchGo, name: "(*bucketWatcher).Stop",
-		against: bootWindows,
-		decides: "a watcher is stopped by ending its life, which waits for nothing: its consumer's removal is the " +
-			"client's, on a goroutine of its own",
-		digest: "d11811aabb7c3d91bd01dc960f4efba261f9101bc555281eb6fb29cbe7355838",
-		read:   ownConsumerRead,
-	},
-	{
-		file: hedgeGo, name: "MakeOwn",
-		against: bootWindows,
-		decides: "a consumer its maker alone reads is asked for as a read is (ReadBoundedWith), held to its timing's " +
-			"AskTerm where its caller set no deadline, another beside the first where none answered within OwnTerm, " +
-			"which on a lone member is all of AskTerm",
-		digest: "1b8446839d4c42be5920ee7582239f47382fd241aab4c8833dad6fc82360d51d",
-		read:   listAsideRead,
+		read:   leadersCopyRead,
 	},
 	{
 		file: backendsGo, name: "attachCoordination",
 		against: bootWindows,
 		decides: "the coordination buckets are opened with the configuration and the reach every node opens them " +
 			"with (coordinationStoresOf), and each seat's fencing epoch floored above its sandbox runs' standing, " +
-			"one pass of their headers alone, under one sequence ceiling of their own, which every write among them " +
-			"ends by; the lease buckets' holds on the lease connection, gated on the data path; the fleet buckets " +
-			"and every lease read on the coordination connection",
+			"one listing of their headers alone, under one sequence ceiling of their own, which every write among " +
+			"them ends by; the lease buckets' holds on the lease connection, gated on the data path; the fleet " +
+			"buckets and every lease read on the coordination connection",
 		digest: "34460bc3fb258b0bf4ef6aa4224f918dd6685bf74b6ffbec70ff2214caafcc76",
 		read:   listAsideRead,
 	},
@@ -3873,18 +3699,83 @@ var mirrored = []mirror{
 	{
 		file: backendsGo, name: "openObjects",
 		against: bootWindows,
-		decides: "the object store agrees the fleet's backend on the boot's own context, under no ceiling, then " +
-			"opens the nats bucket under a sequence ceiling of its own or probes the S3 bucket",
-		digest: "2e2ee7f8d6c00a913316ac6cc6816e3ffb6d21a5d188a09f3a3369e5ab3ca15d",
-		read:   backupCopiesRead,
+		decides: "the object store is held to the fleet's record of where the company's files are on the boot's own " +
+			"context, under no ceiling, then each store that this names is opened (whereabouts.Open)",
+		digest: "fab0c45773af86e97530c03ef00637c0be4ccc0b40174013c6459a6bcb31fb2e",
+		read:   filesToldRead,
+	},
+	{
+		file: filesFollowedGo, name: "Open",
+		against: bootWindows,
+		decides: "a start waits for the store that new files go into under no ceiling of its own, and opens any other " +
+			"beside it, under startWait",
+		digest: "fcce512b7f76c9584bf83d9332e200fdaee77bbcf3fc1faf1aa76916319a36d3",
+		read:   filesToldRead,
+	},
+	{
+		file: filesFollowedGo, name: "startWait",
+		against: bootWindows,
+		decides: "that is ten seconds",
+		digest:  "4db6a67c68c364e3d8ba9afb1e516509ce204680f68671f2463bf883ef35c809",
+		read:    filesFollowedRead,
+	},
+	{
+		file: backendsGo, name: "openObjectStore",
+		against: bootWindows,
+		decides: "a store is the nats bucket (openBrokerBucket), the S3 bucket of the node's own file (openBucket), or " +
+			"one that every node is told of (openToldBucket)",
+		digest: "199ac506c40ebdbf4e544fc14f1a4fe992d8ab798b22eac2f13570c7e43e80e0",
+		read:   filesToldRead,
+	},
+	{
+		file: backendsGo, name: "openBrokerBucket",
+		against: bootWindows,
+		decides: "the nats bucket is sized and opened under a sequence ceiling of its own",
+		digest:  "1c934c0462245762ff5a681bcb7dfd5a9ec8358595ea60adf6fa13159fc05059",
+		read:    filesToldRead,
+	},
+	{
+		file: backendsGo, name: "openBucketOn",
+		against: bootWindows,
+		decides: "the nats bucket is opened once (natsobj.Open), on its caller's context",
+		digest:  "77a9cc723bc1938e9178d3831bc3add1e178b7901e4647f872ca4b11118fdc94",
+		read:    filesToldRead,
+	},
+	{
+		file: backendsGo, name: "openToldBucket",
+		against: bootWindows,
+		decides: "an S3 bucket that every node is told of is opened once its credentials are read (toldBucket)",
+		digest:  "442f4c363d99eea2ea822128dfa8b99269e7fc47581dbbf92702a835c6231522",
+		read:    filesMovedRead,
+	},
+	{
+		file: backendsGo, name: "toldBucket",
+		against: bootWindows,
+		decides: "they are read once (bucketKeys.read)",
+		digest:  "322360d96cf6893617cfb3d1095a524f5346d4ab65aa486b25e7a6a43c146570",
+		read:    filesMovedRead,
+	},
+	{
+		file: filesRecordGo, name: "bucketKeys.read",
+		against: bootWindows,
+		decides: "both of them are read under one LookupBudget",
+		digest:  "241d4f83a0feb55eee781196024bb908333f938d4c75ecf1addb43d5003a8dd3",
+		read:    filesToldRead,
+	},
+	{
+		file: backendsGo, name: "openBucket",
+		against: bootWindows,
+		decides: "an S3 bucket is opened once, which probes it (s3obj.Open), on its caller's context",
+		digest:  "35ddadf3736488001a116ad207a80e26005a53fc1ca0adf2886f049119291f01",
+		read:    filesToldRead,
 	},
 	{
 		file: "internal/engine/core.go", name: "(*Engine).startCore",
 		against: bootWindows,
 		decides: "a data node starts its state logs, then makes the queue for harness memory of what they leave, " +
 			"before it reports itself recovered",
-		digest: "415aa4d1a4c0c0d9ef40ef3c693491dd202e914756cc39e0787e0e724128b903",
-		read:   chatSendersRead,
+		digest: "174be6918bb70e4a1b6eb5bcf0ac070d4a5c76e5dd404fe5458a7bad84ffbe4a",
+		read:   nodeRemovalRead,
 	},
 	{
 		file: backendsGo, name: "(*Engine).keepHarnessPending",
@@ -3935,18 +3826,28 @@ var mirrored = []mirror{
 	{
 		file: "internal/coord/kv/kv.go", name: "readBucket",
 		against: bootWindows,
-		decides: "a bucket's facts are one read under ReadBack (Settle)",
-		digest:  "9ca7ec8443a3f57cf6d15ddbfe7ecd4b9a214ab35d32fd5f7218a87a6361dd43",
-		read:    fleetSettingsRead,
+		decides: "a bucket's facts are what its stream is set to, read back under ReadBack (SettledSettings)",
+		digest:  "b6299334764f76dfc4fb1fd0f5756808d293ed6f711afcc476ed689122d3b74e",
+		read:    everyLogAtOnceRead,
 	},
 	{
 		file: "internal/engine/evicted.go", name: "(*stateLog).fleetGenerations",
 		against: bootWindows,
-		decides: "the join's generations are judged from the floors the join read, and read a log only where a row or " +
-			"a floor stands past this node's rows: its stats once, and whether it may go past each other node ahead. A " +
-			"lone data node has no other, and its own row is ahead only of a database older than its broker's store",
-		digest: "5ea5d68888d35cd724dc74460ffc386388473c3e9d97c9b2ce66a97f712cbaa5",
-		read:   replacedDatabaseRead,
+		decides: "the join asks every log at once which generation it is on (fleetGenerationOf), so it waits as long as " +
+			"the slowest one takes",
+		digest: "13c38605a09e48b4441a575cd71a44c710c5365aff7bd6ff1bc725b1b03e68af",
+		read:   everyLogAtOnceRead,
+	},
+	{
+		file: "internal/engine/evicted.go", name: "(*stateLog).fleetGenerationOf",
+		against: bootWindows,
+		decides: "a log's generation is judged from the floors the join read, and the log itself read only where a row " +
+			"or a floor stands past this node's rows, its stats once and whether it may go past each other node ahead, or " +
+			"where a row can't be read, its stats once and who opened its generations. A lone data node has no other, its " +
+			"own row is ahead only of a database older than its broker's store, and beside a row that can't be read it " +
+			"would not have started before",
+		digest: "efa90143801aa2d053ade63b2e666cca6cea7bbd889597d71a9868d449680da4",
+		read:   everyLogAtOnceRead,
 	},
 	{
 		file: "internal/engine/fleetbroker.go", name: "(*Engine).serveFleetBroker",
@@ -4014,8 +3915,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a node answers for itself in two steps, one after the other: what the process before it owed, and " +
 			"the orders it takes",
-		digest: "e57b118bd7b453af2ba59bd18efa06e1236b2539fd047b2ce283e2c9e804ed71",
-		read:   nodeJudgedRead,
+		digest: "8ff3aefdded6f6bc8634205cc64b15b125108b6a5eaba2ddbe8df64b0b82bd3e",
+		read:   filesMovedRead,
 	},
 	{
 		file: "internal/engine/away.go", name: "(*awayKept).takeOver",
@@ -4077,16 +3978,17 @@ var mirrored = []mirror{
 			"hold nothing a log lost, holding every offer against the logs before the first transfer, and keeps its " +
 			"rows, asking nothing more, where no donor that answered is shown to hold them. The usage days a " +
 			"snapshot lacks it keeps in its own file before it installs that",
-		digest: "77dce3e7631817f8437d4cf7c5042b3eaa0870c53d27ef43b1104aae0ff7990f",
-		read:   keptUsageDaysRead,
+		digest: "1148861eae7ba15be9d324cb06a219fd118ebe8e015e69d5ecf2513f0fc17db4",
+		read:   readFurtherRead,
 	},
 	{
 		file: stateLogGo, name: "(*Engine).startStateLog",
 		against: bootWindows,
 		decides: "the state logs read their ceilings, are provisioned under one sequence ceiling, which the node's " +
-			"record of the fields its build reads shares, joined, and started under another",
-		digest: "aff47a19afea0a09b590ef83cd298734e728e785e8044102021de400578d575f",
-		read:   silentNodeRead,
+			"record of the fields its build reads shares, joined once the node's own database has said what it keeps " +
+			"of the others' rows, and started under another, which the read of how far the node had read each log shares",
+		digest: "7206440a1f9fbd452894c57f608ab187fbf44ac1b0984e51c2a1ac03fe463cf3",
+		read:   unreadRowRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).provisionAll",
@@ -4098,11 +4000,12 @@ var mirrored = []mirror{
 	{
 		file: stateLogGo, name: "(*stateLog).replayable",
 		against: bootWindows,
-		decides: "the join lists the fleet's positions and reads every log's trim floor at once, then reads each " +
-			"log's stats and judges its floor, and what the trim removed, from that one read, and, where a log " +
-			"cannot replay, asks every log at once what the node's rows hold that it lost (undecided)",
-		digest: "119ff15365bf7766b772a0ffd9701f31bb801d8be0dec8b1154dc1dc957727a3",
-		read:   usageGapRead,
+		decides: "the join lists the fleet's positions, goes by those that read, asks each log for a readmission of " +
+			"another node whose row can't be read, and reads every log's trim floor at once, then reads each log's stats " +
+			"and judges its floor, and what the trim removed, from that one read, and, where a log cannot replay, asks " +
+			"every log at once what the node's rows hold that it lost (undecided)",
+		digest: "0b3a1039c65536910a154a55b3d1a844b848b1667fcacbbd1612834aeedad27b",
+		read:   everyLogAtOnceRead,
 	},
 	{
 		file: "internal/engine/adoptundecided.go", name: "askEveryLog",
@@ -4123,10 +4026,10 @@ var mirrored = []mirror{
 		file: stateLogGo, name: "(*stateLog).start",
 		against: bootWindows,
 		decides: "a log's start reads its stats, hands the runner the stream its rows are on and, on the usage log, " +
-			"the read of what the trim removed and the keeping of what the log lost, attaches its consumer and " +
-			"verifies its checkpoint",
-		digest: "61af52bb4a611cd3d11d3b90cada71eb636a1ccf22bf5e2cd5b4896e2a98d9c3",
-		read:   chatSendersRead,
+			"the read of what the trim removed and the keeping of what the log lost, judges whether the log " +
+			"lost what the node had read, attaches its consumer and verifies its checkpoint",
+		digest: "cf1005d3aceb561f653ec8de9ab8f0b7b4e7d1229dccab2699d3b11213d0e4b0",
+		read:   readFurtherRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).startLog",
@@ -4210,6 +4113,21 @@ var mirrored = []mirror{
 			"among them, and bounds a read at LookupBudget whatever the topology",
 		digest: "2d7efdba7c4cc83efe8487ba0f80eba8ee85ff011cc5b1fecfee0f70d3b983a8",
 		read:   ownConsumerRead,
+	},
+	{
+		file: jsprovisionGo, name: "OwnTerm",
+		against: bootWindows,
+		decides: "a consumer its maker alone reads is waited for as long as a create on a lone member (AskTerm), and " +
+			"a read's term on a clustered one",
+		digest: "3320ab326bd43c0695d7a9574ceff5f80b15184d101704263be26b05067fd5b5",
+		read:   leadersCopyRead,
+	},
+	{
+		file: jsprovisionGo, name: "AskTerm",
+		against: bootWindows,
+		decides: "a create on a lone member is waited for as long as its whole budget (soloBudget)",
+		digest:  "4832bc77be230af87e9dddc80805e6184343913aea8dc120dc4e4ca0b25da6a2",
+		read:    leadersCopyRead,
 	},
 	{
 		file: jsprovisionGo, name: "Timing.Arriving",
@@ -4341,10 +4259,18 @@ var mirrored = []mirror{
 	{
 		file: "internal/queue/jetstream/budget.go", name: "(*Queue).budget",
 		against: bootWindows,
-		decides: "the broker's limit is a read asked again while nobody answers it, held to the client's " +
-			"DefaultTimeout where its caller set no deadline",
-		digest: "74484d06051c0bded564929e90293cf743dd52be86d137a5be2e1f381669da6e",
-		read:   fleetSizesRead,
+		decides: "a queue asks for the broker's limit once, with its own client and timing, on its caller's context " +
+			"(storageAsked.budget)",
+		digest: "3c13569b9858ca137ee1f97562d83f33aa3488bca2c3c0b849b7c5b80dfaffb1",
+		read:   filesToldRead,
+	},
+	{
+		file: "internal/queue/jetstream/budget.go", name: "storageAsked.budget",
+		against: bootWindows,
+		decides: "that is a read asked again while nobody answers it, held to the client's DefaultTimeout where its " +
+			"caller set no deadline",
+		digest: "393991708f4f0fddedded9afa962f4246b914f9cfef7b44290911a3e17c1b9a0",
+		read:   filesToldRead,
 	},
 	{
 		file: embeddedGo, name: "(*embeddedServer).awaitLeafReady",
@@ -4447,10 +4373,10 @@ var mirrored = []mirror{
 	{
 		file: queueGo, name: "(*Queue).ensureStreams",
 		against: bootWindows,
-		decides: "what the whole fleet has set is read, and the engine's streams are provisioned, under one sequence " +
-			"ceiling",
-		digest: "304fc1d830e1f0becc1fca60f1d2a465c185d5f6f8f5a13eaba90bf8eb8871f4",
-		read:   fleetSettingsRead,
+		decides: "whether this node was removed is asked, what the whole fleet has set is read, and the engine's " +
+			"streams are provisioned, under one sequence ceiling",
+		digest: "3d3dbc0c269a4bf7888e1cba46384a45dfb919658cb96c832a296a9fda97cc7f",
+		read:   nodeRemovalRead,
 	},
 	{
 		file: queueGo, name: "Config.Clustered",
@@ -4548,10 +4474,37 @@ var mirrored = []mirror{
 	{
 		file: walkGo, name: "certify",
 		against: bootWindows,
-		decides: "a certified listing reads back from the leader, one at a time, every key its index names that the " +
-			"pass did not deliver live",
-		digest: "6d82be18f819632018c6a01071a9b1d2b5dd8971038bf0afe8d8e367cc5d5013",
-		read:   bootBoundsRead,
+		decides: "a certified listing reads by key, from the leader, every key its index names that its pass did not " +
+			"deliver, and every key where no pass came to its end ((*leaderReader).each); keys that then hold " +
+			"nothing are looked up in the leader's index once more (gone), and an answer older than the pass makes " +
+			"another pass",
+		digest: "432ca2ddc61da0ccc7a809274672f64af30aa94a72352405be0ea741645bad38",
+		read:   leadersCopyRead,
+	},
+	{
+		file: walkGo, name: "(*leaderReader).gone",
+		against: bootWindows,
+		decides: "a key that went between a listing's index and its pass costs one more leader request, a count of " +
+			"what the index names under it; the row of a data pod's own position, which the pod alone writes, never " +
+			"does while it boots",
+		digest: "18d44baebf579a460b4ae06e6f6e8b5a58d96502a3d5fa60ff5d81928a4bb2ce",
+		read:   leadersCopyRead,
+	},
+	{
+		file: walkGo, name: "(*leaderReader).each",
+		against: bootWindows,
+		decides: "the keys a listing reads by themselves are read side by side (atOnce), and one after another where " +
+			"a read's reply is given a crossing of its own, which none is in process",
+		digest: "0b8f81aea0e63ee12fae8619039bd3679cad9c5f830184ae0b1b9643f8a60596",
+		read:   leadersCopyRead,
+	},
+	{
+		file: walkGo, name: "(*leaderReader).atOnce",
+		against: bootWindows,
+		decides: "each of the keys read side by side is one leader read (last), and the first that fails ends them " +
+			"all",
+		digest: "498acfe5b967cbd5150609c143fe8f7b28c45e8c23beadb1a844aced275ae46d",
+		read:   leadersCopyRead,
 	},
 	{
 		file: fleetGo, name: "(*FleetStore).get",
@@ -4601,9 +4554,10 @@ var mirrored = []mirror{
 	{
 		file: walkGo, name: "keysUnder",
 		against: bootWindows,
-		decides: "a pass's key index is one listing of the bucket's subjects from its leader",
-		digest:  "6750b01b51d384c4b9677f7a36705c5d0d7e0656e1f926e37b972eb6c0754a98",
-		read:    ownCopyRead,
+		decides: "a pass's key index is one listing of the bucket's subjects from its leader, with the newest " +
+			"message's subject ((*Leader).IndexAndNewest) or without it ((*Leader).Index)",
+		digest: "a8a3fd0571f3dc8cc4816689e909dd2db544bba5d954ab4af9337bc772562281",
+		read:   leadersCopyRead,
 	},
 	{
 		file: jsapiLeaderGo, name: "(*Leader).get",
@@ -4627,8 +4581,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a leader read is asked through ask on the timing and with the bound it is handed, and again inside " +
 			"that bound while nobody answers",
-		digest: "b5f3f63cfb0369a9b2307fe9bf4527f9e48ad89418864a278d865d6b267efa29",
-		read:   decodedOnceRead,
+		digest: "9abd87541ec53083ffc724f4ecefa162b89c6c410109f8f82e225ae7d81408cb",
+		read:   everyLogAtOnceRead,
 	},
 	{
 		file: jsapiLeaderGo, name: "(*Leader).Last",
@@ -4662,10 +4616,10 @@ var mirrored = []mirror{
 	{
 		file: jsapiLeaderGo, name: "NewLeader",
 		against: bootWindows,
-		decides: "a leader reader's bound is its client's own DefaultTimeout, and it carries no arrival, so its term " +
-			"is the read term and its ceiling the lookup ceiling",
-		digest: "9267f1ddabf39cc5616a9e20c7ef952bbfd2fc8307943b66fd9a79cc0cf56fab",
-		read:   decodedOnceRead,
+		decides: "a leader reader's bound is its client's own DefaultTimeout, and it carries no arrival, so its term is " +
+			"the read term and its ceiling the lookup ceiling",
+		digest: "022246812039a4052087cc99f0efd497d0c0d755df004316cf230f719d305e7e",
+		read:   everyLogAtOnceRead,
 	},
 	{
 		file: jsapiLeaderGo, name: "(*Leader).arrival",
@@ -4738,8 +4692,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a leader request is asked through askWith on the timing it is handed, its term and its ceiling, with " +
 			"the bound it is handed",
-		digest: "b48b535b2f3db6cbadff5b6604a9ea5d4bb7d3905b91f2e480ab8ddda7734f54",
-		read:   lostAnswerRead,
+		digest: "2b441779b2df886e7b3bafa67864288f233c330bc96ff6a69cf34a38a6530f52",
+		read:   everyLogAtOnceRead,
 	},
 	{
 		file: jsapiListingGo, name: "askTimed",
@@ -4753,10 +4707,35 @@ var mirrored = []mirror{
 		file: jsapiListingGo, name: "askWith",
 		against: bootWindows,
 		decides: "a leader request is asked again at its timing's term while nobody answers it or its reply, as it is " +
-			"read, says that the group has no leader, and once its connection was made anew, held to the bound it " +
-			"is handed where its caller set no deadline, and to its timing's ceiling (ReadBoundedWith)",
-		digest: "9911a92977ca2b79ad95fc8d11cc753bac4ceb1d6ccade89e60f9bd9dccd2350",
-		read:   lostAnswerRead,
+			"read, says that the group has no leader, and once its connection was made anew, held to the bound it is handed " +
+			"where its caller set no deadline, and to its timing's ceiling (ReadBoundedWith). One refused for want of a " +
+			"leader is put where every member's answer comes back as well (heard), inside the same bounds",
+		digest: "f79ceac0d7cd0d09f03a9bc69fdbb49a819756c3e227161d02e4378ec7713734",
+		read:   everyLogAtOnceRead,
+	},
+	{
+		file: jsapiEveryGo, name: "heard",
+		against: bootWindows,
+		decides: "a leader request that a member refuses for want of a leader is put once more, where every member's " +
+			"answer comes back, and waited for no longer than the context it was asked on lasts",
+		digest: "406125dab7b8ae1be8ed0d6f714fb96be9c80666e76d534c9c2727e1d645d212",
+		read:   everyLogAtOnceRead,
+	},
+	{
+		file: jsapiListingGo, name: "(*Leader).Info",
+		against: bootWindows,
+		decides: "a stream's info is one leader request at the read term (askTimed), so it ends by its caller's deadline " +
+			"and the lookup ceiling",
+		digest: "235ed10e80b09036aca709b46cacb19779d5bdae50e26f6dd228c5c06957567f",
+		read:   everyLogAtOnceRead,
+	},
+	{
+		file: jsapiListingGo, name: "lookup",
+		against: bootWindows,
+		decides: "a stream's info asked for without a reader of it is a read through ReadWith, bounded by the timing's " +
+			"Lookup",
+		digest: "3a75181dbb3d4ed52ff3d0a9ee1d8255e36b3badc788fcb137bf0e3d62c806fa",
+		read:   everyLogAtOnceRead,
 	},
 	{
 		file: jsapiListingGo, name: "page",
@@ -4774,40 +4753,42 @@ var mirrored = []mirror{
 		read:    hedgeCeilingRead,
 	},
 	{
-		file: jsapiListingGo, name: "(*Leader).Subjects",
+		file: jsapiListingGo, name: "(*Leader).Index",
 		against: bootWindows,
-		decides: "a listing of a stream's subjects is SubjectsSince's, the stream's last sequence it answers " +
-			"besides dropped",
-		digest: "92ed7dc481ef4cf241f75a5ddaf818f7c297e84c5f04867a14bc9ce3bead52aa",
-		read:   subjectsSinceRead,
+		decides: "a listing of a stream's subjects asks its leader a page at a time (subjectsPage), and what it says " +
+			"of the leader is read off the first page, which asks nothing more",
+		digest: "58dd8390593d4036aa890f071439a75ddc56d4457861a30576b29b114dbecb30",
+		read:   leadersCopyRead,
 	},
 	{
-		file: jsapiListingGo, name: "(*Leader).SubjectsSince",
+		file: jsapiListingGo, name: "settled",
 		against: bootWindows,
-		decides: "a listing of a stream's subjects asks its leader a page at a time (subjectsPage)",
-		digest:  "3ac76f0c782a43b654c10ef4dd5fd411ad3580f63d2a40fe8068db377be92dc2",
-		read:    ownCopyRead,
+		decides: "a stream with one copy, whose info names no group, has a leader that heard from every member, so a " +
+			"listing of a company's buckets, each kept by its one data pod, makes no pass past passesMost",
+		digest: "5ddec1b1199de2b134683eb676d3ceeedf617d92fdd92407e5bc7a18e89fe8c7",
+		read:   everyLogAtOnceRead,
 	},
 	{
 		file: jsapiListingGo, name: "(*Leader).subjectsPage",
 		against: bootWindows,
-		decides: "a page of a stream's subjects is one read of its info, asked as answerTo asks it",
-		digest:  "ec3f7f1ab86a29be229f97fa97c7c313b327ca7e21f7f402ba596349d28728fd",
-		read:    ownCopyRead,
+		decides: "a page of a stream's subjects is one read of its info, asked as answerTo asks it, where the answer " +
+			"of a leader out of touch with its group is asked for again inside the same bound",
+		digest: "3001873a7e17a58b365fcf2cfb8dfd8d36def83edf99002a01a67c646aa93ded",
+		read:   leadersCopyRead,
 	},
 	{
 		file: jsapiListingGo, name: "(*Leader).answerTo",
 		against: bootWindows,
 		decides: "a read of a stream's info, asked as askTimed asks it, is held to the reader's bound, the client's " +
-			"DefaultTimeout",
-		digest: "8d45c4271fe021f67e2b308f9844e02329081a6fb5a94444b3c47c7e4a74fd89",
-		read:   lostAnswerRead,
+			"DefaultTimeout, whatever its caller reads the answer by",
+		digest: "d387e42a900c1e8e4da374a69f15221258d563b6139c085efc74b7128e8141a4",
+		read:   leadersCopyRead,
 	},
 	{
 		file: hedgeGo, name: "ReadWith",
 		against: bootWindows,
-		decides: "a read hedged from the start, a log's state among them, is handed its timing's Lookup as its " +
-			"bound, which a boot's read waits out, its context having no deadline",
+		decides: "a read hedged from the start, of what a stream is set to among them, is handed its timing's Lookup as " +
+			"its bound, which a boot's read waits out, its context having no deadline",
 		digest: "72eb5391be043593b8c06e4b59bc4b470eeff3015db304f9191c4a77de5684fc",
 		read:   hedgeCeilingRead,
 	},
@@ -4825,25 +4806,27 @@ var mirrored = []mirror{
 		file: hedgeGo, name: "hedge",
 		against: bootWindows,
 		decides: "a read nobody answers, or that a member answers has no leader, or whose connection was made anew, is " +
-			"asked again, every request left waiting for its answer, until one is answered, its context ends, or " +
-			"the span it is asked for passes, which a connection made anew begins afresh and its context's end does " +
-			"not, after which the requests already out are waited for",
-		digest: "e41bf3ddc5821e3d0512980a9137449f1ec1c69acd728ddbadd1d2230f03db30",
-		read:   lostAnswerRead,
+			"asked again, every request left waiting for its answer, and one that a member refused heard further " +
+			"(StillAsked), until one is answered, its context ends, or the span it is asked for passes, which a connection " +
+			"made anew begins afresh and its context's end does not, after which the requests already out are waited for. " +
+			"The rest after a refusal doubles up to the term, which moves neither end",
+		digest: "350a58cbed559392ed7e9db0f3c1f320929c7d6dcb39d3aedd74f1540dc943bc",
+		read:   everyLogAtOnceRead,
 	},
 	{
 		file: domainLogGo, name: "(*DomainLog).Stats",
 		against: bootWindows,
-		decides: "a log's stats are one read of its state, its first record's age with it, on its caller's context",
-		digest:  "0758ac5061a405932edcd338ed2a22bc9e13287c73f29d4710ab150de517033d",
-		read:    trimmedSinceRead,
+		decides: "a log's stats are one read of its state, its first record's age and its last one's instant " +
+			"with it, on its caller's context",
+		digest: "463352ee6457e69094988e58fe5d7c538b069dcd4cff413eef2ab1dbf9d4ab18",
+		read:   unreadRowRead,
 	},
 	{
 		file: domainLogGo, name: "(*DomainLog).stateInfo",
 		against: bootWindows,
-		decides: "a log's state is read through ReadWith",
-		digest:  "6a1ef157513db6222b46319f5540f8b7f9062633b7068b6af6492db8f67d50b8",
-		read:    bootStanceRead,
+		decides: "a log's state is asked of its leader ((*Leader).Info), and held to its timing's Lookup",
+		digest:  "939616a42e36d03cf4940712c06db002a1985224b2f8030564f024eeb0fa71f8",
+		read:    everyLogAtOnceRead,
 	},
 	{
 		file: domainLogGo, name: "(*DomainLog).At",
@@ -4862,19 +4845,19 @@ var mirrored = []mirror{
 	{
 		file: domainLogGo, name: "(*Queue).DomainLog",
 		against: bootWindows,
-		decides: "a log's open looks up the stream it provisioned, as it did, fixes the size of the largest record it " +
-			"may hold (largestMessage), and opens the log to read through its copies, asking nothing more, only " +
-			"where a leader's read of its largest record does not reach the queue's connection (leaderCarries)",
-		digest: "437e0d252b5e4ce45ee9c45c3e4b4821bf131a8d50b7df423010ec22ebee3b63",
-		read:   lostAnswerRead,
+		decides: "a log's open reads back what the stream it provisioned is set to, under ReadBack (SettledSettings), as " +
+			"it did, fixes the size of the largest record it may hold (largestMessage), and opens the log to read through " +
+			"its copies, asking nothing more, only where a leader's read of its largest record does not reach the queue's " +
+			"connection (leaderCarries)",
+		digest: "450808ee9b2e2d8b754b0723e8789e8162344ea85749506c3e37db5134585210",
+		read:   everyLogAtOnceRead,
 	},
 	{
 		file: domainLogGo, name: "(*Queue).largestMessage",
 		against: bootWindows,
-		decides: "the largest message a log's stream stores is never more than the max_payload its connection is " +
-			"held to",
-		digest: "b7afafb71de5833b23a703ba0347f2f5007fef48bb0781bb1b1a2bd2fbb179a3",
-		read:   arrivalRead,
+		decides: "the largest message a log's stream stores is never more than the max_payload its connection is held to",
+		digest:  "7163e92c1e1d5c6a6829e88c49088e5d94254427b24c2d33f02d924f43d5bfaf",
+		read:    everyLogAtOnceRead,
 	},
 	{
 		file: queueContractGo, name: "MaxPayloadBytes",
@@ -4899,21 +4882,6 @@ var mirrored = []mirror{
 			"started to stop",
 		digest: "b19ae5798bc3daa639c96813752d9b0cd755739375234eb50500f9632d712ec2",
 		read:   joinAnswerRead,
-	},
-	{
-		file: casLineGo, name: "casRetry",
-		against: bootWindows,
-		decides: "a fleet write is attempted again only after it lost a race, at most fleetCASAttempts times, after a " +
-			"wait that grows with every attempt lost, and no time bounds the whole",
-		digest: "197848246777cfb876f279915a0882fc281f579255b155bf79c71bc95d15f601",
-		read:   casTimerRead,
-	},
-	{
-		file: casLineGo, name: "fleetCASAttempts",
-		against: bootWindows,
-		decides: "the engine's one bound on a fleet write it attempts again is a number of attempts",
-		digest:  "b614f3a6b04f29bc7eabb16fdd28b9fe29f2dc0b0448e3f0fa47908d72b73505",
-		read:    gitletRead,
 	},
 	{
 		file: fleetGo, name: "(*FleetStore).create",
@@ -4944,20 +4912,28 @@ var mirrored = []mirror{
 		file: settleGo, name: "settled",
 		against: bootWindows,
 		decides: "a settled bucket's writes are paced by the reach its bucket was opened with (Reach.pace), beside " +
-			"its client's request term, its metadata requests (a watch's create) on its topology's timing, " +
-			"and held, and its reads, passes and watches timed, by the key classes " +
-			"declared where it is opened; one settled with none, or again with others, is refused",
-		digest: "df9d2018691006c2be8e4f7969574f98f7dd1474ccd6bf95f3e85115a9ab7622",
-		read:   ownConsumerRead,
+			"its client's request term, its metadata requests and the consumers of its passes on its topology's " +
+			"timing, and held, and its reads, passes and watches timed, by the key classes declared where it is " +
+			"opened; one settled with none, or again with others, is refused",
+		digest: "9ba758ef5cbf8701e7dbd043c4925a99444e2994897f4e2420d69fad88b5df40",
+		read:   leadersCopyRead,
 	},
 	{
 		file: settleGo, name: "settledBucket.quiet",
 		against: bootWindows,
-		decides: "a pass or a watch over keys whose largest class is read at the term, every one a boot makes, may " +
-			"go passIdle without a delivery; over a larger class, passIdle and the raw crossing of its bound at the " +
-			"bucket's pace, none in process",
+		decides: "a pass or a watch over keys whose largest class is read at the term, every one a boot counts, may " +
+			"go passIdle without a word from its consumer; over a larger class, passIdle and the raw crossing of its " +
+			"bound at the bucket's pace, none in process",
 		digest: "d0cf21e61275a35b57ed511fb309ca196d776e31bb19afe7dcc84a8fc65b6a45",
-		read:   keyClassRead,
+		read:   leadersCopyRead,
+	},
+	{
+		file: settleGo, name: "settledBucket.quietUnder",
+		against: bootWindows,
+		decides: "a pass over several filters may go the longest of their quiets, and one over one filter that " +
+			"filter's",
+		digest: "35b990b3e5d2adb98b7f14175eb23bcb14a6ec63b655ca4d5fc843bc7f634c1c",
+		read:   leadersCopyRead,
 	},
 	{
 		file: settleGo, name: "holding.of",
@@ -4991,21 +4967,13 @@ var mirrored = []mirror{
 		read:   everyKeyClassedRead,
 	},
 	{
-		file: settleGo, name: "objectsHolding",
-		against: bootWindows,
-		decides: "the objects bucket holds every key, the object store's fleet record among them, as a small " +
-			"value: its writes held to coord.SmallValueBytes and its reads at the term",
-		digest: "1b1070efe6dd84b7bdc84b3000f4ea1cae04b64551e0037545c5e7cba889c9a8",
-		read:   everyKeyClassedRead,
-	},
-	{
 		file: settleGo, name: "positionsHolding",
 		against: bootWindows,
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
-			"them a small class read at the term, and a key none matches is a small value; the nodes away, which a " +
-			"boot reads inside takeOver's bound alone, are more",
-		digest: "dca55597aa727544ab32a859ff7635b4d39b6085d14979d2edae864be541a835",
-		read:   fleetSizesRead,
+			"them a small class read at the term, as where the company's files are is, and a key none matches is a " +
+			"small value; the nodes away, which a boot reads inside takeOver's bound alone, are more",
+		digest: "9487d33212619542682d424c1ea889b61ddfa551c187e243ff12b4194d245af2",
+		read:   filesMovedRead,
 	},
 	{
 		file: settleGo, name: "runValue",
@@ -5056,12 +5024,19 @@ var mirrored = []mirror{
 	{
 		file: settleGo, name: "settledBucket.update",
 		against: bootWindows,
+		decides: "that update is the bucket's one write (settledBucket.write), conditioned on its key's revision",
+		digest:  "691b40c2c254e724527fbb7282ccfe645aa1d4f63f19be269384a1c3b221bd8d",
+		read:    filesRecordRead,
+	},
+	{
+		file: settleGo, name: "settledBucket.write",
+		against: bootWindows,
 		decides: "a settled bucket's conditional write holds its value, and what its header counts beside it, to its " +
 			"key's class first (settledBucket.carriedBack), and is then one settle of one publish of the value, " +
-			"conditioned on its revision, on the subject the client's own update writes (putSubject), carrying in " +
+			"on the condition it is handed, on the subject the client's own update writes (putSubject), carrying in " +
 			"the same message the header it is handed: a run's standing, or a waiting capture's head",
-		digest: "5c3cc0d75eacf4667e45d19520b2ef5937a3ecd9b691d106560fe3507eab0ba0",
-		read:   harnessQueueRead,
+		digest: "45249221ec89d0f74178ce2f5382a265e4c9ed7171333844f62ffd1ca545bc5a",
+		read:   filesRecordRead,
 	},
 	{
 		file: walkGo, name: "putSubject",
@@ -5163,15 +5138,6 @@ var mirrored = []mirror{
 		read:   leftConsumersRead,
 	},
 	{
-		file: jsapiGo, name: "API.Push",
-		against: bootWindows,
-		decides: "the push consumer context a settled bucket's watch subscribes through holds every request to " +
-			"the wait it is handed, the bucket's ask term, where its caller set no deadline, on its own domain " +
-			"or another, and refuses a wait of none",
-		digest: "864afad7306519610531043df736ce12523dada86a94b5889522ee4caeabcfbc",
-		read:   metadataTermRead,
-	},
-	{
 		file: jsapiWriteGo, name: "WriteBound",
 		against: bootWindows,
 		decides: "a write's first send waits its client's DefaultTimeout and one crossing of its request",
@@ -5246,76 +5212,77 @@ var mirrored = []mirror{
 		read:   writeCrossingRead,
 	},
 	{
-		file: "internal/coord/kv/objects.go", name: "objectBackendKey",
+		file: "internal/config/objects.go", name: "StoreObjects.Recorded",
 		against: bootWindows,
-		decides: "the object store's fleet record is kept under the key backend",
-		digest:  "89c5a2e3566b3bd7a19e62d88c1a073239781716df01141a662d5bb053c71dec",
-		read:    writeCrossingRead,
-	},
-	{
-		file: "internal/config/objects.go", name: "StoreObjects.Identity",
-		against: bootWindows,
-		decides: "the object store's fleet record is nats on the event stream, and s3:<endpoint>/<bucket>/<prefix> " +
-			"on S3, the endpoint without a trailing /",
-		digest: "77b900dbf7ea6825f964f7efbfc728ba1822fe7467cb84819b35ded7a4a5867f",
-		read:   writeCrossingRead,
+		decides: "the record holds the settings that say which object store it is, in JSON: the backend, named where " +
+			"none is set, and on S3 how its bucket is found, with no credential",
+		digest: "3cb96c5e600931e9844c59246b813b778c77d53d876821fdf1434d6c9bccfc50",
+		read:   filesRecordRead,
 	},
 	{
 		file: natsObjGo, name: "open",
 		against: bootWindows,
-		decides: "the nats bucket is looked up, created and read back, then bound, under the window it is handed",
-		digest:  "d7eefefe9604a1decc1a1ec071a0bf8e0c4b7e8ac0de8b1eab105611f6bef59c",
-		read:    fleetSettingsRead,
+		decides: "what the nats bucket's stream is set to is looked up (SettingsOf), the bucket created and read back " +
+			"where that names none, and its settings read back once more (SettledSettings), then a ceiling given to one " +
+			"that has none (boundBucket), under the window it is handed",
+		digest: "270ba81802596873641ad09cf4d7a5ee778d692234fa488322b4f6d328149342",
+		read:   everyLogAtOnceRead,
 	},
 	{
-		file: natsObjGo, name: "lookupBucket",
+		file: jsapiSettingsGo, name: "SettingsOf",
 		against: bootWindows,
-		decides: "the bucket's lookup is a read through ReadWith, bounded by the timing's Lookup",
-		digest:  "3b0dbfbf074b7375a71a0869d86d5ee024216abc6bda6e3142d3189b577806c7",
-		read:    hedgeCeilingRead,
+		decides: "what a stream is set to is a read through ReadWith, bounded by the timing's Lookup",
+		digest:  "9209cbcd8c3b36f2fb74db61969d567b0ea0aaedc16956903820a8c25fd7b10c",
+		read:    everyLogAtOnceRead,
+	},
+	{
+		file: jsapiSettingsGo, name: "SettledSettings",
+		against: bootWindows,
+		decides: "what a stream just made is set to is read back under ReadBack (SettleWith)",
+		digest:  "688121af1d03fd163d82f0c4188a8e3a69d67a979ea6c6f66c581a0c1f085a8e",
+		read:    everyLogAtOnceRead,
+	},
+	{
+		file: jsapiSettingsGo, name: "settings",
+		against: bootWindows,
+		decides: "what a stream is set to is asked of its leader, and a member that names none has its word taken once " +
+			"the leader had its time to answer after it: a member's word can only end a question sooner",
+		digest: "edcfa5c5a62adda20e0315c14284752ee9826956dcfe78bb760b019daf2b983c",
+		read:   everyLogAtOnceRead,
+	},
+	{
+		file: jsapiSettingsGo, name: "ChangeSettings",
+		against: bootWindows,
+		decides: "a stream's settings are read from its leader first (lookup), under the timing's Lookup, and then " +
+			"changed under its Budget, every further read inside that",
+		digest: "879687ab1a6e623c5f72c5cf6bec538ed69c285890678efbc2b6acba66750ef3",
+		read:   everyLogAtOnceRead,
 	},
 	{
 		file: natsObjGo, name: "createBucket",
 		against: bootWindows,
 		decides: "the bucket's create is bounded by the timing's Budget, and read back under ReadBack",
-		digest:  "684a164cd0e747e24c77ad15708c7b266a66cae0994c3eefb6e8ef626798ed35",
-		read:    gitletRead,
+		digest:  "e113ae0689ca888c3b6a971a70a6821fa0631329d7535aeb77a31dd04c531f40",
+		read:    everyLogAtOnceRead,
 	},
 	{
 		file: natsObjGo, name: "boundBucket",
 		against: bootWindows,
-		decides: "a bucket with no ceiling is given one only when the ceiling is named explicitly, one " +
-			"metadata write under the write budget (Timing.Write)",
-		digest: "7bb2790c7a387b91dc079d3fdb42e4a6a8052cecada2adea92a766cef7001cc8",
-		read:   metadataTermRead,
+		decides: "a bucket with no ceiling is given one only when the ceiling is named explicitly (ChangeSettings). A " +
+			"start that does so found the bucket, so it made none, and it asked the broker for no limit: 95 s on a data pod " +
+			"and 185 on a seat pod, inside the 100 and 190 counted. One whose lookup nobody answered for its whole 30 s, " +
+			"whose create then found the name taken, and whose bucket has no ceiling would do both; it is not counted, " +
+			"since every create of the engine's gives the bucket a ceiling",
+		digest: "c6c852bfb127795ad11b20e6fc4accfc7ae9c0a06ebff93754560ad92f594b04",
+		read:   everyLogAtOnceRead,
 	},
 	{
 		file: "internal/seataccess/seataccess.go", name: "Lanes",
 		against: []string{renderCompanyGo, seatTypesGo},
-		decides: "a seat holds per-seat access on the lanes jira, confluence, " +
-			"google_cloud, ssh, meta_ads " +
-			"and google_play; no Seat " +
-			"renders an ssh block, as v1alpha1 does not offer the SSH integration",
-		digest: "df61f486567bda8f03530901700e83c0b6405d1b5575b7d286fa81ecacec9d77",
-		read:   noSlackRead,
-	},
-	{
-		file: toolBindingGo, name: "SeatCredentialKinds",
-		against: []string{mcpServerTypesGo, renderEnumsGo, toolServersMd},
-		decides: "a tool server reads the seat credential of atlassian or google_cloud",
-		digest:  "1ec3d566568b3409b3d19a466178dec5a9e02ffe3dc5ca59146b6d8e7cd2c1f9",
-		read:    noSlackRead,
-	},
-	{
-		// An integration gaining a second value its tool reads moves this
-		// digest.
-		file: "internal/config/seatcredentialrules.go", name: "SeatFields",
-		against: []string{mcpServerTypesGo, commonTypesGo, renderEnumsGo, toolServersMd},
-		decides: "each integration's seat credential is one field, but an Atlassian account's two, TOKEN and EMAIL, " +
-			"the credential first and each one a tool server may read, so seat_credentials names a field for that " +
-			"one alone and a seat's box reads both as provisioned values",
-		digest: "63e676ce68faccef4e2bddb9590c59fec9b81de283e92c8fec740d15bf2388cb",
-		read:   noSlackRead,
+		decides: "a seat holds per-seat access at one of the engine's own integrations on the lane ssh alone; no " +
+			"Seat renders an ssh block, as v1alpha1 does not offer the SSH integration",
+		digest: "06de32ba668e4a64dd9b74c971756edb58c9313f08753ced7d048a64d72e8f9d",
+		read:   noAtlassianRead,
 	},
 	{
 		file: envrefGo, name: "NameGrammar",
@@ -5365,80 +5332,16 @@ var mirrored = []mirror{
 		read:   nodeSettingsRead,
 	},
 	{
-		file: "internal/envref/envref.go", name: "SealedName",
-		against: []string{"internal/secretsync/name.go", commonTypesGo, credentialsConceptMd},
-		decides: "the engine seals a credential it mints for a seat under the vendor, the field and the seat's " +
-			"handle joined by underscores and upper-cased, every character but letters, digits and underscores " +
-			"turned into an underscore, and under no other name, which secretsync.ProvisionedName copies",
-		digest: "9e2cc88e4ff0ae4dcd23a9f29b9e6c77350897bc292dc4350e616912b680a659",
-		read:   seatAccessRead,
-	},
-	{
 		file: roleAccessGo, name: "scopeRequiredLanes",
 		against: []string{seatTypesGo, integrationsMd},
-		decides: "a seat that is on at google_cloud must name at least one project, which the " +
-			"GoogleCloudSeatIntegration projects rule requires, and one on at ssh at " +
-			"least one host, which no Seat renders, as v1alpha1 does not offer the SSH integration",
-		digest: "9857de86cee09103b8c29639275f38d9c8dc00cd883b2ccf2c2379a093253a66",
-		read:   noScalewayRead,
+		decides: "a seat that is on at ssh must name at least one host, which no Seat " +
+			"renders, as v1alpha1 does not offer the SSH integration",
+		digest: "cb62a78ebd599389388d54c4ab3a87f6dd0ffe55cb53206c9e57b7e09f85f3e7",
+		read:   noGoogleCloudRead,
 	},
-	{
-		file: googleCloudGo, name: "GoogleCloudLevels",
-		against: seatAccess,
-		decides: "a seat's Google Cloud service account is granted viewer, operator or administer on its " +
-			"projects, least access first, an unset level reading as viewer",
-		digest: "dcb49b3339ee794d065cada900c207756f112487e477128c95c68c7649dc6367",
-		read:   googleCloudRead,
-	},
-	{
-		// THE SHAPES THE API'S PATTERNS COPY, each a value the engine
-		// refuses otherwise: an Integration or a Seat the API admits outside
-		// one would be held with EngineRefuses rather than refused on write.
-		file: googleCloudGo, name: "googleProvider",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "a federation provider is named projects/<number>/locations/global/workloadIdentityPools/" +
-			"<pool>/providers/<provider>, the number of up to 20 digits, the pool and the provider each of 4 to 32 " +
-			"lowercase letters, digits and hyphens",
-		digest: "a056b99fb4149b4d7fd204acef5d722f0bfd1a13d0a52e3d044882fd124dae07",
-		read:   googleCloudRead,
-	},
-	{
-		file: googleCloudGo, name: "googleProjectID",
-		against: []string{seatTypesGo, integrationTypesGo, integrationsMd},
-		decides: "a project ID is 6 to 30 lowercase letters, digits and hyphens from a letter, or a legacy " +
-			"domain-scoped one, <domain>:<id>: a seat's project either, an Integration's identity project the " +
-			"first alone, which a service account's email can name",
-		digest: "2d1a76b897a8138cc1c86b6c12c022c2904b00daaac92557e50f60fd12a761d5",
-		read:   googleCloudRead,
-	},
-	{
-		file: googleSignInGo, name: "googleOAuthClientID",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "an OAuth client ID is <project number>-<id>.apps.googleusercontent.com, lowercase, which the " +
-			"GoogleOAuthClient clientID pattern copies",
-		digest: "54616b94f46db82d5deeffb75fe6d2de33ead9cb18d06e0adb5f04ce879330bc",
-		read:   oauthClientRead,
-	},
-	{
-		file: googleSignInGo, name: "(*GoogleOAuthClient).validate",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "an OAuth client of an enabled Google Play block, and google_cloud's sign_in_client wherever " +
-			"it is written, needs both client_id, in its shape, and client_secret, which the GoogleOAuthClient " +
-			"clientID and clientSecretRef fields require; a project it names is checked by the engine alone, " +
-			"since the API states none",
-		digest: "300cbd942e5307b96980207bafa238b0a94acd8ef8f4ae5d383d4aa5ec525340",
-		read:   smallClassesRead,
-	},
-	{
-		// THE CLIENT A PRODUCT SIGNS IN AS, which no block's own digest covers.
-		file: googleCloudGo, name: "(*Integrations).GoogleSignInClient",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "a Google product signs in as its own oauth where that names a client ID, else as google_cloud's " +
-			"sign_in_client, which the Google Play Integration's oauth and the Google Cloud Integration's " +
-			"signInClient state",
-		digest: "bdaf086a081e362c86c87dcafbcac9f705b8cf8fa051e3b3a9bc4e7d40d16a56",
-		read:   googleSignInRead,
-	},
+	// THE SHAPES THE API'S PATTERNS COPY, each a value the engine refuses
+	// otherwise: an Integration or a Seat the API admits outside one would be
+	// held with EngineRefuses rather than refused on write.
 	{
 		file: modulePlanGo, name: "IsRef",
 		against: []string{integrationTypesGo},
@@ -5450,196 +5353,41 @@ var mirrored = []mirror{
 	{
 		file: growthGo, name: "(*GrowthSpend).validate",
 		against: []string{integrationTypesGo, integrationsMd},
-		decides: "a growth block caps at most 200 accounts, each named, once, with an ISO 4217 currency and " +
+		decides: "a connection caps at most 200 accounts, each named, once, with an ISO 4217 currency and " +
 			"decimal amounts, its per-change cap no more than its daily one, which the engine's dry run alone holds",
 		digest: "120f8c91dc0ddd2523515928840b720770bdd07054a9dcb47072b585fe5b9d7a",
-		read:   googlePlayRead,
+		read:   growthCapsRead,
 	},
 	{
 		file: growthGo, name: "growthMaxCapAccounts",
 		against: []string{integrationTypesGo, integrationsMd},
-		decides: "a growth block caps at most 200 accounts, which spend.accounts copies",
+		decides: "a connection caps at most 200 accounts, which spend.accounts copies",
 		digest:  "00d6f2c0aa3602679d798b928f4412d5229e534bf319a201c166d4780362b033",
-		read:    googlePlayRead,
+		read:    growthCapsRead,
 	},
 	{
 		file: growthMoneyGo, name: "amountPattern",
 		against: []string{integrationTypesGo, integrationsMd},
 		decides: "a cap is a non-negative decimal amount of 1 to 12 whole digits and at most six decimals",
 		digest:  "574a98716a95797a152aa1646dc801301f8823f518964c3be1689507bdb97097",
-		read:    googlePlayRead,
+		read:    growthCapsRead,
 	},
 	{
 		file: growthMoneyGo, name: "currencyCode",
 		against: []string{integrationTypesGo, integrationsMd},
 		decides: "a cap's currency is an ISO 4217 code's shape, three capital letters",
 		digest:  "d3e5bab823eac32b6428c3c19415892e971797ebb9b9da68fd8e214a7869560b",
-		read:    googlePlayRead,
+		read:    growthCapsRead,
 	},
 	{
-		file: googlePlayGo, name: "googlePlayPackage",
-		against: []string{integrationTypesGo, seatTypesGo, integrationsMd},
-		decides: "a Google Play app is named by its Android package name, two or more dotted parts each a letter " +
-			"then letters, digits or underscores, which both apps patterns copy",
-		digest: "facd381c1fd7362c075261ba109d7a24e8342a275ae6a2c9bd7026d46e55544a",
-		read:   releaseTrainRead,
-	},
-	{
-		file: googlePlayGo, name: "GooglePlayPackagePattern",
-		against: []string{integrationTypesGo, seatTypesGo, integrationsMd},
-		decides: "an Android package name's pattern is two or more dotted parts each a letter then letters, digits or " +
-			"underscores, which googlePlayPackage compiles and both apps patterns copy",
-		digest: "ed517c560168f5797b59932a2c2353fc95f0e9b6cbd7936cc159a384619ddca7",
-		read:   releaseTrainRead,
-	},
-	{
-		file: googlePlayGo, name: "GooglePlayPackage",
-		against: []string{integrationTypesGo, seatTypesGo, integrationsMd},
-		decides: "a Google Play package name is at most 150 characters, which both apps lengths copy",
-		digest:  "6e03523cf6c5008fc4f90fd6d018645efb05c2d2dc9d1b9f705d49a845b194ff",
-		read:    googlePlayRead,
-	},
-	{
-		file: googlePlayGo, name: "googlePlayDeveloper",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "a Google Play developer account is named by its ID, 1 to 25 digits, which the Integration's " +
-			"developerAccounts pattern and length copy",
-		digest: "80af646443a631060d6c0c9a6f62c6042ba42baa614d573831091d27b76d2454",
-		read:   googlePlayRead,
-	},
-	{
-		file: googlePlayGo, name: "googlePlayBucket",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "a Google Play monthly reports bucket is pubsite_prod_, or the legacy pubsite_prod_rev_, and 1 to " +
-			"25 digits, which the Integration's reportsBuckets pattern and lengths copy",
-		digest: "a1c7ea14e5cbe3c5081f95ffb8a0ae0744ea68690fcec6a3610bbefc7da744ea",
-		read:   googlePlayRead,
-	},
-	{
-		file: googlePlayGo, name: "googlePlayMaxApps",
-		against: []string{integrationTypesGo, seatTypesGo, integrationsMd},
-		decides: "a Google Play block lists at most 200 apps, which the Integration's apps copy and a Seat's, " +
-			"within it, are held to",
-		digest: "c14f14319ada319e61c2e1b46891e4d739856572cbd8c1dc2dc240c4adc74d82",
-		read:   googlePlayRead,
-	},
-	{
-		file: googlePlayGo, name: "googlePlayMaxAccounts",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "a Google Play block lists at most 20 developer accounts and 20 reports buckets, which the " +
-			"Integration's developerAccounts and reportsBuckets copy",
-		digest: "abf28e22ea37f86e0fb3f71174b5067f6fc95dc7299f3fcb6bf6d89f12740004",
-		read:   googlePlayRead,
-	},
-	{
-		// THE LISTS' OWN RULE, which the API's set lists copy: each entry
-		// valid and once.
-		file: googlePlayGo, name: "checkGooglePlayIDs",
-		against: []string{integrationTypesGo, seatTypesGo, integrationsMd},
-		decides: "every Google Play list holds each entry once, each of its shape, within its bound, which the " +
-			"set lists, patterns and MaxItems copy",
-		digest: "731ca279b2adfc9dc53e4936352017c8a59d1459e101d1361b7167dead78c177",
-		read:   googlePlayRead,
-	},
-	{
-		file: growthClassGo, name: "Levels",
-		against: seatAccess,
-		decides: "a seat's Google Play " +
-			"and Meta Ads levels, as every growth lane's, are read, operate or administer, least " +
-			"access first, an unset level reading as read",
-		digest: "9c0f26af7e67910583617fe4862cbb1d45a00c69fcecba10f9e0c55bd08a5709",
-		read:   growthRead,
-	},
-	{
-		// THE GROWTH LANES' SCOPE RULE, which scopeRequiredLanes does not
-		// list: a lane added there or here moves one of the two digests.
+		// THE SCOPE RULE ITSELF, whose lanes are scopeRequiredLanes': a lane
+		// added there or here moves one of the two digests.
 		file: roleAccessGo, name: "SeatScopeRequired",
 		against: []string{seatTypesGo, integrationsMd},
-		decides: "a seat on at google_play, " +
-			"or meta_ads, as at every growth lane, must name at least one " +
-			"app, account or ad account, which the " +
-			"GooglePlaySeatIntegration apps, the " +
-			"MetaAdsSeatIntegration adAccounts rules require",
-		digest: "b0705867f921373d8b8762698b06b8705ce89f498e827d8a540e9d3bf94be732",
-		read:   metaAdsRead,
-	},
-	{
-		file: growthClassGo, name: "LevelOf",
-		against: seatAccess,
-		decides: "a seat's Meta Ads block that names no level reads as read",
-		digest:  "1fe2a76a61feb6c7a06450d6f0084cd85597336ab38a61c8312c244fa5e61a9f",
-		read:    growthRead,
-	},
-
-	{
-		// THE SHAPES THE API'S PATTERNS COPY, each a value the engine
-		// refuses otherwise: an Integration or a Seat the API admits outside
-		// one would be held with EngineRefuses rather than refused on write.
-		file: metaAdsGo, name: "metaDigits",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "a Meta app ID and a business portfolio ID are 1 to 20 digits",
-		digest:  "5c86928b5b765d50731a5ef45dec24380c88ab75640b072e467a33c643f7b8ab",
-		read:    metaAdsRead,
-	},
-	{
-		file: metaAdsGo, name: "metaAdAccount",
-		against: []string{integrationTypesGo, seatTypesGo, integrationsMd},
-		decides: "a Meta ad account ID, the Integration's and a seat's, is act_ and 1 to 20 digits, or the digits " +
-			"alone",
-		digest: "0142b861254924a214df185092efe50ce7444dc29aa049854c43bf9c8382c847",
-		read:   metaAdsRead,
-	},
-	{
-		file: metaAdsGo, name: "MetaAdAccountID",
-		against: []string{integrationTypesGo, seatTypesGo, integrationsMd},
-		decides: "an ad account named by its digits alone is act_ and them, so a cap on act_ and its digits is " +
-			"among an adAccounts entry of its digits alone, and a seat naming both spellings names one ad account " +
-			"twice",
-		digest: "19f9fd4cff4d54a8c23c7d01339007b618c3d085abf6567b2e2c3449ad35f2ff",
-		read:   metaAdsRead,
-	},
-	{
-		// THE RULES THE API'S CEL COPIES from the block's validation and the
-		// seat's: the patterns above say what each value is, these what the
-		// values say together.
-		file: metaAdsGo, name: "(*MetaAds).validate",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "a Meta Ads block's ad accounts are ad account IDs; a spend cap names an ad account as act_ and " +
-			"its digits, among ad_accounts where the block lists them; the app and business IDs are digits; each " +
-			"credential is a whole reference; an admin system user token needs the business ID; and a block that is " +
-			"on names its app ID, app secret and read token",
-		digest: "351bc5f78b8ab152b7ab5e638cecad5ce515f60f5b517d969ad5a766e572a05d",
-		read:   metaAdsIdentityRead,
-	},
-	{
-		file: metaAdsGo, name: "(*Company).checkMetaAds",
-		against: []string{seatTypesGo, integrationsMd},
-		decides: "a seat's Meta Ads level is read, operate or administer, and its ad accounts are ad account IDs, " +
-			"each once in either spelling, among the company's ad accounts where it lists them, which the engine's " +
-			"dry run alone refuses",
-		digest: "61187d716bfddb986bd7b57c5adadd65452de17f089fb83f281e91a2135e4487",
-		read:   metaAdsRead,
-	},
-	{
-		file: growthMoneyGo, name: "amountPattern",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "a spend cap's perChange and daily are 1 to 12 whole digits with at most six decimals",
-		digest:  "574a98716a95797a152aa1646dc801301f8823f518964c3be1689507bdb97097",
-		read:    metaAdsRead,
-	},
-	{
-		file: growthMoneyGo, name: "currencyCode",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "a spend cap's currency is three capital letters",
-		digest:  "d3e5bab823eac32b6428c3c19415892e971797ebb9b9da68fd8e214a7869560b",
-		read:    metaAdsRead,
-	},
-	{
-		file: growthGo, name: "growthMaxCapAccounts",
-		against: []string{integrationTypesGo},
-		decides: "a growth block caps at most 200 ad accounts, GrowthSpend's accounts MaxItems",
-		digest:  "00d6f2c0aa3602679d798b928f4412d5229e534bf319a201c166d4780362b033",
-		read:    metaAdsRead,
+		decides: "a seat that is on must name at least one scope entry on the lanes scopeRequiredLanes lists, and " +
+			"on no other",
+		digest: "f0fcb03733fa4392a07b1a92089b71a7930a27aa0b299c39c93d5d3ef4b999c8",
+		read:   noMetaAdsRead,
 	},
 	{
 		file: limitsGo, name: "SessionMaxBytes",
@@ -6105,12 +5853,13 @@ var bootSteps = []struct {
 		file: "internal/engine/run.go", name: "New", until: "engine_recovered",
 		// refusedDuring (crewlet/crewlet#3495, read at its merge a2c7738169) is on the path of a start that
 		// failed: it asks the other members which of them refuses what a start asks for, 4 s at most
-		// (placeWait), and that start is over after it. So no window moves.
+		// (placeWait), and that start is over after it. So no window moves. Nor does one for startObjects
+		// (filesFollowedRead), whose context is for what follows the files' record beside the start.
 		steps: []string{
 			"OpenBackends", "holdEstate", "backends.Store.TakeUsageStart", "sizedByTheMachine", "nodememory.Declared",
 			"e.custody.Start", "refusedDuring", "e.startDataView", "e.startAuthEvents", "e.armHistory", "e.armSteer",
 			"e.armLiveRelay", "e.armPresence", "e.handshake", "e.serveEstate", "e.takeCustody", "e.serveFleetBroker",
-			"e.goOnSuperseding", "e.answerForNode", "e.startCore", "e.startRoutedDirectory",
+			"e.goOnSuperseding", "e.answerForNode", "e.startObjects", "e.startCore", "e.startRoutedDirectory",
 		},
 	},
 	{
@@ -6123,7 +5872,15 @@ var bootSteps = []struct {
 	{
 		file: backendsGo, name: "openStream",
 		steps: []string{
-			"jetstream.Open", "dialLeases", "jetstream.StartServer", "server.Client", "dialLeases",
+			"jetstream.Open", "dialLeases", "jetstream.Join", "dialLeases",
+		},
+	},
+	{
+		file: "internal/queue/jetstream/join.go", name: "Join",
+		// Once: only a member of a cluster can hear that the others took it out, which is what has it
+		// started over (server.embedded.forgets), and no pod's broker is one.
+		steps: []string{
+			"startsOver", "StartServer", "server.Client", "server.embedded.forgets",
 		},
 	},
 }

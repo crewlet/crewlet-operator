@@ -112,8 +112,6 @@ spec:
   manages:
     - kind: Unit
       name: rnd
-  contact:
-    atlassianAccount: 557058:f58131cb-b67d-43c7-b30d-6b58d40bd077
   availability: Mornings only
 ---
 apiVersion: crewlet.ai/v1alpha1
@@ -153,6 +151,8 @@ metadata:
 spec:
   companyRef:
     name: acme
+  # smith and welder commit as one bot account, so they share an address.
+  email: forge@acme.example
   unitRef:
     name: alloys
   manages:
@@ -165,6 +165,7 @@ metadata:
 spec:
   companyRef:
     name: acme
+  email: forge@acme.example
   unitRef:
     name: alloys
   placement:

@@ -70,8 +70,8 @@ func marshalOpen[E any](fields any, rest map[string]E) ([]byte, error) {
 	return slices.Concat(out[:len(out)-1], []byte(","), more[1:]), nil
 }
 
-// ownIntegrations are the keys of Crewlet's integrations block that are the
-// engine's own, which no connection may be called.
+// ownIntegrations are the keys of Crewlet's integrations block that are its
+// own settings, which no connection may be called.
 var ownIntegrations = func() map[string]bool {
 	own := map[string]bool{}
 	for f := range reflect.TypeFor[integrationsDoc]().Fields() {
@@ -137,7 +137,7 @@ func (r *renderer) base(in *v1alpha1.Integration) string {
 func (r *renderer) connection(doc *integrationsDoc, in *v1alpha1.Integration) {
 	m := &in.Spec.Module
 	name := ConnectionName(m)
-	out := connectionDoc{Approvers: r.approvers(in, "module", m.ApproverRefs), Spend: growthSpend(m.Spend)}
+	out := connectionDoc{Approvers: r.approvers(in), Spend: growthSpend(m.Spend)}
 	switch {
 	case m.Product != "":
 		out.Base = r.base(in)
@@ -235,8 +235,8 @@ func (r *renderer) answer(kind, name, field string, s *v1alpha1.ModuleSetting) a
 	return s.Text
 }
 
-// ownName is the message of a connection called what the engine calls an
-// integration of its own.
+// ownName is the message of a connection called what Crewlet calls a setting
+// of its integrations block.
 func ownName(name string) string {
-	return fmt.Sprintf("%s is an integration of Crewlet's own, so no module's connection can be called that: choose another connection name", name)
+	return fmt.Sprintf("%s is a setting of Crewlet's integrations, so no module's connection can be called that: choose another connection name", name)
 }

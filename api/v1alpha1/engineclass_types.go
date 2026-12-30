@@ -257,8 +257,9 @@ type DataPodSettings struct {
 	// that hung.
 	//
 	// It is at least every bound Crewlet puts on a data pod's boot, laid end
-	// to end, which a window may not cut short: 1843 seconds, or 1983 with
-	// objects.backend S3, whose bucket every boot probes. A value an older
+	// to end, which a window may not cut short: 2113 seconds, whatever
+	// objects.backend is, since an administrator of a company may move its
+	// files to an S3 bucket, which every boot then probes. A value an older
 	// floor admitted, which the API server keeps until the field is written
 	// again, gives way to those bounds. They are its waits
 	// for its own broker and store (provisioning the event stream, the
@@ -282,7 +283,7 @@ type DataPodSettings struct {
 	// servers and restores its harnesses' logins.
 	// Changing it changes the data pods' template, which restarts them.
 	// +optional
-	// +kubebuilder:validation:Minimum=1843
+	// +kubebuilder:validation:Minimum=2113
 	// +kubebuilder:validation:Maximum=86400
 	StartupSeconds int32 `json:"startupSeconds,omitempty"`
 
@@ -730,8 +731,9 @@ type S3BucketSettings struct {
 // +kubebuilder:validation:XValidation:rule="self.backend == 'S3' ? has(self.s3) : !has(self.s3)",message="s3 is required with backend S3 and not allowed otherwise"
 // +kubebuilder:validation:MinProperties=1
 type ObjectSettings struct {
-	// backend is where files are kept. Changing it does not move existing
-	// files.
+	// backend is where a new company's files go. Changing it moves none: an
+	// administrator of a company does, with one request to its engine, which
+	// goes by that from then on.
 	// +optional
 	// +default="NATS"
 	Backend ObjectBackend `json:"backend,omitempty"`
@@ -1867,17 +1869,15 @@ type ModuleSettings struct {
 
 // EngineClassSpec is the defaults and guard rails a platform sets once for
 // every Company that names the class, the way a StorageClass does for volumes.
-// The data volume's floor and the data pods' startup window follow where the
-// class keeps files (see DataStorage.size and DataPodSettings.startupSeconds):
-// a company's object store cannot move under them, since Crewlet refuses to
-// start a node that names another store than the one it recorded, so the
-// backend a volume and a window were sized for is the one it runs with. Both
-// floors on data.storage.size are of the volume's size, three quarters of
-// which the operator states as the broker's limit, and no pod it runs builds
-// a code cache, so what a filesystem keeps for itself moves neither
+// The data volume's floor follows where the class keeps files (DataStorage.size),
+// since that is where a new company's go. The data pods' startup window doesn't
+// (DataPodSettings.startupSeconds): an administrator of a company moves its
+// files to a bucket, or back, while it works, and a pod starts on the store that
+// they are in. Both floors on data.storage.size are of the volume's size, three
+// quarters of which the operator states as the broker's limit, and no pod it
+// runs builds a code cache, so what a filesystem keeps for itself moves neither
 // (DataStorage.size gives the figures).
 // +kubebuilder:validation:XValidation:rule="(has(self.objects) && has(self.objects.backend) && self.objects.backend == 'S3') || !has(self.data.storage.size) || !quantity(string(self.data.storage.size)).isLessThan(quantity('14Gi'))",message="data.storage.size must be at least 14Gi with objects.backend NATS: three quarters of the volume is the engine's event stream, and a fresh node of Crewlet reserves at least 11274289151 bytes of it for its state logs and the object store's bucket"
-// +kubebuilder:validation:XValidation:rule="!has(self.data.startupSeconds) || !has(self.objects) || !has(self.objects.backend) || self.objects.backend != 'S3' || self.data.startupSeconds >= 1983",message="data.startupSeconds must be at least 1983 with objects.backend S3: every boot of a data pod probes the bucket, and Crewlet's bounds on the boot then add up to 1983 seconds, which a shorter window can cut short"
 // +kubebuilder:validation:XValidation:rule="self.networkPolicy.mode != 'Isolated' || ((!has(self.exposure.webhooks.ingress) || has(self.exposure.webhooks.ingress.controllerNamespaces)) && (!has(self.exposure.api.ingress) || has(self.exposure.api.ingress.controllerNamespaces)) && (!has(self.exposure.artifacts) || !has(self.exposure.artifacts.ingress) || has(self.exposure.artifacts.ingress.controllerNamespaces)))",message="networkPolicy Isolated with an Ingress needs ingress.controllerNamespaces: without them the policy refuses everything the Ingress forwards"
 // +kubebuilder:validation:XValidation:rule="!has(self.networkPolicy) || !has(self.networkPolicy.mode) || self.networkPolicy.mode != 'Isolated' || !has(self.exposure) || !has(self.exposure.webhooks) || !has(self.exposure.webhooks.mode) || self.exposure.webhooks.mode != 'External' || has(self.exposure.webhooks.external)",message="networkPolicy Isolated with External webhooks needs webhooks.external.forwarders: without them the policy refuses everything forwarded to the public port"
 // +kubebuilder:validation:XValidation:rule="!has(self.exposure) || !has(self.exposure.webhooks) || !has(self.exposure.webhooks.external) || (has(self.networkPolicy) && has(self.networkPolicy.mode) && self.networkPolicy.mode == 'Isolated')",message="webhooks.external.forwarders apply to networkPolicy mode Isolated only: no other mode has a policy to admit them to"

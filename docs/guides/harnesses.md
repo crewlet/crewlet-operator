@@ -1670,11 +1670,7 @@ revision the engine runs that requires it too until the next one applies. The
 layers of a run's environment are laid in order, the Company's steps, then the
 Seat's, then `spec.sandbox.env`, a later one winning a variable, and the list
 beside the value that wins is the one that counts for it; a step's files are its
-own. A provisioned value an Integration mints for the seat is never left out
-quietly, whatever the list says: until it is minted, each run starts without it,
-and Crewlet logs it as awaited (`sandbox_env_unresolved`, at info). One nothing
-mints, while the company has no Integration of the vendor, is left out
-(Crewlet's [Credentials and the run
+own (Crewlet's [Credentials and the run
 environment](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#credentials-and-the-run-environment)).
 
 The API refuses an entry naming no variable or path of its own block. A
@@ -1682,9 +1678,7 @@ Secret key that holds an empty value under a key nothing lists does not hold
 the document, since Crewlet applies the seat and starts each run without the
 value: the object that gives the value reports `ResolvedRefs=False
 SecretValueEmpty`, with a Warning event, or the Company's `SecretsSynced` for
-its own steps, as the Seat does a provisioned value nothing mints
-(`NoProvisioner`). Either is reported only where it is the value a run is
-given: a step's variable the Seat's own `env` replaces is none.
+its own steps. It is reported only where it is the value a run is given: a step's variable the Seat's own `env` replaces is none.
 
 A run that goes without the sign-in the seat declares starts signed in to no
 model, not on the provider's, unless `optionalKeys` lists it and the seat sets
@@ -1849,9 +1843,9 @@ A provider may still turn its harness's web tools off for the seats on it
 with `webTools: Denied`, which renders as the entry's
 `overrides: {web_tools: denied}`. The API admits it only for a harness Crewlet
 can run with the web off: `ClaudeCode`, `Codex`, `OpenCode`, `Copilot`,
-`KimiCode`, `Pi` and `AntigravityCLI` (the last two have no web tool to turn
-off). Every other harness's profile carries no measured web denial, and
-Crewlet refuses the setting.
+`KimiCode`, `Pi` and `AntigravityCLI` (`Pi` has no web tool to turn off).
+Every other harness's profile carries no measured web denial, and Crewlet
+refuses the setting.
 
 Ask Crewlet's web needs no setting. The engine reads any public `https` page
 for it, never the model's harness, and only at an address that came from

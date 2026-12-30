@@ -32,7 +32,7 @@ const (
 
 // caseChatModule is the company case whose people talk on a module's chat, and
 // caseMinimal the one that connects nothing, which the contract tests start
-// from for a company on a vendor's chat and one on Chatlet.
+// from for a company on a module's chat and one on Chatlet.
 const (
 	caseChatModule = "chat-module"
 	caseMinimal    = "minimal"
@@ -49,8 +49,10 @@ const (
 	// sampleGitHub names the GitHub MCPServer, a per-seat server a sandbox
 	// lists.
 	sampleGitHub = "github"
-	// sampleCloud names the Google Cloud Integration.
-	sampleCloud = "google-cloud"
+	// sampleCloud names the Integration that connects sampleModule, the
+	// module the company installs.
+	sampleCloud  = "google-cloud"
+	sampleModule = "google_cloud"
 	// sampleLinear names the Linear MCPServer, a per-seat server of an
 	// integration the engine manages no account on, which a seat and a
 	// unit give credentials of their own; and sampleSetting a header that
@@ -76,32 +78,8 @@ const caseSecretPositions = "secret-positions"
 // without their value.
 const caseOptionalKeys = "optional-keys"
 
-// caseAtlassian is the company case on Atlassian Cloud, whose Jira and
-// Confluence Integrations are named jira and confluence, and seatLena its
-// person, tied to her Atlassian account.
-const (
-	caseAtlassian        = "atlassian"
-	caseAtlassianJira    = "jira"
-	caseAtlassianWiki    = "confluence"
-	seatLena             = "lena"
-	lenaAtlassianCloudID = "557058:0d3b7c6e-2a41-4c8f-9e1d-5b6a7c8d9e0f"
-)
-
-// caseMetaAds is the Meta Ads case, and the name of the Integration the
-// engine case gives the sample company.
-const caseMetaAds = "meta-ads"
-
-// secondApproverAt is where the engine refuses a growth block's second
-// approver.
-const secondApproverAt = "approvers[1]"
-
-// The keys of a growth block's approvers, a seat's level and an OAuth client's
-// ID.
-const (
-	keyApprovers     = "approvers"
-	keyLevel         = "level"
-	keyOAuthClientID = "client_id"
-)
+// keyApprovers is the key of a connection's approvers.
+const keyApprovers = "approvers"
 
 // openRouter names the Secret, and the key in it, that hold an OpenRouter
 // key.
@@ -205,7 +183,6 @@ func load(t *testing.T, files ...string) objects {
 	// The secret sync's own naming rather than a stand-in, so the contract
 	// tests hand the engine the names a cluster would.
 	o.input.StoreName = secretsync.StoreName
-	o.input.ProvisionedName = secretsync.ProvisionedName
 	return o
 }
 
@@ -231,15 +208,15 @@ func golden(t *testing.T, file string, got []byte) {
 	}
 }
 
-// The keys of a growth block in the company document.
-const (
-	keyEnabled    = "enabled"
-	keyProperties = "properties"
-)
+// keyProperties is the key of an object's fields in a schema.
+const keyProperties = "properties"
 
-// growthApproverSays is what the engine says of a growth product's approver
-// that is no person's seat.
-const growthApproverSays = "is not a person's seat"
+// approverSays is what the engine says of an approver that is no person's
+// seat, and moduleApproverAt where it says it of a module's.
+const (
+	approverSays     = "is not a person's seat"
+	moduleApproverAt = connectionPager + ".approvers[0]"
+)
 
 // renderTree is the document in renders, decoded.
 func renderTree(t *testing.T, in *Input) map[string]any {

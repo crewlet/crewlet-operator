@@ -320,29 +320,24 @@ spec:
                 type: object
               chat:
                 description: |-
-                  chat is which chat surface the company runs: Chatlet, Crewlet's own,
-                  unless it is connected to another. Crewlet's `chat`.
+                  chat is which chat the company runs: Chatlet, Crewlet's own, unless it
+                  names another. Crewlet's `chat`.
                 minProperties: 1
                 properties:
                   backend:
+                    default: Chatlet
                     description: |-
-                      backend is which chat surface the company runs. Unset derives it, as
-                      Crewlet does: Vendor for a company with an Integration with a module that
-                      is a chat, Chatlet for every other. So there is no default here: a Chatlet
-                      written beside such an Integration, a Vendor without one, or two of
-                      them, is refused by the engine's dry run, reported on the Company,
-                      since a company's conversations cannot live in two places.
+                      backend is which chat the company runs: where its units' rooms are,
+                      where its people are reached, and where a seat writes unasked. In any
+                      other connected app that people talk on, a seat named in a message
+                      answers there.
                     enum:
                     - Chatlet
-                    - Vendor
+                    - Module
                     - None
                     type: string
                   chatlet:
-                    description: |-
-                      chatlet is the policy of Chatlet: for backend Chatlet, or for no
-                      backend on a company Crewlet derives Chatlet for. On a company whose
-                      chat is a vendor's nothing would read it, so the engine's dry run
-                      refuses it there, reported on the Company.
+                    description: chatlet is the policy of Chatlet, for backend Chatlet.
                     minProperties: 1
                     properties:
                       defaultChannelPrivate:
@@ -368,6 +363,17 @@ spec:
                             for ever, or 30 to 3650
                           rule: self == 0 || self >= 30
                     type: object
+                  connection:
+                    description: |-
+                      connection is the module Integration whose app is the chat, by its
+                      connection's name (its module.connection, else product, else name). The
+                      engine's dry run refuses one that the company doesn't have, or whose
+                      app people don't talk on. An Integration it names can't go before this
+                      does. Crewlet's `backend`.
+                    maxLength: 40
+                    minLength: 1
+                    pattern: ^[a-z][a-z0-9]*(_[a-z0-9]+)*$
+                    type: string
                   statusPhrases:
                     description: |-
                       statusPhrases replaces the words the working indicator shows.
@@ -407,7 +413,7 @@ spec:
                   typingStatus:
                     description: |-
                       typingStatus is when a seat shows that it is working on a chat message,
-                      on whichever chat the company runs. Unset takes Crewlet's default,
+                      on every chat it is written to on. Unset takes Crewlet's default,
                       Always. Crewlet's `typing_status`.
                     enum:
                     - Always
@@ -415,11 +421,11 @@ spec:
                     type: string
                 type: object
                 x-kubernetes-validations:
-                - message: chatlet applies to backend Chatlet only, or to no backend,
-                    which Crewlet derives Chatlet for a company connected to no other
-                    chat
-                  rule: '!has(self.chatlet) || !has(self.backend) || self.backend
-                    == ''Chatlet'''
+                - message: connection is required with backend Module and not allowed
+                    otherwise
+                  rule: 'self.backend == ''Module'' ? has(self.connection) : !has(self.connection)'
+                - message: chatlet applies to backend Chatlet only
+                  rule: '!has(self.chatlet) || self.backend == ''Chatlet'''
               companyName:
                 description: |-
                   companyName is the company's name. Crewlet derives every seat's
@@ -1379,7 +1385,6 @@ spec:
                     description: backend is which knowledge base the company runs.
                     enum:
                     - Doclet
-                    - Confluence
                     - Module
                     - None
                     type: string
@@ -2600,7 +2605,6 @@ spec:
                     description: backend is which tracker the company runs.
                     enum:
                     - Worklet
-                    - Jira
                     - Module
                     - None
                     type: string
@@ -3372,8 +3376,8 @@ spec:
                       from the class's webhooks.hostname, or under webhooks.mode APIHost
                       https://<webhooksHost>, which stays when the API's host moves. It
                       reaches the engine's public
-                      listener, and every vendor route is a path under it, such as
-                      /webhooks/forge for an Atlassian Forge relay. Unset while the class's
+                      listener, and every connection's route is a path under it,
+                      /webhooks/<connection>. Unset while the class's
                       webhooks.mode is None, which exposes nothing, and under External
                       before the Company states its address: the engine is then told the
                       listener's address inside the cluster, http://<company>-engine.

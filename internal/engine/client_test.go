@@ -43,8 +43,8 @@ const (
 	poolLabel = "crewlet.ai/pool"
 	dataPool  = "data"
 
-	// atlassian is a tool with several surfaces.
-	atlassian = "atlassian"
+	// pager is a connected module's tool.
+	pager = "pager"
 )
 
 // rolesOneLLM is the path of the second seat's llm, as segments.
@@ -1299,51 +1299,47 @@ func TestDeleteSecretReadsTheReactivation(t *testing.T) {
 	}
 }
 
-func TestIntegrationsGroupsSurfacesUnderTheirTool(t *testing.T) {
+func TestIntegrationsPutsASurfaceUnderItsTool(t *testing.T) {
 	f := newFakeEngine(t)
 	f.handle("GET /integrations", answer(http.StatusOK, `{
 		"traffic_known": true,
 		"integrations": [
-			{"key": "jira", "configured": true, "enabled": true, "secret_present": true, "secret_usable": false,
-			 "routes": true, "inbound_kind": "webhook", "inbound_path": "/webhooks/jira", "seats": ["ana"]},
-			{"key": "atlassian", "configured": true, "enabled": true, "secret_present": null, "secret_usable": null,
-			 "routes": null, "inbound_kind": null, "inbound_path": null, "seats": []}
+			{"key": "wiki", "configured": true, "enabled": true, "secret_present": null, "secret_usable": null,
+			 "routes": null, "inbound_kind": null, "inbound_path": null},
+			{"key": "pager", "configured": true, "enabled": true, "secret_present": true, "secret_usable": false,
+			 "routes": true, "inbound_kind": "webhook", "inbound_path": "/webhooks/pager"}
 		],
 		"tools": [
-			{"key": "atlassian", "surfaces": ["atlassian", "confluence", "jira", "forge"], "state": "attention",
-			 "label": "Secret unresolved", "reason": "the webhook secret did not resolve", "surface": "jira"},
-			{"key": "google_cloud", "surfaces": ["google_cloud"], "state": "not_in_use", "label": "Not in use", "reason": ""}
+			{"key": "pager", "surfaces": ["pager"], "state": "attention",
+			 "label": "Secret unresolved", "reason": "the webhook secret did not resolve", "surface": "pager"},
+			{"key": "wiki", "surfaces": ["wiki"], "state": "connected", "label": "Connected", "reason": "",
+			 "surface": "wiki"},
+			{"key": "ssh", "surfaces": ["ssh"], "state": "not_in_use", "label": "Not in use", "reason": ""}
 		]}`))
 	got, err := f.client().Integrations(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 2 {
-		t.Fatalf("Integrations() = %+v, want two tools", got)
+	if len(got) != 3 {
+		t.Fatalf("Integrations() = %+v, want three tools", got)
 	}
-	suite, cloud := got[0], got[1]
-	if suite.Key != atlassian || suite.State != engine.IntegrationAttention || suite.Surface != "jira" ||
-		suite.Reason == "" {
-		t.Errorf("atlassian = %+v", suite)
+	paged, wiki, ssh := got[0], got[1], got[2]
+	if paged.Key != pager || paged.State != engine.IntegrationAttention || paged.Surface != pager ||
+		paged.Reason == "" || len(paged.Surfaces) != 1 {
+		t.Fatalf("pager = %+v", paged)
 	}
-	// In the tool's order of its surfaces, not the rows' order.
-	keys := make([]string, 0, len(suite.Surfaces))
-	for _, s := range suite.Surfaces {
-		keys = append(keys, s.Key)
+	if s := paged.Surfaces[0]; s.Key != pager || s.SecretPresent == nil || !*s.SecretPresent ||
+		s.SecretUsable == nil || *s.SecretUsable || s.InboundPath != "/webhooks/pager" {
+		t.Errorf("pager surface = %+v", s)
 	}
-	if !slices.Equal(keys, []string{atlassian, "jira"}) {
-		t.Fatalf("atlassian surfaces = %v, want the organization, then jira", keys)
+	if len(wiki.Surfaces) != 1 {
+		t.Fatalf("wiki = %+v, want its one surface", wiki)
 	}
-	org, jira := suite.Surfaces[0], suite.Surfaces[1]
-	if org.SecretPresent != nil || org.Routes != nil || org.InboundPath != "" {
-		t.Errorf("organization surface = %+v, want its three-valued answers nil", org)
+	if s := wiki.Surfaces[0]; s.SecretPresent != nil || s.Routes != nil || s.InboundPath != "" {
+		t.Errorf("wiki surface = %+v, want its three-valued answers nil", s)
 	}
-	if jira.SecretPresent == nil || !*jira.SecretPresent || jira.SecretUsable == nil || *jira.SecretUsable ||
-		jira.InboundPath != "/webhooks/jira" || !slices.Equal(jira.Seats, []string{"ana"}) {
-		t.Errorf("jira surface = %+v", jira)
-	}
-	if cloud.State != engine.IntegrationNotInUse || len(cloud.Surfaces) != 0 {
-		t.Errorf("google_cloud = %+v, want not in use with no surfaces", cloud)
+	if ssh.State != engine.IntegrationNotInUse || len(ssh.Surfaces) != 0 {
+		t.Errorf("ssh = %+v, want not in use with no surfaces", ssh)
 	}
 }
 

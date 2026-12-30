@@ -73,7 +73,7 @@ func TestTurningEmailOnRestartsNoPod(t *testing.T) {
 			t.Fatal(err)
 		}
 		tpl, err := podTemplate(company, class, &workload{
-			image: emailEngine, bootstrap: bootstrap, bootstrapHash: "h", startupSeconds: dataPodBootWindow(class),
+			image: emailEngine, bootstrap: bootstrap, bootstrapHash: "h", startupSeconds: dataPodBootWindow,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -130,7 +130,7 @@ func TestAMailServersPortsAreLeftOutOfAMeshsCapture(t *testing.T) {
 				class.Spec.Email = &crewletaiv1alpha1.EmailSettings{}
 			}
 			pod := decodedPod(t)(podTemplate(company, class, &workload{
-				image: c.image, bootstrap: &render.BootstrapDocument{}, startupSeconds: dataPodBootWindow(class),
+				image: c.image, bootstrap: &render.BootstrapDocument{}, startupSeconds: dataPodBootWindow,
 			}))
 			for key, want := range map[string]string{
 				istioExcludeInboundPorts: c.in, linkerdSkipInboundPorts: c.in,
@@ -158,7 +158,7 @@ func TestAMailServersPodIsToldItsNode(t *testing.T) {
 		}}},
 	} {
 		pod := decodedPod(t)(podTemplate(&crewletaiv1alpha1.Company{Namespace: testTenant, Name: companyName}, class, &workload{
-			image: image, bootstrap: &render.BootstrapDocument{}, startupSeconds: dataPodBootWindow(class),
+			image: image, bootstrap: &render.BootstrapDocument{}, startupSeconds: dataPodBootWindow,
 		}))
 		got := slices.DeleteFunc(pod.Spec.Containers[0].Env, func(e corev1.EnvVar) bool { return e.Name != envKubernetesNode })
 		if !equality.Semantic.DeepEqual(got, want) {

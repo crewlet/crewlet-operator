@@ -61,7 +61,6 @@ func (r *renderer) org() ([]roleDoc, []unitDoc) {
 	r.duplicateSeats()
 	r.headerSpellings()
 	r.valueNames()
-	r.atlassianAccounts()
 	r.scheduleTargets()
 	t := tree{children: children, members: members}
 	return r.roles(Path{keyRoles}, rootSeats), r.unitList(Path{keyUnits}, roots, t)
@@ -69,8 +68,8 @@ func (r *renderer) org() ([]roleDoc, []unitDoc) {
 
 // duplicateSeats refuses Seats that would share an identity in the engine,
 // on every Seat involved, as Crewlet's own validation would refuse the
-// document: a handle, an email address, or a contact account two Seats
-// claim. Each is compared as Crewlet compares it. A display name is not an
+// document: a handle, or a contact account two Seats claim. Each is compared
+// as Crewlet compares it. Neither a display name nor an email address is an
 // identity: Crewlet holds none unique, and names a seat by its handle
 // wherever one seat refers to another, so two Seats may share one.
 func (r *renderer) duplicateSeats() {
@@ -80,25 +79,6 @@ func (r *renderer) duplicateSeats() {
 			return fmt.Sprintf("shares the handle %q with %s. The handle is the seat's identity in the engine "+
 				"(its inbox, its agent id, its accounts), so give each Seat its own spec.handle", g.key, others)
 		})
-	}
-	// Crewlet's party registry keys a seat by its address in the form
-	// iam.NormalizeEmail gives it, and the first seat to claim one wins, so
-	// mail for one person would reach another; Crewlet refuses two seats
-	// declaring one address in that form (validateSeatEmails).
-	for _, g := range groupBy(seats, func(s *v1alpha1.Seat) string { return normalizeEmail(s.Spec.Email) }) {
-		conflict(&r.errs, KindSeat, g, "spec.email", func(others string) string {
-			return fmt.Sprintf("declares the email %q, as %s does (compared lower-cased, with any plus tag dropped). "+
-				"The engine finds a seat by its address and only the first of these would be found, so give each Seat "+
-				"its own spec.email", g.key, others)
-		})
-	}
-	for _, a := range contactAccounts {
-		for _, g := range groupBy(seats, func(s *v1alpha1.Seat) string { return a.claim(&s.Spec.Contact) }) {
-			conflict(&r.errs, KindSeat, g, "spec.contact."+a.field, func(others string) string {
-				return fmt.Sprintf("claims the account %q, as %s does. An inbound message reaches only one of the seats "+
-					"that claim an account, so give each Seat its own", g.key, others)
-			})
-		}
 	}
 	for _, name := range contactConnections(seats) {
 		for _, g := range groupBy(seats, func(s *v1alpha1.Seat) string { return moduleClaim(&s.Spec.Contact, name) }) {
@@ -159,20 +139,6 @@ func conflict[T interface{ GetName() string }](
 // byName orders objects by metadata.name.
 func byName[T interface{ GetName() string }](a, b T) int {
 	return strings.Compare(a.GetName(), b.GetName())
-}
-
-// normalizeEmail is an address in the form Crewlet compares it in
-// (iam.NormalizeEmail): trimmed, lower-cased, and with the local part cut at
-// its first '+', so ada+ops@example.com and Ada@example.com are one address.
-// An empty address is no claim.
-func normalizeEmail(email string) string {
-	email = strings.ToLower(strings.TrimSpace(email))
-	local, domain, ok := strings.Cut(email, "@")
-	if !ok {
-		return email
-	}
-	local, _, _ = strings.Cut(local, "+")
-	return local + "@" + domain
 }
 
 // tree is the org chart indexed by parent: each Unit's child Units and its
@@ -351,7 +317,7 @@ func (r *renderer) role(at Path, s *v1alpha1.Seat) roleDoc {
 			doc.Sandbox.MCP.Servers = append(doc.Sandbox.MCP.Servers, ref.Name)
 		}
 	}
-	doc.Integrations = r.roleIntegrations(s)
+	doc.Integrations = roleIntegrationsDoc{Connections: r.roleConnections(s)}
 	doc.Schedules = r.schedules(at, r.seatSchedules[s.Name])
 	return doc
 }
@@ -422,7 +388,7 @@ func (r *renderer) schedules(owner Path, schedules []*v1alpha1.Schedule) []sched
 }
 
 // seatEnv renders the environment of a seat's executor runs, sb's env, each
-// variable from a Secret or provisioned.
+// variable from a Secret.
 func (r *renderer) seatEnv(s *v1alpha1.Seat, sb *v1alpha1.SeatSandbox) map[string]string {
 	if len(sb.Env) == 0 {
 		return nil
@@ -430,48 +396,13 @@ func (r *renderer) seatEnv(s *v1alpha1.Seat, sb *v1alpha1.SeatSandbox) map[strin
 	out := make(map[string]string, len(sb.Env))
 	for i, e := range sb.Env {
 		field := fmt.Sprintf("spec.sandbox.env[%d].valueFrom", i)
-		out[e.Name] = r.seatCredential(s, field, e.ValueFrom, &startUse{
+		out[e.Name] = r.startSecret(&startUse{
 			object: ObjectRef{Kind: KindSeat, Name: s.Name}, field: field, name: e.Name,
 			optional: slices.Contains(sb.OptionalKeys, e.Name),
 			list:     ObjectRef{Kind: KindSeat, Name: s.Name}, listField: "spec.sandbox.optionalKeys",
-		})
+		}, e.ValueFrom.SecretKeyRef)
 	}
 	return out
-}
-
-// roleIntegrations renders a Seat's blocks of Crewlet's role integrations.
-// A block is written whenever the Seat sets it, off ones included, since
-// enabled is the stored setting the engine acts on: an absent block is a seat
-// the vendor has never been turned on for, and an off one keeps its account at
-// the vendor and its access for when it is turned back on.
-func (r *renderer) roleIntegrations(s *v1alpha1.Seat) roleIntegrationsDoc {
-	in := &s.Spec.Integrations
-	var doc roleIntegrationsDoc
-	if j := &in.Jira; j.Enabled != nil {
-		doc.Jira = &roleJiraDoc{Enabled: *j.Enabled, ProjectRole: j.ProjectRole, Projects: j.Projects}
-	}
-	if c := &in.Confluence; c.Enabled != nil {
-		doc.Confluence = &roleConfluenceDoc{
-			Enabled: *c.Enabled, SpaceRole: c.SpaceRole, Operations: c.Operations, Spaces: c.Spaces,
-		}
-	}
-	if g := &in.GoogleCloud; g.Enabled != nil {
-		doc.GoogleCloud = &roleGoogleCloudDoc{
-			Enabled: *g.Enabled, Level: googleCloudLevel(g.Level), Projects: g.Projects,
-		}
-	}
-	if m := &in.MetaAds; m.Enabled != nil {
-		doc.MetaAds = &roleMetaAdsDoc{
-			Enabled: *m.Enabled, Level: metaAdsLevel(m.Level), AdAccounts: m.AdAccounts,
-			BusinessResources: m.BusinessResources != nil && *m.BusinessResources,
-			Identity:          metaAdsIdentity(m.Identity),
-		}
-	}
-	if gp := &in.GooglePlay; gp.Enabled != nil {
-		doc.GooglePlay = &roleGooglePlayDoc{Enabled: *gp.Enabled, Level: googlePlayLevel(gp.Level), Apps: gp.Apps}
-	}
-	doc.Connections = r.roleConnections(s)
-	return doc
 }
 
 // chain resolves one phase of a Seat's model providers to providers.llm
