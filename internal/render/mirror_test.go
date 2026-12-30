@@ -1072,12 +1072,6 @@ const (
 	// more, its spends, inside the same boot window, reserving nothing. No
 	// request is added, so no window moves.
 	storeClockRead = "v0.1.1-0.20261211230501-9d3bd4a96956"
-	// neededFieldsRead is crewlet/crewlet#3253's engine, where a state-log
-	// record names the fields it needs instead of a version, and a node's
-	// position row no longer advertises one. Listing the rows is the same one
-	// walk; only the decoding of a row moved into a helper. No request is
-	// added, so no window moves.
-	neededFieldsRead = "v0.1.1-0.20261223202127-263c8f82c308"
 	// lostDeliveryRead is crewlet/crewlet#3602's engine, read at its merge
 	// (6d1ea4a57e), where a seat's node finds a message that was lost on its way to
 	// it. attach still looks up, creates and reads back the consumer, then looks it up
@@ -1245,12 +1239,11 @@ const (
 	// pod's memory a running job, which the node weighs; no field the render
 	// writes is read otherwise.
 	supervisedJobRead = "v0.1.1-0.20261217201313-d084831ccf02"
-	// verdictHandedRead is crewlet/crewlet#2756's engine, read at the head of
-	// its branch (7fae9ec93d), where a state log's checkpoint verification
-	// answers the divergence it found rather than a bool, and boot logs it
-	// whenever it was found: (*Runner).VerifyCheckpoint and (*stateLog).start
-	// moved by that alone. What each reads at boot is unchanged.
-	verdictHandedRead = "v0.1.1-0.20261217213502-7fae9ec93dad"
+	// writeComparesRead is crewlet/crewlet#4339's engine, read at the head of
+	// its branch (6140507b32), where a write that has just read a log's ends hands
+	// them to the checkpoint's verification: (*Runner).VerifyCheckpoint moved
+	// into a method that both share. What it reads at boot is unchanged.
+	writeComparesRead = "v0.1.1-0.20261230045136-6140507b32df"
 	// holdCheckRead is the engine of crewlet/crewlet#2742's first piece, read
 	// on its branch: an agent decides whether its run stays open for work
 	// still running, and is asked again every hold check. The Company's
@@ -1501,14 +1494,6 @@ const (
 	// bound, the client's DefaultTimeout, which a silent broker cost already. So no
 	// window moves.
 	ownCopyRead = "v0.1.1-0.20261225233921-bc1917f9654a"
-	// keptResultRead is crewlet/crewlet#3673's engine, read at its merge (a0ea38a266),
-	// where what a run came to is kept as its box is read, so a run whose turn still
-	// waits is not lost with its box or its pod. (*Coordinator).carryOnLost asks for a
-	// lost run's box and for what is kept of the run in one call (jobResult), where it
-	// kept beside the row what the box had spent alone. What a lost round spent, the box
-	// it goes on in and the session it continues are as they were. So no key, grace or
-	// right moves.
-	keptResultRead = "v0.1.1-0.20261226084028-a0ea38a266de"
 	// failedEngineRead is crewlet/crewlet#3487's engine, where the process that
 	// stands in for an engine that can't run tells the rest of the fleet, over the
 	// broker's links as a leaf reaches it. So the poll awaitLinked ran is
@@ -1698,6 +1683,19 @@ const (
 	//     the engine's heartbeat measures, and waits for no measurement.
 	// So no boot window moves.
 	leaseNumberRead = "v0.1.1-0.20261230033623-8326f2e03d26"
+
+	// readableRowsRead is the engine of crewlet/crewlet#4366, read on main (4e9d7bf922),
+	// where a row of the positions register that can't be read ends no read of the
+	// others: (*FleetStore).ReadablePositions answers the rows that read, and names
+	// the nodes of those that don't, in place of (*FleetStore).Positions. It is the
+	// same one listing. So no boot window moves.
+	readableRowsRead = "v0.1.1-0.20261230055257-4e9d7bf92244"
+	// besideQuestionRead is crewlet/crewlet#4387's engine, read on main (7da6eb21f7),
+	// where a run that waits for a person's answer goes on in a meet, its question still
+	// put. (*Coordinator).carryOnLost carries nothing on for a job lost there: the run
+	// waits for that person again. Any other lost job's round is carried on as it was, in
+	// the box and from the session it was. So no key, grace or right moves.
+	besideQuestionRead = "v0.1.1-0.20261230093839-7da6eb21f795"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3086,9 +3084,10 @@ var mirrored = []mirror{
 			"for the host grace (launch_node_store_silent), continuing there the newest session Crewlet saved " +
 			"of a job as it worked or as its pod drained, where it saved one, else the session the " +
 			"turn's conversation's last turn left where the turn has kept none of its own and its first launch " +
-			"was handed one, and a fresh session otherwise",
-		digest: "40ada7bfa839c37775e238a75344836b02072ee2954f37a83b041f114242d7ac",
-		read:   keptResultRead,
+			"was handed one, and a fresh session otherwise; a job that a meet carried on while its run waits " +
+			"for a person's answer carries nothing on, and the run waits for them again",
+		digest: "9eae24c092672d21d6d6c84f0c6771e680421d35b9408c214a97c7e12726914a",
+		read:   besideQuestionRead,
 	},
 	{
 		file: "internal/sandbox/lost.go", name: "MaxRoundLosses",
@@ -3437,11 +3436,11 @@ var mirrored = []mirror{
 		read:    gitletRead,
 	},
 	{
-		file: positionsGo, name: "(*FleetStore).Positions",
+		file: positionsGo, name: "(*FleetStore).ReadablePositions",
 		against: bootWindows,
-		decides: "the fleet's positions are one certified listing",
-		digest:  "a41c6d640974732d5967f5edfe881042270b0c34a54ddda0d1780ee6949a20c2",
-		read:    neededFieldsRead,
+		decides: "the fleet's positions are one certified listing, which a row that can't be read doesn't end",
+		digest:  "ab43463f8084863252448a4aef64167d9c2beb06c0c3ac85d0e6ca326393ee3e",
+		read:    readableRowsRead,
 	},
 	{
 		file: positionsGo, name: "(*FleetStore).eachPositionKey",
@@ -4439,8 +4438,8 @@ var mirrored = []mirror{
 		file: "internal/statelog/apply.go", name: "(*Runner).VerifyCheckpoint",
 		against: bootWindows,
 		decides: "verifying a log's checkpoint reads the stream's info and one message",
-		digest:  "ec4910f555a84c41b5cbb015f4bd968e3283fd8998b5e631f16cbe79508aaf28",
-		read:    verdictHandedRead,
+		digest:  "c7f3f944d82fb6d6344d69c83a83051144c4b50264d8123a663292bff6b8aad9",
+		read:    writeComparesRead,
 	},
 	{
 		file: "internal/statelog/transfer.go", name: "OfferWindow",
