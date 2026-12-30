@@ -1199,11 +1199,6 @@ const (
 	//   - a restore asks for the broker's limit too, so what bounds that read is
 	//     storageAsked.budget, which (*Queue).budget hands the queue's own client.
 	filesToldRead = "v0.1.1-0.20261229132647-357298961282"
-	// fleetStampsRead is crewlet/crewlet#2519's head, where the tool bridge's
-	// Build and BuildOtelReceiver each take the fleet's clock their tokens are
-	// minted and judged by (crewlet's internal/fleettime): it changes no
-	// address either is built from and nothing about when either is built.
-	fleetStampsRead = "v0.1.1-0.20261210180540-651a2168bd09"
 	// objectBuffersRead is crewlet/crewlet#2637's head, where the object
 	// store's buffers are bounded: the S3 probe's requests run under
 	// objstore.WithBudget at the same callBudget, on the engine's own capped
@@ -1454,19 +1449,6 @@ const (
 	// of its own in the positions register, a small value read by its key, which
 	// no boot lists.
 	answersForNodeRead = "v0.1.1-0.20261224195949-9fe268e27499"
-	// startingAwayRead is crewlet/crewlet#3560's and #3569's engine, read at the
-	// second one's merge (17da86019c), where a node that starts is on the record of
-	// the nodes away whether it was told to restart or not, and that record is read
-	// beside a node's presence before the node is taken for gone:
-	//   - takeOver still makes one read, inside a third of the lease's term. One that
-	//     fails is logged, and the entry is written beside the boot.
-	//   - handshake asks for an earlier process's admission in a maintenance mode
-	//     alone. A pod without data looks for it once its boot goes on
-	//     (goOnSuperseding), in a loop of its own.
-	//   - startCore hands the eviction gate another reader, and asks it nothing.
-	//   - openNATS names the process in its broker's metadata.
-	// So no boot window moves.
-	startingAwayRead = "v0.1.1-0.20261225130716-17da86019cb0"
 	// nodeJudgedRead is crewlet/crewlet#3582's engine, read at its merge
 	// (865f1c8b7e), where every data node raises an alarm about a node that should
 	// run and doesn't:
@@ -1707,6 +1689,17 @@ const (
 	//     them, which no start waits for.
 	// So no boot window moves.
 	filesLeftRead = "v0.1.1-0.20261230113711-6457e4a56bf5"
+	// oneModeRead is crewlet/crewlet#4416's engine, read on main (3ac28d4f57), where the
+	// maintenance mode is gone with the move of files that needed it, so a node writes
+	// down nowhere that it may publish:
+	//   - handshake, admit and goOnSuperseding are gone, and so is PutAdmission, the one
+	//     write of a data pod's admission, 5 s. A data pod's floor goes to 2108 s;
+	//   - positionsHolding declares no class for the admissions, and no boot read one;
+	//   - keepHarnessPending and startStateLog ask for no mode first.
+	// A seat pod wrote no admission in the normal mode, so its window stands.
+	// It holds crewlet/crewlet#4422 too, where BuildOtelReceiver and the bridge's Build
+	// take a source of the fleet's keys and read it at each use, in memory: no bound moves.
+	oneModeRead = "v0.1.1-0.20261230132129-3ac28d4f570b"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -1722,8 +1715,6 @@ const (
 	// engineFounderGo is where the engine issues, refuses and withdraws a
 	// founder seed, whose log lines troubleshootingMd names.
 	engineFounderGo = "internal/engine/founder.go"
-	// maintenanceModeGo is the engine's half of a capacity window at its boot.
-	maintenanceModeGo = "internal/engine/maintenance_mode.go"
 )
 
 // keptBoxesCopies are the operator files that render the kept boxes' budget
@@ -2897,8 +2888,8 @@ var mirrored = []mirror{
 			"collector, so every such pod hands a direct box its own listener, and with an address its boot read " +
 			"for a box off its loopback where it was given one, which the operator gives no pod; with neither " +
 			"address it builds none",
-		digest: "755d74dddbc351586ddb4e60bf269bd9df2a66c32f0e57502b22dab909cce931",
-		read:   fleetStampsRead,
+		digest: "c0fc2870b5b2ee0cf6243f08a42fe1675590b553a014fb342c798b1d3ba6622a",
+		read:   oneModeRead,
 	},
 	{
 		file: agentRunGo, name: "(*agentLauncher).member",
@@ -3176,8 +3167,8 @@ var mirrored = []mirror{
 		decides: "a node builds its tool bridge from the loopback address of its own listener, from a base its boot " +
 			"read for a box off that loopback, or from both, and given neither builds none, so a node the operator " +
 			"runs, given no such base, builds its bridge on loopback for its direct boxes",
-		digest: "217d2be134697dcd3ad94c0027358329ef8a8b00c886868abdae5b59e3e8972d",
-		read:   fleetStampsRead,
+		digest: "3070de7fb3bfbc255e1bbcb4642843f1c87cf0a7da57d49eee95b76dc14d8bed",
+		read:   oneModeRead,
 	},
 	{
 		file: listenersGo, name: "(*nodeListeners).boxHostURL",
@@ -3510,14 +3501,6 @@ var mirrored = []mirror{
 		read:   leadersCopyRead,
 	},
 	{
-		file: positionsGo, name: "(*FleetStore).PutAdmission",
-		against: bootWindows,
-		decides: "an admission is one write, through the settled bucket's Put, at the request term on a member's own " +
-			"connection, a data pod's",
-		digest: "3ce67a6c90426322796c9c4cd723235bccef5221a9479c0c53aaf1cb1712ee9d",
-		read:   writeCrossingRead,
-	},
-	{
 		file: walkGo, name: "listUnder",
 		against: bootWindows,
 		decides: "a certified listing is one answer (answerUnder), over the keys' values or their headers alone, " +
@@ -3784,10 +3767,10 @@ var mirrored = []mirror{
 	{
 		file: backendsGo, name: "(*Engine).keepHarnessPending",
 		against: bootWindows,
-		decides: "a data node in the normal mode has the queue for harness memory kept once at its boot: one with no " +
+		decides: "a data node has the queue for harness memory kept once at its boot: one with no " +
 			"room for it boots without, and a broker that does not answer fails the boot",
-		digest: "ecf416548b31f849cb62b537628d06dfdd52e0ec61b3fc6aa7b4d97b56c23bc4",
-		read:   harnessQueueRead,
+		digest: "8eb49a5da773bae6657edb82b4413cc14a6d377470540f9264681964c751b765",
+		read:   oneModeRead,
 	},
 	{
 		file: backendsGo, name: "roomForHarnessPending",
@@ -3883,30 +3866,6 @@ var mirrored = []mirror{
 		read:   answerBudgetRead,
 	},
 	{
-		file: maintenanceModeGo, name: "(*Engine).admit",
-		against: bootWindows,
-		decides: "a data node's admission writes its record, and reads nothing",
-		digest:  "6288de0609223d0c7f34ccb557a36900a1efaa510deaf1c1563952fd85b1fb66",
-		read:    fleetSizesRead,
-	},
-	{
-		file: maintenanceModeGo, name: "(*Engine).handshake",
-		against: bootWindows,
-		decides: "a boot tells who moves the company's files that this process adds to them, by admit alone in " +
-			"normal mode, every engine pod's: it waits for what supersedes a previous process's admission only in " +
-			"maintenance mode",
-		digest: "a82bafd666619b244e26dda6363e2d5c781654c5013046b40d8f66a8459952b9",
-		read:   fleetSizesRead,
-	},
-	{
-		file: maintenanceModeGo, name: "(*Engine).goOnSuperseding",
-		against: bootWindows,
-		decides: "a node that may have left an earlier process's admission looks for it again beside its boot, which " +
-			"waits for none of it",
-		digest: "0724db4bafd24782fb67514f134eebc6f6a038cf14ccc115368d08354a3946c7",
-		read:   startingAwayRead,
-	},
-	{
 		file: "internal/engine/presence.go", name: "(*Engine).armPresence",
 		against: bootWindows,
 		decides: "every node registers its presence answerer, one flush, and its listener for who is using the " +
@@ -3991,8 +3950,8 @@ var mirrored = []mirror{
 		decides: "the state logs read their ceilings, are provisioned under one sequence ceiling, which the node's " +
 			"record of the fields its build reads shares, joined once the node's own database has said what it keeps " +
 			"of the others' rows, and started under another, which the read of how far the node had read each log shares",
-		digest: "7206440a1f9fbd452894c57f608ab187fbf44ac1b0984e51c2a1ac03fe463cf3",
-		read:   unreadRowRead,
+		digest: "ab5c124a921f53516a34d2d42368ffa21b14c3cce3d2b257bc442b98e62cb52b",
+		read:   oneModeRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).provisionAll",
@@ -4976,8 +4935,8 @@ var mirrored = []mirror{
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, as where the company's files are is, and a key none matches is a " +
 			"small value; the nodes away, which a boot reads inside takeOver's bound alone, are more",
-		digest: "9487d33212619542682d424c1ea889b61ddfa551c187e243ff12b4194d245af2",
-		read:   filesMovedRead,
+		digest: "c8d88f002df81588286f4d5a963917f47a695553fa72e0e541079dcbbd640e1a",
+		read:   oneModeRead,
 	},
 	{
 		file: settleGo, name: "runValue",
@@ -5862,8 +5821,8 @@ var bootSteps = []struct {
 		steps: []string{
 			"OpenBackends", "holdEstate", "backends.Store.TakeUsageStart", "sizedByTheMachine", "nodememory.Declared",
 			"e.custody.Start", "refusedDuring", "e.startDataView", "e.startAuthEvents", "e.armHistory", "e.armSteer",
-			"e.armLiveRelay", "e.armPresence", "e.handshake", "e.serveEstate", "e.takeCustody", "e.serveFleetBroker",
-			"e.goOnSuperseding", "e.answerForNode", "e.startObjects", "e.startCore", "e.startRoutedDirectory",
+			"e.armLiveRelay", "e.armPresence", "e.serveEstate", "e.takeCustody", "e.serveFleetBroker",
+			"e.answerForNode", "e.startObjects", "e.startCore", "e.startRoutedDirectory",
 		},
 	},
 	{

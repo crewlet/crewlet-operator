@@ -784,9 +784,7 @@ func (r *CompanyReconciler) applySeatStatefulSet(
 // lease (no_presence), or was not admitted by its latest placement pass to
 // claim seats (admission_withheld: no data pod has answered that its copy of
 // the company's records admits a seat, or the pod cannot serve the seats it
-// holds). The operator runs every engine in the normal mode, never a
-// maintenance mode, so a seat pod is always judged on its admission; one the
-// data pods cannot admit is one that runs no seat, and reads so.
+// holds). One the data pods cannot admit is one that runs no seat, and reads so.
 //
 // Nothing dials a seat pod: the kubelet probes it from its own node, which a
 // NetworkPolicy does not filter, so the seats policy that admits no other pod

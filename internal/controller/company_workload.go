@@ -260,9 +260,6 @@ const (
 	//   - 25: the read of what the process before it owed the fleet, a third
 	//     of the lease's 45 s term (takeOver), and the registration of the
 	//     orders the node takes (flushBudget);
-	//   - 5: its admission, one write at the request term that crosses no
-	//     link (admit, all the boot's handshake does in the normal mode
-	//     every engine pod runs in);
 	//   - 20: the estate service's registrations, one for each of its two
 	//     lanes, the shared one and the proposals', one after the other
 	//     (flushBudget each); a node with the gitlet role registers its git
@@ -320,7 +317,7 @@ const (
 	// waits for none of it: the engine takes the snapshot of the company's
 	// secrets, builds the company and restores its harnesses' logins after
 	// /health answers 200.
-	dataPodBootSeconds = 60 + 30 + 60 + 120 + 60 + 60 + 120 + 5 + 90 + 50 + 25 + 5 + 20 + 100 +
+	dataPodBootSeconds = 60 + 30 + 60 + 120 + 60 + 60 + 120 + 5 + 90 + 50 + 25 + 20 + 100 +
 		10 + 35 + 120 + 70 + dataPodJoinSeconds + 5 + 191 + 1
 	// dataPodNATSObjectsSeconds is the object store's step where the
 	// company's files are in the bucket on its event stream: the broker's

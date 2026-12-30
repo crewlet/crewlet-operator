@@ -325,7 +325,7 @@ kubectl logs acme-data-0 -n acme | grep -E 'api_bound|engine_recovered|api_liste
 - **The pod restarts, its events saying `Startup probe failed`, and the
   previous log has no `engine_recovered` line**: the recovery of what the
   volume holds took longer than the startup probe allows, and every restart
-  starts it again. The window is 2,113 seconds plus six seconds per GiB of
+  starts it again. The window is 2,108 seconds plus six seconds per GiB of
   the volume; a disk that reads slower than that needs a longer one. Set the
   class's `data.startupSeconds` (up to a day), which rolls the data pods once,
   and let the next boot finish. A broker that does not answer is not this case:
