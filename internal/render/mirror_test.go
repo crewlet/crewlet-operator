@@ -1726,6 +1726,14 @@ const (
 	//     nobody. Where it finds the node behind, it asks for a snapshot as it did ((*Engine).join).
 	// So no boot window moves.
 	damagedFloorRead = "v0.1.1-0.20261231171147-b41f4587ad8e"
+	// lateTrimRowRead is crewlet/crewlet#4537's engine, read on main (4939f134c0), where the
+	// trim writes a domain's floor only over the row it read:
+	//   - A floor is read by the one leader read of its key that it was ((*FleetStore).Floor),
+	//     which hands on the store's version of the row too, and that alone beside a row that
+	//     can't be read.
+	//   - The write asks for that version. Only the trim writes a floor, and no boot does.
+	// So no boot window moves.
+	lateTrimRowRead = "v0.1.1-0.20261231203650-4939f134c0d0"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3459,8 +3467,8 @@ var mirrored = []mirror{
 		file: positionsGo, name: "(*FleetStore).Floor",
 		against: bootWindows,
 		decides: "a domain's trim floor is one leader read of its key, at the client's 5 s default",
-		digest:  "b706cb84a50391e17bad24e514ba31001e05fd7809f4bad660e945dd448b0795",
-		read:    gitletRead,
+		digest:  "79f9a423b628af334930d4fcdb3357a6e95add4d241add38cec7bc1cc0107afd",
+		read:    lateTrimRowRead,
 	},
 	{
 		file: positionsGo, name: "(*FleetStore).ReadablePositions",
