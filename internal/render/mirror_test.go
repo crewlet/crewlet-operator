@@ -473,6 +473,7 @@ const (
 	domainLogGo       = "internal/queue/jetstream/domainlog.go"
 	scatterGo         = "internal/queue/jetstream/scatter.go"
 	stateLogGo        = "internal/engine/statelog.go"
+	ceilingsGo        = "internal/engine/statelogceilings.go"
 	backendsGo        = "internal/engine/backends.go"
 	filesRecordGo     = "internal/engine/objectbackends.go"
 	filesFollowedGo   = "internal/objstore/whereabouts/whereabouts.go"
@@ -1318,13 +1319,6 @@ const (
 	// requestTimeoutSeconds says already. Which servers a box is given, and with
 	// what values, stays as it was.
 	boxCallLimitRead = "v0.1.1-0.20261231022525-35e53da6c2eb"
-	// ownBackupsRead is crewlet/crewlet#3128's engine, where a data node backs
-	// itself up beside its store. openObjects and ceilingsFor size what they make
-	// from the volume's free space, which one function now measures for all of the
-	// engine (machine.FreeBytes, crewlet/crewlet#3097), and count the node's own
-	// backups there as free, for they go as it fills. That is one statfs as before
-	// and a directory read, and asks the network nothing, so no window moves.
-	ownBackupsRead = "v0.1.1-0.20261222215346-8910cef228ba"
 	// lateRowsRead is crewlet/crewlet#3154's engine, where a node that a peer's
 	// reanchor passed asks the donors whether they hold its newest records, in
 	// the ask and the answer a join had already. Before it asks, it reads off
@@ -1705,6 +1699,18 @@ const (
 	// own, and start hands it to each log's runner. Only the running loop asks for it,
 	// never a start, so no bound moves.
 	keysLookedForRead = "v0.1.1-0.20261231043212-5dfc32c36fa6"
+	// wholeCopiesRead is crewlet/crewlet#4305's engine, read on main (7b4911e631), where a member
+	// of a broker cluster keeps the blocks of each stream's copy as it was when all copies
+	// were last whole, and removes them as its volume fills:
+	//   - ceilingsFor, and openBrokerBucket where the broker states no limit, size what they
+	//     make from the volume's free space, and count those blocks as free there, as they
+	//     do the node's own backups (crewlet/crewlet#3128). That reads directories and asks
+	//     the network nothing;
+	//   - New hands the broker what those blocks have to leave free (limitLastWholeCopies),
+	//     which is no step of the start;
+	//   - a company's one data pod is a broker of its own, in no cluster, and keeps none.
+	// So no boot window moves.
+	wholeCopiesRead = "v0.1.1-0.20261231052038-7b4911e631a9"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3730,8 +3736,8 @@ var mirrored = []mirror{
 		file: backendsGo, name: "openBrokerBucket",
 		against: bootWindows,
 		decides: "the nats bucket is sized and opened under a sequence ceiling of its own",
-		digest:  "08915f9efbe952436c7d9be05a3e9eb409fecab182c27d5a6ea744ab168e3661",
-		read:    filesLeftRead,
+		digest:  "ce494f15d71d5dc3217470c538d9247d0fa390713122a9e889337cf88a5149f0",
+		read:    wholeCopiesRead,
 	},
 	{
 		file: backendsGo, name: "openBucketOn",
@@ -4028,14 +4034,21 @@ var mirrored = []mirror{
 		read:    gitletRead,
 	},
 	{
-		file: "internal/engine/statelogceilings.go", name: "ceilingsFor",
+		file: ceilingsGo, name: "ceilingsFor",
 		against: bootWindows,
-		decides: "the state logs' ceilings are read together, then the broker's limit once",
-		digest:  "d90ab3c917c50d2314c4376551fae75a9eff7a5bafb87dad432e627a820b34de",
-		read:    ownBackupsRead,
+		decides: "the logs' ceilings are sized from the volume's free space (sizeCeilings)",
+		digest:  "d9c608a3477092c197dae9ce0776c77f773fa26aca82f0dc7942c8fab5b93015",
+		read:    wholeCopiesRead,
 	},
 	{
-		file: "internal/engine/statelogceilings.go", name: "readHeld",
+		file: ceilingsGo, name: "sizeCeilings",
+		against: bootWindows,
+		decides: "the state logs' ceilings are read together, then the broker's limit once",
+		digest:  "037f81b0d1c01ea2cf78abd4e2cb541966059178c7283922d463cdeb1638422a",
+		read:    wholeCopiesRead,
+	},
+	{
+		file: ceilingsGo, name: "readHeld",
 		against: bootWindows,
 		decides: "every log's ceiling is read concurrently, each under LookupBudget",
 		digest:  "f55d995c036ee5fb4a72a67308b8e55fcc75889795a2af49de0d9358438db8b8",
