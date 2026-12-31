@@ -1326,6 +1326,12 @@ const (
 	// runs used (crewlet/crewlet#3163). No layer, precedence,
 	// optional key or server the operator renders for moves.
 	launchValuesRead = "v0.1.1-0.20261223074936-aa84c421a808"
+	// boxCallLimitRead is crewlet/crewlet#4440's engine, read on main (35e53da6c2), where
+	// sandboxMCP hands a run's harness the limit on one call of a server in its box, too:
+	// the server's request_timeout_seconds, else 300 seconds, which is what
+	// requestTimeoutSeconds says already. Which servers a box is given, and with
+	// what values, stays as it was.
+	boxCallLimitRead = "v0.1.1-0.20261231022525-35e53da6c2eb"
 	// ownBackupsRead is crewlet/crewlet#3128's engine, where a data node backs
 	// itself up beside its store. openObjects and ceilingsFor size what they make
 	// from the volume's free space, which one function now measures for all of the
@@ -2536,8 +2542,8 @@ var mirrored = []mirror{
 			"Crewlet would not dial, and none that holds a tool back from the agents or a tool the seat's limits " +
 			"hold back, nor one signed in to with OAuth, a listing the render refuses on the Seat, and none the " +
 			"running company reaches otherwise or no longer has (movedAway)",
-		digest: "b7d82cf4ffbe07205bbacd114c4db6b352935035bf368143a4bae4a615620702",
-		read:   launchValuesRead,
+		digest: "1a0031d8ff2a96e993b7d0b91210d394831d96c50a09b9fe52885dfa851d1c02",
+		read:   boxCallLimitRead,
 	},
 	{
 		file: sandboxGo, name: "boxHolds",
