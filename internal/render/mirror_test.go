@@ -4035,8 +4035,15 @@ var mirrored = []mirror{
 	{
 		file: "internal/engine/statelogceilings.go", name: "ceilingsFor",
 		against: bootWindows,
-		decides: "the state logs' ceilings are read together, then the broker's limit once",
+		decides: "the logs' ceilings are sized from the volume's free space (sizeCeilings)",
 		digest:  "d9c608a3477092c197dae9ce0776c77f773fa26aca82f0dc7942c8fab5b93015",
+		read:    wholeCopiesRead,
+	},
+	{
+		file: "internal/engine/statelogceilings.go", name: "sizeCeilings",
+		against: bootWindows,
+		decides: "the state logs' ceilings are read together, then the broker's limit once",
+		digest:  "037f81b0d1c01ea2cf78abd4e2cb541966059178c7283922d463cdeb1638422a",
 		read:    wholeCopiesRead,
 	},
 	{
