@@ -78,8 +78,6 @@ const (
 	notOfferedSSH = "Crewlet's SSH integration, whose certificate authority this is, is not offered: no " +
 		"Integration renders `integrations.ssh` and no Seat an SSH block, and `spec.engineConfig` may not set " +
 		"`integrations`, so no company document holds an `ssh` block."
-	notOfferedEmail = "Agents' email, which leaves through this relay, is not offered: `spec.engineConfig` may not " +
-		"set `email`, so no company document holds an `email` block."
 )
 
 // The references a covered position's sources take.
@@ -98,8 +96,6 @@ const forPlatformModel = "for a model the platform provides"
 
 // credentialPositions are every credential position of both documents, in
 // the order docs/concepts/credentials.md lists them.
-const emailRelayPasswordPath = "email.relay.password"
-
 var credentialPositions = []credentialPosition{
 	{Tier: tierCompany, Path: "providers.llm.*.auth.api_key", Sources: []credentialSource{
 		{Field: "LLMProvider.spec.auth.apiKeySecretRef", Reference: oneKey},
@@ -158,7 +154,7 @@ var credentialPositions = []credentialPosition{
 	{Tier: tierCompany, Path: "integrations.*.settings.*", Sources: []credentialSource{
 		{Field: "Integration.spec.module.settings[].secretKeyRef", Reference: perSetting},
 	}},
-	{Tier: tierCompany, Path: emailRelayPasswordPath, Sources: []credentialSource{
+	{Tier: tierCompany, Path: "email.relay.password", Sources: []credentialSource{
 		{Field: "Company.spec.email.relay.passwordSecretRef", Reference: oneKey},
 	}},
 	{Tier: tierCompany, Path: "integrations.ssh.provisioning.certificate_authority", Unsupported: notOfferedSSH},
@@ -167,7 +163,6 @@ var credentialPositions = []credentialPosition{
 	{Tier: tierCompany, Path: "code.repos[].mirror_from.credential", Unsupported: notOfferedGitlet},
 	{Tier: tierCompany, Path: "code.repos[].mirror_to.credential", Unsupported: notOfferedGitlet},
 	{Tier: tierCompany, Path: "code.repos[].import.credential", Unsupported: notOfferedGitlet},
-	{Tier: tierCompany, Path: emailRelayPasswordPath, Unsupported: notOfferedEmail},
 
 	{Tier: tierBootstrap, Path: "api.auth.tokens[].token", Sources: []credentialSource{
 		{Reference: "Secret `<company>-api-tokens`, which the operator generates once (or a platform supplies): " +
