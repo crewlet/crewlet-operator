@@ -19,8 +19,10 @@ page installs it on a cluster you run companies on. The
   ([Upgrading](#upgrading)). The chart's admission policies are
   ValidatingAdmissionPolicies, and for box pods a MutatingAdmissionPolicy,
   built into the API server.
-- A CNI that enforces NetworkPolicy, for the isolation around each engine
-  ([Exposure and network policy](exposure.md#network-policy)).
+- A CNI that enforces NetworkPolicy over every address family its pods have,
+  for the isolation around each engine
+  ([Exposure and network policy](exposure.md#network-policy)). Amazon's on an
+  IPv6 cluster needs a setting for that, which that page names.
 - A default StorageClass, or the one your EngineClasses name, that provisions
   `ReadWriteOnce` volumes of at least 14Gi (11Gi for an EngineClass that keeps
   its files in S3). At that floor the engine has no room to hold what a run

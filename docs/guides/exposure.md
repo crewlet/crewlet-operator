@@ -800,10 +800,17 @@ operator create two more policies per company, under either mode:
 
 The policy holds only on a CNI that enforces NetworkPolicy, egress included
 (Calico, Cilium, Antrea, and kind's kindnet on a kernel with nftables' queue
-support). Some Gateway implementations
-deliver traffic from the node rather than from a pod, which no NetworkPolicy
-can admit by namespace; with those, set `networkPolicy.mode: None` and isolate
-the engines with the CNI's own policy.
+support). Amazon's VPC CNI
+[enforces it for one address family](https://docs.aws.amazon.com/eks/latest/userguide/cni-network-policy.html#cni-network-policy-considerations):
+on an IPv6 cluster no policy governs the IPv4 way out that it gives every pod,
+which leads past `egress.exceptCIDRs`. There, set the CNI's
+[`ENABLE_V4_EGRESS`](https://github.com/aws/amazon-vpc-cni-k8s#enable_v4_egress-v1151)
+to `false` and replace the nodes, since only a pod created afterwards is without
+that way, or let another CNI enforce the policies.
+
+Some Gateway implementations deliver traffic from the node rather than from a
+pod, which no NetworkPolicy can admit by namespace; with those, set
+`networkPolicy.mode: None` and isolate the engines with the CNI's own policy.
 
 ## Check it
 
