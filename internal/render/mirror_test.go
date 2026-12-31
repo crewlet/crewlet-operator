@@ -1698,7 +1698,7 @@ const (
 	// own, and start hands it to each log's runner. Only the running loop asks for it,
 	// never a start, so no bound moves.
 	keysLookedForRead = "v0.1.1-0.20261231043212-5dfc32c36fa6"
-	// wholeCopiesRead is crewlet/crewlet#4305's engine, read at 4c4943955f, where a member
+	// wholeCopiesRead is crewlet/crewlet#4305's engine, read on main (7b4911e631), where a member
 	// of a broker cluster keeps the blocks of each stream's copy as it was when all copies
 	// were last whole, and removes them as its volume fills:
 	//   - ceilingsFor, and openBrokerBucket where the broker states no limit, size what they
@@ -1709,7 +1709,7 @@ const (
 	//     which is no step of the start;
 	//   - a company's one data pod is a broker of its own, in no cluster, and keeps none.
 	// So no boot window moves.
-	wholeCopiesRead = "v0.1.1-0.20261231042601-4c4943955f88"
+	wholeCopiesRead = "v0.1.1-0.20261231052038-7b4911e631a9"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
