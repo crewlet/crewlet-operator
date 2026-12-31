@@ -328,11 +328,12 @@ queue's connection (`(*Queue).DomainLog` in
 `internal/queue/jetstream/copyread.go`): a leaf's own connection, never a
 member's (`linkOf` in `internal/queue/jetstream/write.go`), so a data pod
 reads a record from its stream's leader. Each read of one key
-the windows count is one such leader read, of the key's newest message
-(`(*leaderReader).last`, or a create's first read, `lastIfNamed`, and the `newest`
-both read through in `internal/coord/kv/walk.go`, and `(*Leader).Last` and
-`LastIfNamed` in `internal/jsapi`). One that finds nothing asks the stream's subject
-index too, inside the same five seconds (`(*Leader).confirmed` and `(*Leader).within`).
+the windows count is one read of the key's newest message
+(`(*leaderReader).last`, or a create's first read, `anew`, and the `proven`
+both read through in `internal/coord/kv/walk.go`). It asks the leader, where the
+stream ends, other members and a pass over the leader's copy, as it has to, all
+inside the five seconds that one leader read is held to (`(*Leader).Proven` in
+`internal/jsapi/proven.go`).
 It counts the same whether it reads the key's live value
 (`(*FleetStore).get` in `internal/coord/kv/fleet.go`, `getLatest` and
 `(*leaderReader).live`), is a round of a create (`(*FleetStore).create`, and
@@ -405,13 +406,10 @@ bucket's filtered walk (`(*FleetStore).eachUnder` in
 `internal/coord/kv/fleet.go`, `eachEntryUnder`, `eachEntryUnderAny` and
 `newLeaderReader` in `internal/coord/kv/walk.go`), and the passes a certified
 listing makes, with its read by key of what the last did not deliver
-(`listUnder`, `answerUnder`, `passesMost`, `passesFor`, `indexUnder`,
-`certify`, `(*leaderReader).each`, `(*leaderReader).atOnce`,
-`(*leaderReader).gone`, `(*leaderReader).last`, `(*leaderReader).leaderFor`
-and `(*leaderReader).timed` in the same file, and `(*Leader).Last` in
-`internal/jsapi`). How many passes it makes rests on what the leader says of
-its group (`settled` in `internal/jsapi/listing.go`), and how long one takes
-on its consumer's create and on each wait for its next word
+(`listUnder`, `answerUnder`, `passesMost`, `indexUnder`, `certify`,
+`(*leaderReader).each`, `atOnce`, `(*leaderReader).proven`,
+`(*leaderReader).leaderFor` and `(*leaderReader).timed` in the same file). How
+long a pass takes rests on its consumer's create and on each wait for its next word
 (`settledBucket.passUnder` and `settledBucket.passOf` in
 `internal/coord/kv/leaderpass.go`; `(*Leader).IndexAndNewest`,
 `(*Leader).Newest`, `(*Leader).over`, `(*Leader).pass`,

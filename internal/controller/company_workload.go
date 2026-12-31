@@ -201,9 +201,8 @@ const (
 	// (jsprovision.OwnTerm, at AskTerm), and 5 for each next word from it, of
 	// which a listing of one row waits for two, the row and what shows that the
 	// copy is whole, the bucket's newest message or a heartbeat; and 5 more to
-	// read that row by its key, where no pass came to its end. That a row its
-	// pass missed is gone takes an index more, which is not counted: only the
-	// pod itself writes that row), every log's trim floor, each
+	// read that row by its key, where no pass came to its end, which bound all
+	// that such a read asks), every log's trim floor, each
 	// the one read of its key and all of them at once (5 s, readFloors), each
 	// log's stats at 30 s, and, when the node needs a donor's snapshot, what
 	// its rows hold that a log may have lost, every log asked at once and all
@@ -301,7 +300,8 @@ const (
 	// transport's ceiling, 8 MiB (queue.MaxPayloadBytes), whose reply is
 	// 11,185,836 bytes (jsapi.ReplyBytes), 10.67 s, so the record's read is
 	// counted at 41 s. A leader read a step makes on a context with no
-	// deadline is asked again inside the client's 5 s default instead, as are
+	// deadline is asked again inside the client's 5 s default instead, and a read
+	// of a key asks all it does inside them (jsapi's (*Leader).Proven), as are
 	// the listing's page and the broker's limit, and each is counted at that:
 	// every one of them is of a bucket of small values, whose reader carries
 	// no arrival. What grows with what the node holds is not counted, as its

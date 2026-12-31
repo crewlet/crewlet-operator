@@ -95,7 +95,7 @@ const (
 	//   - 90: the fleet's record of where the company's files are
 	//     (agreeObjects): a read of it, then, where nobody has written it
 	//     yet, a create of at most eight rounds of a settled update and a
-	//     leader read (createKey), and another read where a node came
+	//     read of its key (createKey), and another read where a node came
 	//     first, each at the request term, 5 s (jsapi.RequestTerm). It runs
 	//     on the boot's own context, under no window, and a leaf reaches
 	//     the coordination buckets across its link, so each update also
