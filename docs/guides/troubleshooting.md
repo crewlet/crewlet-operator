@@ -79,7 +79,7 @@ with your last change yet.
 | | False | `PreflightFailed` | That image refused the configuration; the message has what it said. The pods keep what they run until the class's `spec.engine.settings`, the configuration or the image changes. |
 | | False | `DowngradeRefused` | The image asked for is an older version than the data was last written by; the engine migrates forward only. The pod keeps the newer image; every other change still applies. |
 | | False | `VersionOverrideNotAllowed` | `spec.runtime.version` is set and the class's `engine.allowVersionOverride` is not. |
-| | False | `KeyringInvalid` | The `<company>-keyring` Secret is not a keyring the engine can open. The operator never rewrites it: repair it from a backup, keeping the key ids, and set `crewlet.ai/active-key-id` to the key that seals new writes. The pod is held as it is. |
+| | False | `KeyringInvalid` | The `<company>-keyring` Secret is not a keyring the engine can open. The operator never rewrites it: repair it from a backup, keeping the key ids, and set `crewlet.ai/active-key-id` to the active one. The pod is held as it is. |
 | | False | `KeyringUnavailable` | The class keeps keyrings in Vault (`spec.keyring.source: Vault`) and Vault refused or did not answer the operator's request for the company's wrapped keyring. The message names the role and mount: check that Vault is reachable from the operator, that `operatorRole` exists for the company and binds the operator's service account with audience `vault`, and that its policy allows `datakey/wrapped` on the transit key. The operator asks again after 5 seconds, twice as late each time up to 5 minutes; the pod is held as it is. |
 | | False | `KeyringNamesRefused` | The class keeps keyrings in Vault, and a role or transit key name of its `spec.keyring.vault`, expanded for this Company, is longer than the 255 characters Crewlet takes. The message names the field: shorten the template, or the Company's name or namespace. Nothing is asked of Vault; the pod is held as it is. |
 | | False | `KeyringMissing` | The `<company>-keyring` Secret is gone while the company's data StatefulSet or volume claims exist. A new keyring could not open the data, so none is generated. Restore the Secret from a backup, with its `crewlet.ai/active-key-id` annotation; or, to discard the data, delete the data volume claims, after which a new keyring is generated. The pod is held as it is. |
@@ -327,14 +327,13 @@ kubectl logs acme-data-0 -n acme | grep -E 'api_bound|engine_recovered|api_liste
   starting.
   A tool server that never answers is its MCPServer's to fix
   ([A tool server does not start](#a-tool-server-does-not-start)).
-- **The pod restarts after its log has `engine_recovered`, and the previous
-  log ends on `the secret store holds a value this node cannot open`**,
-  naming the secret: a key was removed from `<company>-keyring` before what
-  it sealed was sealed again under another. No engine of the company starts
-  while its secret store holds a value its keyring cannot open, so its seat
-  pods restart the same way, and no restart changes the answer. Put the key
-  back in the Secret, keeping its id; the data pod rolls onto it and starts,
-  and the seat pods follow it
+- **The pod restarts, and the previous log ends on
+  `no key in this node's file opens one of the fleet's`**, naming the key it
+  needs: that key was removed from `<company>-keyring` before the data pod had
+  started with the new one beside it. No engine starts without opening the
+  company's own keys, so its seat pods restart the same way, and no restart
+  changes the answer. Put the key back in the Secret, keeping its id; the
+  data pod rolls onto it and starts, and the seat pods follow it
   ([The engine's own Secrets](credentials.md#the-engines-own-secrets)).
 - **The pod restarts, and the previous log refuses a setting of its
   `crewlet.yaml` by name**: `"external_url" isn't a setting. Check the
@@ -414,8 +413,8 @@ every data pod is ready on it, so this follows an edit of `<company>-keyring`
 that removed the key the seat pods presented: the data pods rolled onto a
 keyring without it, and each seat pod is refused until it rolls onto the new
 keyring after them. A key added and made active in one edit does not cause
-it. The data pods do not boot at all while the secret store holds a value
-sealed under the removed key
+it. The data pods do not boot at all where the key was removed before they
+had started with the new one beside it
 ([The engine's own Secrets](credentials.md#the-engines-own-secrets)).
 
 In a cluster with a service mesh, a seat pod that makes no link may have its

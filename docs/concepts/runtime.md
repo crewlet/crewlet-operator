@@ -66,7 +66,7 @@ flowchart LR
 
 | Object | What it is |
 |---|---|
-| Secret `nimbus-keyring` | The keyring of the engine's encrypted secret store: one key per keyring key, named by the key's id (`key-1`), holding base64 of 32 random bytes, the form `crewlet secrets keygen` prints. The annotation `crewlet.ai/active-key-id` names the key that seals new writes. Generated once and never rewritten. Under a class keeping keyrings in Vault, each value is the key's Vault transit ciphertext instead ([A keyring kept in Vault](#a-keyring-kept-in-vault)). |
+| Secret `nimbus-keyring` | The keys that open the company's own, under which the engine seals everything it stores: one key per keyring key, named by the key's id (`key-1`), holding base64 of 32 random bytes, the form `crewlet secrets keygen` prints. The annotation `crewlet.ai/active-key-id` names the active one, which the pods show each other as they join. Generated once and never rewritten. Under a class keeping keyrings in Vault, each value is the key's Vault transit ciphertext instead ([A keyring kept in Vault](#a-keyring-kept-in-vault)). |
 | Secret `nimbus-api-tokens` | Bearer tokens for the engine's API: `operator` (the operator's own, never handed out) and, unless the class's `accessToken` is `None`, `access` (for the company's consumers). A token is generated once and never rewritten; the `access` token is added when the class publishes one and removed when it publishes none. Where the class's `accessToken` is `None` it is not here: see [A class that publishes no access token](#a-class-that-publishes-no-access-token). |
 | Secret `nimbus-api-access` | For consumers: the `access` token under `token` and the API's in-cluster URL under `url`. `status.apiAccessSecretRef` names it. Not written, and removed, where the class's `accessToken` is `None`. |
 | Secret `nimbus-operate` | While the class sets `operate`: the credential that opens the engine's operate routes, under `credential`, which the data pod's `crewlet.yaml` holds the SHA-256 of. Generated once and never rewritten; see [The operate grant](#the-operate-grant). Where the class's `accessToken` is `None` it is not here: see [A class that publishes no access token](#a-class-that-publishes-no-access-token). |
@@ -106,8 +106,9 @@ Two cases are refused rather than guessed at:
 
 - A keyring Secret that disappears while the company's data StatefulSet or
   data volume claims exist is not generated again: the pods would roll onto
-  keys that cannot open the secret store and the configuration revisions
-  sealed on the volume. The operator holds the pod back with
+  keys that cannot open the company's own, which the secret store and the
+  configuration revisions on the volume are under. The operator holds the pod
+  back with
   `RuntimeReady=False`, reason `KeyringMissing`, until the Secret is restored
   from a backup (with its `crewlet.ai/active-key-id` annotation), or until
   the claims are deleted, which discards the data; it then generates a new

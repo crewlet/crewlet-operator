@@ -33,12 +33,12 @@ import (
 // The keyring Secret holds one key per keyring key, named by the key's id,
 // whose value is the key's material in the form Crewlet's `material` field
 // takes: base64 of 32 random bytes, as `crewlet secrets keygen` prints it.
-// Which key seals new writes is not secret and is not a key of the Secret,
+// Which key is the active one is not secret and is not a key of the Secret,
 // so it is an annotation; the data then holds key ids only, which is what
 // render.Keyring expects.
 const (
-	// KeyringActiveKeyAnnotation names the keyring key that seals new
-	// writes.
+	// KeyringActiveKeyAnnotation names the active key, which the company's
+	// pods show each other as they join.
 	KeyringActiveKeyAnnotation = "crewlet.ai/active-key-id"
 	// keyringKeyID is the id of the key a new keyring is created with:
 	// Crewlet's own default (`crewlet secrets keygen`). It is stamped into
@@ -84,9 +84,10 @@ type held struct {
 // ensureKeyring returns the company's keyring Secret, creating it with one
 // fresh key if it does not exist and the company has no data yet.
 //
-// A keyring is generated once and never rewritten: every value the engine
-// has sealed (its secret store, its configuration revisions) opens only
-// with the keys it was sealed under, so a regenerated keyring loses them all.
+// A keyring is generated once and never rewritten: it opens the company's own
+// keys, which the engine makes and has everything under that it seals (its
+// secret store, its configuration revisions), so a regenerated keyring loses
+// them all.
 // That is also why a keyring that disappears while the company's data does
 // not is never generated again: the pods would roll onto keys that cannot
 // open what is on the volumes. The pods are held back instead, until the
