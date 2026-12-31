@@ -1318,13 +1318,6 @@ const (
 	// requestTimeoutSeconds says already. Which servers a box is given, and with
 	// what values, stays as it was.
 	boxCallLimitRead = "v0.1.1-0.20261231022525-35e53da6c2eb"
-	// ownBackupsRead is crewlet/crewlet#3128's engine, where a data node backs
-	// itself up beside its store. openObjects and ceilingsFor size what they make
-	// from the volume's free space, which one function now measures for all of the
-	// engine (machine.FreeBytes, crewlet/crewlet#3097), and count the node's own
-	// backups there as free, for they go as it fills. That is one statfs as before
-	// and a directory read, and asks the network nothing, so no window moves.
-	ownBackupsRead = "v0.1.1-0.20261222215346-8910cef228ba"
 	// lateRowsRead is crewlet/crewlet#3154's engine, where a node that a peer's
 	// reanchor passed asks the donors whether they hold its newest records, in
 	// the ask and the answer a join had already. Before it asks, it reads off
@@ -1699,6 +1692,18 @@ const (
 	//   - bootSecrets fails on a value under a key that the company lost, and no more on
 	//     one that the node's own keyring doesn't open: such a node is refused before.
 	keysInUseRead = "v0.1.1-0.20261231032216-308d502e5141"
+	// wholeCopiesRead is crewlet/crewlet#4305's engine, read at 4c4943955f, where a member
+	// of a broker cluster keeps the blocks of each stream's copy as it was when all copies
+	// were last whole, and removes them as its volume fills:
+	//   - ceilingsFor, and openBrokerBucket where the broker states no limit, size what they
+	//     make from the volume's free space, and count those blocks as free there, as they
+	//     do the node's own backups (crewlet/crewlet#3128). That reads directories and asks
+	//     the network nothing;
+	//   - New hands the broker what those blocks have to leave free (limitLastWholeCopies),
+	//     which is no step of the start;
+	//   - a company's one data pod is a broker of its own, in no cluster, and keeps none.
+	// So no boot window moves.
+	wholeCopiesRead = "v0.1.1-0.20261231042601-4c4943955f88"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3724,8 +3729,8 @@ var mirrored = []mirror{
 		file: backendsGo, name: "openBrokerBucket",
 		against: bootWindows,
 		decides: "the nats bucket is sized and opened under a sequence ceiling of its own",
-		digest:  "08915f9efbe952436c7d9be05a3e9eb409fecab182c27d5a6ea744ab168e3661",
-		read:    filesLeftRead,
+		digest:  "ce494f15d71d5dc3217470c538d9247d0fa390713122a9e889337cf88a5149f0",
+		read:    wholeCopiesRead,
 	},
 	{
 		file: backendsGo, name: "openBucketOn",
@@ -4025,8 +4030,8 @@ var mirrored = []mirror{
 		file: "internal/engine/statelogceilings.go", name: "ceilingsFor",
 		against: bootWindows,
 		decides: "the state logs' ceilings are read together, then the broker's limit once",
-		digest:  "d90ab3c917c50d2314c4376551fae75a9eff7a5bafb87dad432e627a820b34de",
-		read:    ownBackupsRead,
+		digest:  "d9c608a3477092c197dae9ce0776c77f773fa26aca82f0dc7942c8fab5b93015",
+		read:    wholeCopiesRead,
 	},
 	{
 		file: "internal/engine/statelogceilings.go", name: "readHeld",
