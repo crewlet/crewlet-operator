@@ -1683,6 +1683,11 @@ const (
 	// own, and start hands it to each log's runner. Only the running loop asks for it,
 	// never a start, so no bound moves.
 	keysLookedForRead = "v0.1.1-0.20261231043212-5dfc32c36fa6"
+	// wholeLogRead is crewlet/crewlet#4492's engine, read on main (cc13097825), where a change
+	// to people is decided on all that their log holds, whose end a barrier proves. A log's
+	// start makes what appends those before its publisher, where it made it with its
+	// reader. That asks nothing of the broker, so no bound moves.
+	wholeLogRead = "v0.1.1-0.20261231143801-cc1309782517"
 	// wholeCopiesRead is crewlet/crewlet#4305's engine, read on main (7b4911e631), where a member
 	// of a broker cluster keeps the blocks of each stream's copy as it was when all copies
 	// were last whole, and removes them as its volume fills:
@@ -4046,8 +4051,8 @@ var mirrored = []mirror{
 		decides: "a log's start reads its stats, hands the runner the stream its rows are on and, on the usage log, " +
 			"the read of what the trim removed and the keeping of what the log lost, judges whether the log " +
 			"lost what the node had read, attaches its consumer and verifies its checkpoint",
-		digest: "4c0f555265abfb34f9d25f29a462331ac41ad02c1a73967e98758dfc5f3894e9",
-		read:   keysLookedForRead,
+		digest: "a87173515edb26c8a845ef154f0bbee19d42c5572df6a5d652d5ec65e030e059",
+		read:   wholeLogRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).startLog",
