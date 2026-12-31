@@ -816,7 +816,7 @@ const (
 	// open the fleet's revision of the company document (409
 	// unreadable_revision or unsealed_revision, or crewlet#142's
 	// unreadable_fleet_revision, unknown_seal_revision or
-	// unsealed_fleet_revision): it is sealed under a key the keyring does not
+	// unsealed_fleet_revision): it is sealed under a key the engine does not
 	// hold, sealed in a form the engine's build does not read, or stored
 	// without a seal. The engine then refuses to show the document and to take
 	// any write built from it, and no wait changes that. A sealed revision is

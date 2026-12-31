@@ -633,28 +633,29 @@ something a person set up. Or keep the seat: restore its Seat as a Human seat.
 fleet's revision of the company document. The engine refuses every read of the
 document with `409`, and every write built from it too; it keeps running what
 it applied, and shows no document until it can open that revision. No wait
-changes that. A revision that is sealed, under a key the keyring lacks or in a
-form the engine's build does not read, is somebody's document, which no write
+changes that. A revision that is sealed, under a key the engine lacks or in a
+form its build does not read, is somebody's document, which no write
 replaces, since that would discard it unread: nothing the operator sends opens
 it, so the operator writes nothing and does not ask again every ten seconds.
 It looks again when the data pods restart, and every five minutes besides. The
 message names the revision, quotes the engine's account and its remedy, and
 says which of five it is:
 
-- `unreadable_revision`: the revision is sealed under a key the data pod's
-  keyring does not hold. The keyring is the Secret `<company>-keyring`, which
-  the operator generates once and never rewrites, so a key gone from it was
-  taken out by somebody else, or the Secret was restored from an older backup
-  than the volumes. Put the key back in that Secret from the backup kept
-  with the volumes, with its `crewlet.ai/active-key-id` annotation as it was:
-  the data pods restart with it, and their restart runs the reconcile again.
-- `unreadable_fleet_revision`: the revision the fleet's activation pointer
-  names is sealed under a key the data pod's keyring was never given.
-  Every pod of the company has its keyring from `<company>-keyring`, so the
-  data pod lacks a key the Secret gained after it started, and takes it when
-  it restarts (the pods roll on their own once the operator sees the
-  change), or a pod that held the key sealed a revision under it and the key
-  has since gone from the Secret: put it back as above.
+- `unreadable_revision`: the revision is sealed under one of the company's own
+  keys that nothing in the data pod's keyring opens. The data pod's log says
+  in its warning `fleet_key_shut` which key would. The keyring is the Secret
+  `<company>-keyring`, which the operator generates once and never rewrites,
+  so a key gone from it was taken out by somebody else, or the Secret was
+  restored from an older backup than the volumes. Put the key back in that
+  Secret from the backup kept with the volumes, with its
+  `crewlet.ai/active-key-id` annotation as it was: the data pods restart with
+  it, and their restart runs the reconcile again.
+- `unreadable_fleet_revision`: the same of the revision the fleet's activation
+  pointer names. Every pod of the company has its keyring from
+  `<company>-keyring`, so the data pod lacks a key the Secret gained after it
+  started, and takes it when it restarts (the pods roll on their own once the
+  operator sees the change), or a key that another pod started with has since
+  gone from the Secret: put it back as above.
 - `unknown_seal_revision`: the revision, the data pod's own copy or the one
   the fleet's activation pointer names, is sealed in a form the engine's
   build does not read, most likely by a newer build of Crewlet than the data
@@ -701,7 +702,7 @@ To see which keys the keyring holds without printing them:
 ```bash
 kubectl get secret acme-keyring -n acme -o go-template='{{range $k, $v := .data}}{{$k}}{{"\n"}}{{end}}'
 kubectl get events -n acme --field-selector involvedObject.name=acme,reason=RevisionUnreadable
-kubectl logs acme-data-0 -n acme | grep config_revision_unreadable | tail
+kubectl logs acme-data-0 -n acme | grep -e config_revision_unreadable -e fleet_key_shut | tail
 ```
 
 ## The document is too large
