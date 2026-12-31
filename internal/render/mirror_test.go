@@ -464,7 +464,7 @@ const (
 	jsapiNewestGo     = "internal/jsapi/newest.go"
 	jsapiEveryGo      = "internal/jsapi/every.go"
 	jsapiProvenGo     = "internal/jsapi/proven.go"
-	jsapiPassesGo     = "internal/jsapi/passes.go"
+	jsapiCopyGo       = "internal/jsapi/passes.go"
 	jsapiSettingsGo   = "internal/jsapi/settings.go"
 	jsapiWriteGo      = "internal/jsapi/write.go"
 	embeddedGo        = "internal/queue/jetstream/embedded.go"
@@ -3542,7 +3542,7 @@ var mirrored = []mirror{
 		read:   onePassRead,
 	},
 	{
-		file: jsapiPassesGo, name: "(*Leader).Passes",
+		file: jsapiCopyGo, name: "(*Leader).Passes",
 		against: bootWindows,
 		decides: "a reading with another way to read, as a listing of keys has, makes PassesMost passes at most and none " +
 			"after them, nor after one in whose whole quiet no word of the leader came; only one with none goes on, " +
@@ -3551,14 +3551,14 @@ var mirrored = []mirror{
 		read:   onePassRead,
 	},
 	{
-		file: jsapiPassesGo, name: "PassesMost",
+		file: jsapiCopyGo, name: "PassesMost",
 		against: bootWindows,
 		decides: "a certified listing makes at most three passes before it reads each key by itself",
 		digest:  "3bde917ec745938bd0156133414c3a2084b18dbe10460370f61fbee870ebc715",
 		read:    onePassRead,
 	},
 	{
-		file: jsapiPassesGo, name: "(*Leader).asked",
+		file: jsapiCopyGo, name: "(*Leader).asked",
 		against: bootWindows,
 		decides: "a read of a key is asked again for the client's DefaultTimeout where its caller set no deadline, and for " +
 			"LookupBudget where it did",
@@ -3671,14 +3671,14 @@ var mirrored = []mirror{
 		read:    leadersCopyRead,
 	},
 	{
-		file: jsapiPassesGo, name: "PassIdle",
+		file: jsapiCopyGo, name: "PassIdle",
 		against: bootWindows,
 		decides: "a pass whose consumer says nothing for 5 s, in process and over a class read at the term, is lost",
 		digest:  "852114d5bd3877fe2d4fe66312f039b4ce7c2013b157b7807a99b9baaafcdb2d",
 		read:    onePassRead,
 	},
 	{
-		file: jsapiPassesGo, name: "PassQuiet",
+		file: jsapiCopyGo, name: "PassQuiet",
 		against: bootWindows,
 		decides: "where a pass may deliver a message larger than the term covers, its quiet adds that message's crossing to " +
 			"PassIdle, at the link's pace and at a route's own at the least",
