@@ -505,7 +505,10 @@ pod stops every pod of the company, each restarting until the key is back in
 the Secret
 ([The data pod is not ready](troubleshooting.md#the-data-pod-is-not-ready)).
 Changing a key takes nothing back from whoever had the old one and a copy of
-the company's data: that opens the company's own keys, which stay.
+the company's data: that opens the company's own keys, which stay. Where
+somebody may have both, follow the engine's steps under
+[Where somebody else may have a key](https://github.com/crewlet/crewlet/blob/main/docs/concepts/secret-store.md#where-somebody-else-may-have-a-key).
+The two edits above are the step there that changes the key in the file.
 
 Doing both in the first edit cuts nobody off. A seat pod joins the company's
 event stream presenting a key derived from its keyring's active key, and a
