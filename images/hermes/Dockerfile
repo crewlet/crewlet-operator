@@ -6,7 +6,7 @@ ARG ENGINE_IMAGE
 # offline on a read-only root as any user: an install.sh install instead
 # serves only the account that ran it, preparing each other home's
 # dependencies from the network at its first launch.
-FROM nousresearch/hermes-agent:v1.1.1@sha256:ddd4943cdf27b97202d3d045490bc4413cddfffd7d91ba7b04f06964b977ec6f AS hermes
+FROM nousresearch/hermes-agent:v1.1.2@sha256:9f8dd7b15c93167a77a9fc0b72eca822d1ff35c322f5cdd0381c3bb18ca3d312 AS hermes
 
 FROM ${ENGINE_IMAGE}
 USER root
