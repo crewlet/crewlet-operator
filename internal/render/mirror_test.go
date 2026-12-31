@@ -1307,12 +1307,13 @@ const (
 	// runs used (crewlet/crewlet#3163). No layer, precedence,
 	// optional key or server the operator renders for moves.
 	launchValuesRead = "v0.1.1-0.20261223074936-aa84c421a808"
-	// boxCallLimitRead is crewlet/crewlet#4440's engine, read on main (35e53da6c2), where
-	// sandboxMCP hands a run's harness the limit on one call of a server in its box, too:
-	// the server's request_timeout_seconds, else 300 seconds, which is what
-	// requestTimeoutSeconds says already. Which servers a box is given, and with
-	// what values, stays as it was.
-	boxCallLimitRead = "v0.1.1-0.20261231022525-35e53da6c2eb"
+	// boxLimitsRead is crewlet/crewlet#4469's engine, read on main (acfc21b857), where
+	// sandboxMCP hands a run's harness both limits of a server in its box: the one on its
+	// start, startup_timeout_seconds, else 120 seconds, and the one on a call,
+	// request_timeout_seconds, else 300, which is what startupTimeoutSeconds and
+	// requestTimeoutSeconds say already. Which servers a box is given, and with what
+	// values, stays as it was.
+	boxLimitsRead = "v0.1.1-0.20261231075833-acfc21b8572e"
 	// lateRowsRead is crewlet/crewlet#3154's engine, where a node that a peer's
 	// reanchor passed asks the donors whether they hold its newest records, in
 	// the ask and the answer a join had already. Before it asks, it reads off
@@ -2569,8 +2570,8 @@ var mirrored = []mirror{
 			"Crewlet would not dial, and none that holds a tool back from the agents or a tool the seat's limits " +
 			"hold back, nor one signed in to with OAuth, a listing the render refuses on the Seat, and none the " +
 			"running company reaches otherwise or no longer has (movedAway)",
-		digest: "1a0031d8ff2a96e993b7d0b91210d394831d96c50a09b9fe52885dfa851d1c02",
-		read:   boxCallLimitRead,
+		digest: "0bc5fada643c4a86e1eb61bbfcbbd5acf066f561dd8858714cea1f598a52a7a5",
+		read:   boxLimitsRead,
 	},
 	{
 		file: sandboxGo, name: "boxHolds",
