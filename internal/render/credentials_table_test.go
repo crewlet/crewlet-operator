@@ -98,6 +98,8 @@ const forPlatformModel = "for a model the platform provides"
 
 // credentialPositions are every credential position of both documents, in
 // the order docs/concepts/credentials.md lists them.
+const emailRelayPasswordPath = "email.relay.password"
+
 var credentialPositions = []credentialPosition{
 	{Tier: tierCompany, Path: "providers.llm.*.auth.api_key", Sources: []credentialSource{
 		{Field: "LLMProvider.spec.auth.apiKeySecretRef", Reference: oneKey},
@@ -156,7 +158,7 @@ var credentialPositions = []credentialPosition{
 	{Tier: tierCompany, Path: "integrations.*.settings.*", Sources: []credentialSource{
 		{Field: "Integration.spec.module.settings[].secretKeyRef", Reference: perSetting},
 	}},
-	{Tier: tierCompany, Path: "email.relay.password", Sources: []credentialSource{
+	{Tier: tierCompany, Path: emailRelayPasswordPath, Sources: []credentialSource{
 		{Field: "Company.spec.email.relay.passwordSecretRef", Reference: oneKey},
 	}},
 	{Tier: tierCompany, Path: "integrations.ssh.provisioning.certificate_authority", Unsupported: notOfferedSSH},
@@ -165,7 +167,7 @@ var credentialPositions = []credentialPosition{
 	{Tier: tierCompany, Path: "code.repos[].mirror_from.credential", Unsupported: notOfferedGitlet},
 	{Tier: tierCompany, Path: "code.repos[].mirror_to.credential", Unsupported: notOfferedGitlet},
 	{Tier: tierCompany, Path: "code.repos[].import.credential", Unsupported: notOfferedGitlet},
-	{Tier: tierCompany, Path: "email.relay.password", Unsupported: notOfferedEmail},
+	{Tier: tierCompany, Path: emailRelayPasswordPath, Unsupported: notOfferedEmail},
 
 	{Tier: tierBootstrap, Path: "api.auth.tokens[].token", Sources: []credentialSource{
 		{Reference: "Secret `<company>-api-tokens`, which the operator generates once (or a platform supplies): " +

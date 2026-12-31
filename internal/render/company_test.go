@@ -179,7 +179,7 @@ func TestCompanyEveryCredentialPosition(t *testing.T) {
 		{"units[0].roles[0].sandbox.setup[0].files..npmrc", "tenant-nimbus/coder-sandbox[npmrc]"},
 		{"units[0].roles[0].sandbox.setup[0].env.REGISTRY_TOKEN", "tenant-nimbus/coder-sandbox[registryToken]"},
 		{"integrations.pager.settings.api_key", "tenant-nimbus/pager[apiKey]"},
-		{"email.relay.password", "tenant-nimbus/relay[password]"},
+		{emailRelayPasswordPath, "tenant-nimbus/relay[password]"},
 	}
 	byKey := map[string]secretref.Key{}
 	for _, k := range doc.Refs {
