@@ -463,6 +463,7 @@ const (
 	jsapiListingGo    = "internal/jsapi/listing.go"
 	jsapiNewestGo     = "internal/jsapi/newest.go"
 	jsapiEveryGo      = "internal/jsapi/every.go"
+	jsapiProvenGo     = "internal/jsapi/proven.go"
 	jsapiSettingsGo   = "internal/jsapi/settings.go"
 	jsapiWriteGo      = "internal/jsapi/write.go"
 	embeddedGo        = "internal/queue/jetstream/embedded.go"
@@ -1282,13 +1283,6 @@ const (
 	// run's standing or a waiting capture's head, and count what is long in it
 	// beside the value; a boot's writes hand them none.
 	harnessQueueRead = "v0.1.1-0.20261222150501-c4f46124e766"
-	// secondQuestionRead is crewlet/crewlet#3270's engine, read on its branch,
-	// where a server that can't open a file no longer makes a held record read as
-	// gone: a leader read that finds nothing asks the stream's subject index, and
-	// a create reads its key before it writes. A read and its second question end
-	// by the bound one read had (within, and a log's one ceiling), and a create is
-	// still at most eight rounds of a read and a write, so no window moves.
-	secondQuestionRead = "v0.1.1-0.20261223124101-e56cd8e8ce26"
 	// launchValuesRead is crewlet/crewlet#3129's engine, where a launch reads
 	// what its box is given once its waits are over, and no longer as its
 	// request is built: (*agentLauncher).launch hands the coordinator that read
@@ -1711,6 +1705,26 @@ const (
 	//   - a company's one data pod is a broker of its own, in no cluster, and keeps none.
 	// So no boot window moves.
 	wholeCopiesRead = "v0.1.1-0.20261231052038-7b4911e631a9"
+	// provenKeyRead is crewlet/crewlet#4462's engine, read on main (64cfb05948),
+	// where a key of the coordination store is never read from a leader that was replaced:
+	//   - A read of a key ((*Leader).Proven) asks the leader for the message and, beside it,
+	//     where the stream ends, then up to four members for a newer one, one after the other
+	//     or beside a pass over the leader's copy, and begins again after a pause where none
+	//     of that tells. ONE BOUND HOLDS ALL OF IT, the one that a leader read had: the
+	//     client's 5 s where its caller set no deadline, to which a boot's small values add no
+	//     arrival. A caller's deadline ends it as before, and 30 s do now too, so
+	//     what openKeys asks stays inside its one budget.
+	//   - So a create's round is a read and a write as it was, each at the request term, its
+	//     first read among them (anew), and the takeover's, the floors' and the files'
+	//     record's reads cost what they did.
+	//   - A listing makes passesMost passes whatever the leader says of its group, and reads
+	//     each key by itself after them, or what a pass missed, side by side and inside one
+	//     read's bound. It asks nothing after that, where it asked the index once more, and
+	//     makes no pass past the third. A lone data pod's made none before either, so its
+	//     listing of the positions is 140 s still.
+	//   - Every write of a bucket runs through settle, a Put too, on the budget it had.
+	// So no boot window moves: a data pod's floors stand, and so do a seat pod's.
+	provenKeyRead = "v0.1.1-0.20261231062922-64cfb059480b"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2139,10 +2153,11 @@ var bootWindows = []string{
 // count, of the key's live value ((*FleetStore).get, entryClass.read,
 // getLatest, (*leaderReader).live), in a round of a create
 // ((*FleetStore).create, createKey) or as a certified listing's read back,
-// is one leader read of the key's newest message ((*leaderReader).last,
-// (*Leader).Last). Every write the windows count is read down to its bound
-// as well: the admission's and each round of that create's, before its
-// read. Each is a
+// is one read of the key's newest message ((*leaderReader).last, or anew in a
+// create's first round, both (*leaderReader).proven), which ends by one leader
+// read's bound whatever it asks inside it ((*Leader).Proven). Every write the
+// windows count is read down to its bound as well: the admission's and each
+// round of that create's, before its read. Each is a
 // write of a settled bucket, its value held first to what one key holds
 // without a request (settledBucket.carriedBack), which only ever ends a write
 // sooner, and given its budget's whole bound at once where its caller set no
@@ -2195,16 +2210,15 @@ var bootWindows = []string{
 // addressed without a request ((*FleetStore).eachUnder, eachEntryUnder,
 // eachEntryUnderAny, newLeaderReader), and a certified listing a number of
 // passes, each after a key index of its own, and a read by key of what the
-// last did not deliver (listUnder, answerUnder, passesMost, passesFor,
-// indexUnder, certify, (*leaderReader).each, (*leaderReader).atOnce). How many
-// passes it makes rests on what the leader says of its group (jsapi's settled),
-// and how long one takes on its consumer's create and on each wait for its next
-// word (settledBucket.passUnder, settledBucket.passOf, OwnTerm, AskTerm, passIdle,
+// last did not deliver (listUnder, answerUnder, passesMost, indexUnder,
+// certify, (*leaderReader).each, atOnce). How long a pass takes rests on its
+// consumer's create and on each wait for its next word
+// (settledBucket.passUnder, settledBucket.passOf, OwnTerm, AskTerm, passIdle,
 // settledBucket.quietUnder, settledBucket.quiet and the key classes it reads,
 // holding.of, holding.most and each bucket's holding, and jsapi's
 // (*Leader).Newest, openInbox, (*Leader).pass, deliveries, beat and
-// waited). Its read of a key is one leader read ((*leaderReader).last,
-// (*leaderReader).leaderFor, (*Leader).Last). So a request added below that
+// waited). Its read of a key is one (*leaderReader).proven, timed by leaderFor.
+// So a request added below that
 // listing, whose own code need not change for it, sends somebody to the
 // windows as well.
 //
@@ -3489,16 +3503,16 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a bucket's leader reads are addressed by NewLeader for the bucket's stream, without a request, and " +
 			"carry the key classes and the pace of a settled bucket, by which each read is timed (leaderFor)",
-		digest: "c66ff332466b53b02f9857f8735993c140659b00bf6b07cdb0945d37433815b9",
-		read:   leadersCopyRead,
+		digest: "62cc1c43d8ce2e21df470d2eff4c3489c206a9a56ad599b2ab113467e9ed5aa9",
+		read:   provenKeyRead,
 	},
 	{
 		file: walkGo, name: "(*leaderReader).leaderFor",
 		against: bootWindows,
 		decides: "a read of a key asks the bucket's leader as its key's class says (holding.of, timed), and one " +
 			"whose reply its caller sized adds its arrival",
-		digest: "0a82c28c5695b11ae835669bd732087a52f37de30fffb9d19945ba158ae1cb7b",
-		read:   leadersCopyRead,
+		digest: "14cf3f9e405c2eeb090d9e12c0834882d9bbaeb28f05a04eb0febb84035c2881",
+		read:   provenKeyRead,
 	},
 	{
 		file: walkGo, name: "(*leaderReader).timed",
@@ -3507,8 +3521,8 @@ var mirrored = []mirror{
 			"before /health answers 200 outside the coordination buckets' window is; a deciding class (a run's " +
 			"value) adds its reply's crossing at the bucket's pace, none in process, and a carrying class (the " +
 			"activation's body) its arrival",
-		digest: "1d9fdec39a273b9f07737a0a0ad9c2687c3978e6e0e827ddc2eb7aef9cafb0ee",
-		read:   leadersCopyRead,
+		digest: "cd14403b6b2b8af826a6bf7817d7f8da1e9713448f7cf04a37ff4e54a10c0c94",
+		read:   provenKeyRead,
 	},
 	{
 		file: walkGo, name: "listUnder",
@@ -3522,12 +3536,10 @@ var mirrored = []mirror{
 		file: walkGo, name: "answerUnder",
 		against: bootWindows,
 		decides: "a certified listing makes one pass after another, each on a key index of its own (indexUnder, " +
-			"passUnder), until one comes to its end and what it missed is accounted for (certify): where the " +
-			"stream's leader has heard from every member and no other server answered as the leader, as none does " +
-			"for a stream with one copy, passesMost at most, and after the last each key by itself; else more of " +
-			"them, begun within passesFor of the listing's start",
-		digest: "0f7acf13b4818dfeb3bbce0d8883b0644b36cb88a05351918f3802efa372498f",
-		read:   leadersCopyRead,
+			"passUnder), until one comes to its end, passesMost at most, and reads each key by itself after the last; " +
+			"what a pass missed, or that read, is one certify, after which no pass is made",
+		digest: "ff876dea9a56fe59c2384fb8ec8509090c787572eedca8f2d9ed763f3024c01e",
+		read:   provenKeyRead,
 	},
 	{
 		file: walkGo, name: "passesMost",
@@ -3535,15 +3547,6 @@ var mirrored = []mirror{
 		decides: "a certified listing makes at most three passes before it reads each key by itself",
 		digest:  "b9780adf354bdea5167d3ff6430ec90a0f3671096c5980f970ebf1c54e747ef3",
 		read:    leadersCopyRead,
-	},
-	{
-		file: walkGo, name: "passesFor",
-		against: bootWindows,
-		decides: "a pass past passesMost, which a listing of a stream with one copy never makes, is begun no later " +
-			"than the client's DefaultTimeout after the listing where its caller set no deadline, and LookupBudget " +
-			"where it did",
-		digest: "2238e037e71edac9bba8a0413e1dd70765477db8e17a537d4d562b854bd4b7ee",
-		read:   leadersCopyRead,
 	},
 	{
 		file: walkGo, name: "indexUnder",
@@ -3558,8 +3561,8 @@ var mirrored = []mirror{
 		file: leaderCopyGo, name: "settledBucket.passUnder",
 		against: bootWindows,
 		decides: "a pass over a bucket's keys is one Newest of its stream's leader, as passOf says",
-		digest:  "a2e0df1caf9cf56ada3309471adea50eef4d22499bfdb342df851c3ebf9479fc",
-		read:    leadersCopyRead,
+		digest:  "10d22c06c70dcdbc5a1edd1d62e96c76a60c7e283a79b3664ba0a9bdce689aec",
+		read:    provenKeyRead,
 	},
 	{
 		file: leaderCopyGo, name: "settledBucket.passOf",
@@ -3623,8 +3626,8 @@ var mirrored = []mirror{
 			"pending as it was made, once one of them or a heartbeat has shown that the copy reaches the index's " +
 			"last revision: so a pass over one row, which nothing holds back, waits for two words at most, the row " +
 			"and the newest message or a heartbeat",
-		digest: "24c68232ca40e8bfaf8fbeb4374ba08f0c20682a74ac23d48993265fb68b5e6e",
-		read:   leadersCopyRead,
+		digest: "f71160cc62f5924f074c86886b800f6882ac381015534ed7a077544fa9e4b9d1",
+		read:   provenKeyRead,
 	},
 	{
 		file: jsapiNewestGo, name: "beat",
@@ -3831,9 +3834,10 @@ var mirrored = []mirror{
 	{
 		file: "internal/coord/kv/kv.go", name: "readBucket",
 		against: bootWindows,
-		decides: "a bucket's facts are what its stream is set to, read back under ReadBack (SettledSettings)",
-		digest:  "b6299334764f76dfc4fb1fd0f5756808d293ed6f711afcc476ed689122d3b74e",
-		read:    everyLogAtOnceRead,
+		decides: "a bucket's facts are what its stream is set to, read back under ReadBack (SettledSettings), and which " +
+			"stream of its name that is (ProofOf), which asks nothing",
+		digest: "0e5b298f197aa6dbe29f465107ad738a59cdb65a3d7df13025765295322bd476",
+		read:   provenKeyRead,
 	},
 	{
 		file: "internal/engine/evicted.go", name: "(*stateLog).fleetGenerations",
@@ -4462,37 +4466,27 @@ var mirrored = []mirror{
 	{
 		file: walkGo, name: "certify",
 		against: bootWindows,
-		decides: "a certified listing reads by key, from the leader, every key its index names that its pass did not " +
-			"deliver, and every key where no pass came to its end ((*leaderReader).each); keys that then hold " +
-			"nothing are looked up in the leader's index once more (gone), and an answer older than the pass makes " +
-			"another pass",
-		digest: "432ca2ddc61da0ccc7a809274672f64af30aa94a72352405be0ea741645bad38",
-		read:   leadersCopyRead,
-	},
-	{
-		file: walkGo, name: "(*leaderReader).gone",
-		against: bootWindows,
-		decides: "a key that went between a listing's index and its pass costs one more leader request, a count of " +
-			"what the index names under it; the row of a data pod's own position, which the pod alone writes, never " +
-			"does while it boots",
-		digest: "18d44baebf579a460b4ae06e6f6e8b5a58d96502a3d5fa60ff5d81928a4bb2ce",
-		read:   leadersCopyRead,
+		decides: "a certified listing reads by itself every key its index names that its pass did not deliver, and every key " +
+			"where no pass came to its end ((*leaderReader).each), and asks nothing after that: one that then holds " +
+			"nothing is gone",
+		digest: "726f478847454752a0a6412c35dcefc8b119a463401eec80dea579dc9c4465d7",
+		read:   provenKeyRead,
 	},
 	{
 		file: walkGo, name: "(*leaderReader).each",
 		against: bootWindows,
 		decides: "the keys a listing reads by themselves are read side by side (atOnce), and one after another where " +
 			"a read's reply is given a crossing of its own, which none is in process",
-		digest: "0b8f81aea0e63ee12fae8619039bd3679cad9c5f830184ae0b1b9643f8a60596",
-		read:   leadersCopyRead,
+		digest: "48d855280a583251909ac3c9c6e6254b6d44d1ca3f143cf79ac95838135d10e4",
+		read:   provenKeyRead,
 	},
 	{
-		file: walkGo, name: "(*leaderReader).atOnce",
+		file: walkGo, name: "atOnce",
 		against: bootWindows,
-		decides: "each of the keys read side by side is one leader read (last), and the first that fails ends them " +
-			"all",
-		digest: "498acfe5b967cbd5150609c143fe8f7b28c45e8c23beadb1a844aced275ae46d",
-		read:   leadersCopyRead,
+		decides: "each of the keys read side by side is one read of its own ((*leaderReader).proven), and the first that " +
+			"fails ends them all",
+		digest: "cf62dc235d9a575b0c2acbd4ea3b9444e78450c2dcfea56fca185f9cab0cb4b8",
+		read:   provenKeyRead,
 	},
 	{
 		file: fleetGo, name: "(*FleetStore).get",
@@ -4519,25 +4513,24 @@ var mirrored = []mirror{
 	{
 		file: walkGo, name: "(*leaderReader).last",
 		against: bootWindows,
-		decides: "a key's newest message is one leader read of its subject (Last), timed as its key's class says " +
-			"(leaderFor)",
-		digest: "e274677908a33ad14a665113a3618f33889d8f63e0c4ee794ecd1c2236fb960d",
-		read:   secondQuestionRead,
+		decides: "a key's newest message is one (*leaderReader).proven",
+		digest:  "fcd776a2a5e5237c2511f0219ff65353a45a681a8447ae6ddacc6acd5ca76740",
+		read:    provenKeyRead,
 	},
 	{
-		file: walkGo, name: "(*leaderReader).lastIfNamed",
+		file: walkGo, name: "(*leaderReader).anew",
 		against: bootWindows,
-		decides: "a create's first read of its key is one leader read (LastIfNamed), timed as its key's class " +
-			"says (leaderFor)",
-		digest: "7dea585002fb5e20fc66e46fbaeffb2ca2b3189d0c6c2b8c74a25b3f9d214d7f",
-		read:   secondQuestionRead,
+		decides: "a create's first read of its key is one (*leaderReader).proven, which asks where the stream ends anew",
+		digest:  "18ade294ea88288163a877be7b611d30e547519f3ca1bb445f48c8df96af92f0",
+		read:    provenKeyRead,
 	},
 	{
-		file: walkGo, name: "(*leaderReader).newest",
+		file: walkGo, name: "(*leaderReader).proven",
 		against: bootWindows,
-		decides: "a key's newest message is the one leader read it is handed, asked once",
-		digest:  "e897949f4e6352164cfd9b1c6801f5f498b141ba5062c3b1d6550f9595018a06",
-		read:    secondQuestionRead,
+		decides: "a key's newest message is one (*Leader).Proven, asked of the leader that its key's class is timed by " +
+			"(leaderFor), with a pass's terms inside that read's bound",
+		digest: "cac88f40eb6031a79e74b5dadaa6a5b6ab7ffd2b3cfe2d74c21f47d514073c16",
+		read:   provenKeyRead,
 	},
 	{
 		file: walkGo, name: "keysUnder",
@@ -4573,41 +4566,22 @@ var mirrored = []mirror{
 		read:   everyLogAtOnceRead,
 	},
 	{
-		file: jsapiLeaderGo, name: "(*Leader).Last",
+		file: jsapiProvenGo, name: "(*Leader).Proven",
 		against: bootWindows,
-		decides: "a subject's newest message is one leader read, through confirmed",
-		digest:  "594836a06052ae9399214c8f69fb27487ce56ec8bcd95801dea7e36d1db0b46c",
-		read:    secondQuestionRead,
-	},
-	{
-		file: jsapiLeaderGo, name: "(*Leader).LastIfNamed",
-		against: bootWindows,
-		decides: "a read that asks the index first asks it and the message within one read's bound",
-		digest:  "196f7087030452ac0ada0091f7285559b894899307553bd07d8c26f87d4e4006",
-		read:    secondQuestionRead,
-	},
-	{
-		file: jsapiLeaderGo, name: "(*Leader).confirmed",
-		against: bootWindows,
-		decides: "a leader read and the index it asks where it finds nothing share one read's bound",
-		digest:  "b6837ed8efe1949f0d3fc6c66caecff141d9b8e1e5c49521ebd9a6ab45e2c47e",
-		read:    secondQuestionRead,
-	},
-	{
-		file: jsapiLeaderGo, name: "(*Leader).within",
-		against: bootWindows,
-		decides: "a read on a context with no deadline is held to its reader's bound beside its arrival, however " +
-			"many requests it takes",
-		digest: "04d5399471de9c2060985657bbc6d75063ef0bdb6090707fb051c6fcf63a7451",
-		read:   lostAnswerRead,
+		decides: "a read of a key is held to one bound for all it asks (the leader for the message and for where the stream " +
+			"ends, up to four members for a newer one, a pass beside them, and all of it again after a pause): the " +
+			"client's DefaultTimeout beside its reader's arrival where its caller set no deadline, and where it did " +
+			"LookupBudget at most, inside that deadline",
+		digest: "80f7ee522975d4df8559a882c9ef6f98911b6e4e81f871019653b595295adc0a",
+		read:   provenKeyRead,
 	},
 	{
 		file: jsapiLeaderGo, name: "NewLeader",
 		against: bootWindows,
 		decides: "a leader reader's bound is its client's own DefaultTimeout, and it carries no arrival, so its term is " +
 			"the read term and its ceiling the lookup ceiling",
-		digest: "022246812039a4052087cc99f0efd497d0c0d755df004316cf230f719d305e7e",
-		read:   everyLogAtOnceRead,
+		digest: "1e60c04745191af222c45ebb2f077af247d2c4f2dc59d954467d405502a09219",
+		read:   provenKeyRead,
 	},
 	{
 		file: jsapiLeaderGo, name: "(*Leader).arrival",
@@ -4743,18 +4717,10 @@ var mirrored = []mirror{
 	{
 		file: jsapiListingGo, name: "(*Leader).Index",
 		against: bootWindows,
-		decides: "a listing of a stream's subjects asks its leader a page at a time (subjectsPage), and what it says " +
-			"of the leader is read off the first page, which asks nothing more",
-		digest: "58dd8390593d4036aa890f071439a75ddc56d4457861a30576b29b114dbecb30",
-		read:   leadersCopyRead,
-	},
-	{
-		file: jsapiListingGo, name: "settled",
-		against: bootWindows,
-		decides: "a stream with one copy, whose info names no group, has a leader that heard from every member, so a " +
-			"listing of a company's buckets, each kept by its one data pod, makes no pass past passesMost",
-		digest: "5ddec1b1199de2b134683eb676d3ceeedf617d92fdd92407e5bc7a18e89fe8c7",
-		read:   everyLogAtOnceRead,
+		decides: "a listing of a stream's subjects asks its leader a page at a time (subjectsPage), and where the stream ends " +
+			"and when it was made are read off the first page, which asks nothing more",
+		digest: "6fc38fcec08a51aa47805b0c50a22395d2ed1ebbd100c31db2e3b9ad2721768f",
+		read:   provenKeyRead,
 	},
 	{
 		file: jsapiListingGo, name: "(*Leader).subjectsPage",
@@ -4888,13 +4854,12 @@ var mirrored = []mirror{
 	{
 		file: "internal/coord/kv/markers.go", name: "createKey",
 		against: bootWindows,
-		decides: "each round of a create-only write is a leader read at the request term (lastIfNamed on the " +
-			"first, last after a refusal), then a settled update, carrying the header it is handed (none on a boot's " +
-			"write) in the message of its value, at the request term and, across a link, three crossings of its " +
-			"record; a value past what one key holds, refused before it is sent, is returned at once, with no round " +
-			"after it",
-		digest: "784856f75fa27c8a41a111ee90f2acb9f24c83195ab9650bea478c1ed5202ef9",
-		read:   secondQuestionRead,
+		decides: "each round of a create-only write is a read of its key at the request term (anew on the first, last after " +
+			"a refusal), then a settled update, carrying the header it is handed (none on a boot's write) in the " +
+			"message of its value, at the request term and, across a link, three crossings of its record; a value past " +
+			"what one key holds, refused before it is sent, is returned at once, with no round after it",
+		digest: "8d30426dbe48b0a5445085e667026eafbbf929d21e2823a990f8f318a0cf8445",
+		read:   provenKeyRead,
 	},
 	{
 		file: settleGo, name: "settled",
@@ -4903,8 +4868,8 @@ var mirrored = []mirror{
 			"its client's request term, its metadata requests and the consumers of its passes on its topology's " +
 			"timing, and held, and its reads, passes and watches timed, by the key classes declared where it is " +
 			"opened; one settled with none, or again with others, is refused",
-		digest: "9ba758ef5cbf8701e7dbd043c4925a99444e2994897f4e2420d69fad88b5df40",
-		read:   leadersCopyRead,
+		digest: "cc982e7b8fd01a0315756a814aa36ba47210dcd11664405b612d996c1202bb0a",
+		read:   provenKeyRead,
 	},
 	{
 		file: settleGo, name: "settledBucket.quiet",
@@ -5023,8 +4988,8 @@ var mirrored = []mirror{
 			"key's class first (settledBucket.carriedBack), and is then one settle of one publish of the value, " +
 			"on the condition it is handed, on the subject the client's own update writes (putSubject), carrying in " +
 			"the same message the header it is handed: a run's standing, or a waiting capture's head",
-		digest: "45249221ec89d0f74178ce2f5382a265e4c9ed7171333844f62ffd1ca545bc5a",
-		read:   filesRecordRead,
+		digest: "b500683d054216d967f9ff0b5b3646edea1f7d1a57de0f713fbe5c1598c9650e",
+		read:   provenKeyRead,
 	},
 	{
 		file: walkGo, name: "putSubject",
@@ -5039,9 +5004,10 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a settled write is one Decide within one budget of its key and its size (settledBucket.budget), " +
 			"each attempt's call waiting in that budget's whole bound (Sends.Whole), fixed when the write starts: the " +
-			"request term and, across a link, three crossings of its bytes",
-		digest: "40cad924fca9476f44086e8b6243d9911a9bea03fbfeacae632dcb8ba274469c",
-		read:   harnessQueueRead,
+			"request term and, across a link, three crossings of its bytes; what it tells the bucket's proof after it " +
+			"is in memory",
+		digest: "113243c80cb1476456e5ca5a90630f233460b243d883d49930a9b6b598a4c84e",
+		read:   provenKeyRead,
 	},
 	{
 		file: "internal/jsinflight/jsinflight.go", name: "Decide",
@@ -5056,9 +5022,10 @@ var mirrored = []mirror{
 		file: settleGo, name: "settledBucket.Put",
 		against: bootWindows,
 		decides: "a settled bucket's Put holds its value's size to its key's class first (settledBucket.carriedBack), " +
-			"and is then one call of the client's, waiting in its budget's whole bound",
-		digest: "51581b9ecddf1193637bb4359d3e4eecdf78764d8b23e63700b94eb492f5b12c",
-		read:   harnessQueueRead,
+			"and is then one settle of one call of the client's, which no leader answers in flight, so it is made once, " +
+			"waiting in its budget's whole bound",
+		digest: "e744981942f5e3a7b98ca457e16e95b3be440168d1fb5bc9b151a9994c32bdce",
+		read:   provenKeyRead,
 	},
 	{
 		file: settleGo, name: "settledBucket.carriedBack",
