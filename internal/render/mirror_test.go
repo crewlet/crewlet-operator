@@ -1382,23 +1382,12 @@ const (
 	// is exported there, as IsRef. The form itself is what it was.
 	plannedIDsRead = "v0.1.1-0.20261228130832-c6cfb329452b"
 	modulePlanGo   = "internal/module/ask/plan.go"
-	// boxStdinRead is crewlet/crewlet#3650's engine, read at its merge
-	// (f5e0bc02af), whose box pods have no Secret beside them. A box's environment
-	// rides each command's stdin, as in its other cells:
-	//   - (*KubeBoxes).pod mounts no Secret. Its volumes are emptyDirs, and a kept
-	//     home's claim as it was.
-	//   - (*KubeBoxes).start creates the pod alone, so nothing it writes there
-	//     needs the Secret right the box engine role has given up here. The claim
-	//     is taken, owned and given back as it was.
-	boxStdinRead = "v0.1.1-0.20261226015800-f5e0bc02af63"
 	// questionPodRead is crewlet/crewlet#3956's engine, read at its merge
 	// (6099af9e95), which also makes the box pods that Ask Crewlet answers in:
 	//   - (*KubeBoxes).podOf is what every box pod carries, the labels that
 	//     (*KubeBoxes).labels gave it among it.
 	//   - (*KubeBoxes).pod is an agent's box and a connection test's, whose pod is
 	//     what it was.
-	//   - (*KubeBoxes).closedPod is a question's, labelled as one, which the box
-	//     pods policy admits as it stands.
 	questionPodRead = "v0.1.1-0.20261227235320-6099af9e95c4"
 	// ownReanchorRead is crewlet/crewlet#3247's engine, where rows remember the
 	// record that opened their generation until they have read it. Asked what a
@@ -1692,6 +1681,17 @@ const (
 	// It holds crewlet/crewlet#4422 too, where BuildOtelReceiver and the bridge's Build
 	// take a source of the fleet's keys and read it at each use, in memory: no bound moves.
 	oneModeRead = "v0.1.1-0.20261230132129-3ac28d4f570b"
+	// ownKeysRead is crewlet/crewlet#4439's engine, read on main (ea4d1eedfe), where
+	// positionsHolding declares one small class more, the keys that a fleet makes for
+	// itself, and no boot reads it. So no boot window moves.
+	ownKeysRead = "v0.1.1-0.20261230155130-ea4d1eedfe60"
+	// triedBoxRead is crewlet/crewlet#4341's engine, read on main (b3d4d0fef5), where
+	// the engine of a company with email tries from inside a box's pod what it reaches,
+	// before the run is in it, and now and then from a pod of its own, labelled try,
+	// which every rule that holds an agent's box holds. closedPod has its volumes from
+	// a function that this pod shares, and start asks once more whether the box may be
+	// used, by an exec like any other.
+	triedBoxRead = "v0.1.1-0.20261230225925-b3d4d0fef5a4"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2949,8 +2949,8 @@ var mirrored = []mirror{
 			"NetworkPolicy closes it and the boxes' own leaves it out, waits for its one command with a grace " +
 			"period of 1 second, and has emptyDir volumes in memory alone, no claim among them, within the " +
 			"class's ceiling, which the box pods policy admits as any box pod",
-		digest: "6c49007471f9f7b462b76ff19af47000c58491c168fb0ba07e8116a9701d06cb",
-		read:   questionPodRead,
+		digest: "bd238fbd01e71f5e69f8694e53aa5eaada04266ad65befc865eb60b94705188c",
+		read:   triedBoxRead,
 	},
 	{
 		file: kubeGo, name: "(*KubeBoxes).start",
@@ -2961,8 +2961,8 @@ var mirrored = []mirror{
 			"pod on it before it runs anything there, and on a failed start disowns a taken claim its own pod owns or " +
 			"deletes a new one, which the box engine role's pod and claim rights " +
 			"and the box pods policy's claim rules allow",
-		digest: "4c6b91ed404841d135d627367a06020b81d36edb550f9ba2ba9a9b8daa9fbbd5",
-		read:   boxStdinRead,
+		digest: "e5c65cc6d98d22e6377173d9fc91273c2642dc4bfaf92c00679bcf292fbfbcfa",
+		read:   triedBoxRead,
 	},
 	{
 		file: kubeGo, name: "kubeBoxName",
@@ -4926,8 +4926,8 @@ var mirrored = []mirror{
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, as where the company's files are is, and a key none matches is a " +
 			"small value; the nodes away, which a boot reads inside takeOver's bound alone, are more",
-		digest: "c8d88f002df81588286f4d5a963917f47a695553fa72e0e541079dcbbd640e1a",
-		read:   oneModeRead,
+		digest: "04e0df8768033f7ec3125f05913f41b162f0089b1b13e0cee3a45231fc17c9c4",
+		read:   ownKeysRead,
 	},
 	{
 		file: settleGo, name: "runValue",
