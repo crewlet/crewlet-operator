@@ -274,10 +274,10 @@ var ErrNoOperateCredential = errors.New("a class that sets spec.operate needs th
 // other by this error alone.
 var ErrKeyringInvalid = errors.New("the keyring is not one the engine can use")
 
-// Keyring is the engine's secret-store keyring: the keys it can open, and
-// the one it seals new writes with. Crewlet decrypts with every key and
-// encrypts with the active one, which is what lets a key be rotated without
-// a restart.
+// Keyring is the keys in the engine's own file, which open the company's, and
+// the active one of them, which the company's pods show each other as they
+// join. The engine seals the company's keys under every one of them, so one is
+// changed for another with nothing else sealed again.
 type Keyring struct {
 	ActiveKeyID string
 	// Keys maps each key's id to its material: base64 of 32 random bytes,

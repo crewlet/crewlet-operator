@@ -184,7 +184,7 @@ var credentialPositions = []credentialPosition{
 	}},
 	{Tier: tierBootstrap, Path: "secrets.keys[].material", Sources: []credentialSource{
 		{Reference: "Secret `<company>-keyring`, which the operator generates once (or a platform supplies): " +
-			"one key per keyring key, the annotation `crewlet.ai/active-key-id` naming the one that seals"},
+			"one key per keyring key, the annotation `crewlet.ai/active-key-id` naming the active one"},
 	}},
 	{Tier: tierBootstrap, Path: "store.objects.s3.secret_access_key", Sources: []credentialSource{
 		{

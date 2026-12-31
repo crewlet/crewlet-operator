@@ -29,7 +29,7 @@ import (
 // server's ratcheting keeps, gives way to them.
 func TestDataPodStartupSeconds(t *testing.T) {
 	t.Parallel()
-	const boot = 2108
+	const boot = 2228
 	// day is the most GiB whose recovery and the boot's bounds fit in a day.
 	const day = (maxStartupSeconds - boot) / 6
 	classWith := func(seconds int32, backend crewletaiv1alpha1.ObjectBackend) *crewletaiv1alpha1.EngineClass {
@@ -59,7 +59,7 @@ func TestDataPodStartupSeconds(t *testing.T) {
 		{"a volume whose Value saturates", unset, "16Ei", maxStartupSeconds},
 		{"a volume whose Value wraps below zero", unset, "9223372036854775808", maxStartupSeconds},
 		{"a volume whose Value reads zero", unset, "1e30", maxStartupSeconds},
-		{"the class's window, whatever the volume", classWith(2200, ""), "1Ti", 2200},
+		{"the class's window, whatever the volume", classWith(boot+1, ""), "1Ti", boot + 1},
 		{"a class's window an older floor admitted", classWith(1682, ""), "3Ti", boot},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -109,7 +109,7 @@ func TestDataPodBootCountsTheEnginesStateLogs(t *testing.T) {
 // of a period more.
 func TestStartupFailureThreshold(t *testing.T) {
 	t.Parallel()
-	for _, seconds := range []int32{1259, 1316, 1647, 1648, 1650, 1651, 1742, 1743, 1787, 1882, 1274, 1331, 1852, 1992, 1893, 2033, 1922, 2062, 1963, 2103, 1973, 2113, 1938, 2078, 1284, 1341, 1848, 1988, 1269, 1326, 1873, 2013, 1294, 1351, 1878, 2018, 1299, 1356, 1843, 1983, 1913, 2053, 1923, 2063, 1304, 1358, 1943, 2083, 1388, 2108, maxStartupSeconds - 1, maxStartupSeconds} {
+	for _, seconds := range []int32{1259, 1316, 1647, 1648, 1650, 1651, 1742, 1743, 1787, 1882, 1274, 1331, 1852, 1992, 1893, 2033, 1922, 2062, 1963, 2103, 1973, 2113, 1938, 2078, 1284, 1341, 1848, 1988, 1269, 1326, 1873, 2013, 1294, 1351, 1878, 2018, 1299, 1356, 1843, 1983, 1913, 2053, 1923, 2063, 1304, 1358, 1943, 2083, 1388, 2108, 1688, 2228, maxStartupSeconds - 1, maxStartupSeconds} {
 		threshold := startupFailureThreshold(seconds)
 		if window := (threshold - 1) * probePeriodSeconds; window < seconds || window >= seconds+probePeriodSeconds {
 			t.Errorf("startupFailureThreshold(%d) = %d, a window of %ds after the first probe", seconds, threshold, window)
@@ -118,14 +118,14 @@ func TestStartupFailureThreshold(t *testing.T) {
 }
 
 // TestSeatPodStartupSeconds holds a seat pod's window to the engine's bounds
-// on a leaf's boot as read from its source, which the mirrors name: 1113
+// on a leaf's boot as read from its source, which the mirrors name: 1413
 // seconds before its object store, 5 of its record's crossings at the largest
 // the engine takes, and 270 of an S3 bucket's credentials and probe, longer
 // than the 190 of the bucket on the event stream.
 func TestSeatPodStartupSeconds(t *testing.T) {
 	t.Parallel()
-	if got := int32(seatPodStartupSeconds); got != 1388 {
-		t.Errorf("a seat pod's window is %d seconds, want 1388", got)
+	if got := int32(seatPodStartupSeconds); got != 1688 {
+		t.Errorf("a seat pod's window is %d seconds, want 1688", got)
 	}
 }
 
