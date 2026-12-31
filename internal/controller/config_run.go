@@ -1259,6 +1259,8 @@ func storeNamesIn(document []byte) []string {
 // storeReferences counts the references of document, rendered or served by
 // the engine, to each secret-store name the operator owns.
 func storeReferences(document []byte) map[string]int {
+	engine.OneDocument.Lock()
+	defer engine.OneDocument.Unlock()
 	refs := map[string]int{}
 	for _, m := range storeNamePattern.FindAllSubmatch(document, -1) {
 		if name := string(m[1]); secretsync.Owns(name) {

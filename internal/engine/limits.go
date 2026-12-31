@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sync"
 
 	"sigs.k8s.io/yaml"
 )
@@ -38,7 +39,8 @@ const (
 	// maxAnswerValues bounds how many JSON values an answer holds, each
 	// object, array, string, number, boolean and null being one: 64 for each
 	// of 4,096 seats, and one for every 18 bytes of the largest document the
-	// engine stores.
+	// engine stores. It is sized for one company document unpacked at a time
+	// (OneDocument).
 	maxAnswerValues = 256 << 10
 
 	// filledValues is the room ApplyConfig leaves under maxAnswerValues for the
@@ -68,6 +70,18 @@ const (
 	// the session, the call, and one that ends the session.
 	maxToolRequests = 8
 )
+
+// OneDocument is held while a company document is rendered, unpacked or
+// compared, since a large one takes many times its size in memory meanwhile: the
+// operator works on one at a time, however many Companies it looks at at once.
+//
+// Only a function that waits for nothing holds it, from its first line to its
+// return, and it calls no other that does. Held over a request, an answer still
+// being read or a call of the API server, it would have every Company wait for
+// one Company's engine. So whoever calls such a function need not know of it. The
+// text of a document is read, kept, hashed, copied and held against another's byte
+// by byte without it, which takes no more than its size.
+var OneDocument sync.Mutex
 
 // limitError is an answer, or a document, past one of the limits.
 type limitError struct{ past string }
@@ -119,6 +133,8 @@ func readBody(body io.Reader, most int64) ([]byte, error) {
 // replace either. One that is not YAML passes, and the engine says what is
 // wrong with it. So does one that is too large to store.
 func checkSent(document []byte) error {
+	OneDocument.Lock()
+	defer OneDocument.Unlock()
 	data, notYAML := yaml.YAMLToJSON(document)
 	if notYAML == nil {
 		if err := checkValues(data, maxAnswerValues-filledValues); err != nil {

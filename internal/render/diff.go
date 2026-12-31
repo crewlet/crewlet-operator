@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"sigs.k8s.io/yaml"
+
+	"github.com/crewlet/crewlet-operator/internal/engine"
 )
 
 // typedKeys are the top-level keys of a company document that fields and
@@ -67,6 +69,8 @@ var identityKeys = []string{"handle", "id", "name"}
 // the active document has (a seat someone added) is reported as the path of
 // the nearest enclosing mapping or list the rendered document has.
 func Diff(rendered, active []byte) ([]Path, error) {
+	engine.OneDocument.Lock()
+	defer engine.OneDocument.Unlock()
 	var r, a map[string]any
 	if err := decodeDocument(rendered, &r); err != nil {
 		return nil, fmt.Errorf("reading the rendered company document: %w", err)

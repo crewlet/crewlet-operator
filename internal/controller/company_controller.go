@@ -636,7 +636,9 @@ func seatPlacementChanged() predicate.Funcs {
 }
 
 // companyWorkers is how many Companies the Company controller reconciles at
-// once.
+// once, and the config and the gauges controller each as many. What the operator
+// reads of an engine is limited for one company document unpacked at a time, not
+// for one a worker (engine.OneDocument).
 const companyWorkers = 4
 
 // quotaChanged passes every event of a ResourceQuota but an update of its

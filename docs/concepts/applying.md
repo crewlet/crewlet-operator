@@ -63,6 +63,11 @@ A Company is looked at again when:
 > once a third of a look's time is over, it doesn't read a revision other than
 > the fleet's that a pod still runs, and deletes no value from the secret store
 > while one does (step 3).
+>
+> Of the four companies, the operator renders, unpacks and compares the documents
+> one at a time, since a large one takes a lot of memory meanwhile. It asks no
+> engine anything in the middle of that, so no document waits there for another
+> company's engine.
 
 > **Changes are coalesced.** A platform that provisions a company writes its
 > objects one request at a time, and each revision is a permanent entry in the
