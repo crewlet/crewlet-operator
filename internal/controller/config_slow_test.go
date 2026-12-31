@@ -593,9 +593,11 @@ tools:
 // the Secret it signs in to a module with, whose app then gives no answer: the
 // engine asks the app before it answers the operator, so the credential takes
 // all that is left of a look, and of each one after it. The pause goes through
-// all the same, and SignedIn stays what it was.
+// all the same, the engine still says how the company's email stands, asked after
+// the pause, and SignedIn stays what it was.
 //
-// Mutation: hand over the credentials before the pauses, and this fails.
+// Mutation: hand over the credentials before the pauses or before the question
+// about email, or ask that before the pauses, and this fails.
 func TestAPauseGoesBeforeTheCredentials(t *testing.T) {
 	t.Parallel()
 	e := enginetest.Start(t)
@@ -626,17 +628,26 @@ func TestAPauseGoesBeforeTheCredentials(t *testing.T) {
 	}
 	get(req.NamespacedName, company)
 	get(ana, seat)
+	// Email switched off is email the engine is asked about.
+	class := &crewletaiv1alpha1.EngineClass{}
+	get(types.NamespacedName{Name: company.Spec.EngineClassName}, class)
+	class.Spec.Email = &crewletaiv1alpha1.EmailSettings{}
+	company.Spec.Email.Enabled = new(false)
 	company.Spec.Modules = []crewletaiv1alpha1.CompanyModule{{Name: signInPager, Version: "0.1.0", Digest: e.AddModule(t, []byte(askedModule), nil)}}
 	seat.Spec.Integrations.Modules = []crewletaiv1alpha1.ModuleSeatIntegration{{Connection: signInPager, Enabled: new(true),
 		Settings: []crewletaiv1alpha1.ModuleSetting{{Name: signInKey, SecretKeyRef: crewletaiv1alpha1.SecretKeyReference{Name: signInSecret, Key: signInKey}}}}}
 	token := &corev1.Secret{Namespace: req.Namespace, Name: signInSecret, Data: map[string][]byte{signInKey: []byte(signInValue)}}
 	connection := &crewletaiv1alpha1.Integration{Namespace: req.Namespace, Name: signInPager, Generation: 1, Spec: crewletaiv1alpha1.IntegrationSpec{
 		CompanyRef: crewletaiv1alpha1.CompanyReference{Name: req.Name}, Module: crewletaiv1alpha1.ModuleIntegration{Name: signInPager}}}
-	for _, err := range []error{cluster.Update(t.Context(), company), cluster.Update(t.Context(), seat),
+	for _, err := range []error{cluster.Update(t.Context(), class), cluster.Update(t.Context(), company), cluster.Update(t.Context(), seat),
 		cluster.Create(t.Context(), token), cluster.Create(t.Context(), connection)} {
 		if err != nil {
 			t.Fatal(err)
 		}
+	}
+	company.Status.Engine.Image = emailEngine
+	if err := cluster.Status().Update(t.Context(), company); err != nil {
+		t.Fatal(err)
 	}
 	look := func() {
 		t.Helper()
@@ -644,6 +655,11 @@ func TestAPauseGoesBeforeTheCredentials(t *testing.T) {
 			t.Fatal(err)
 		}
 		get(ana, seat)
+		get(req.NamespacedName, company)
+	}
+	emailSaid := func() bool {
+		c := meta.FindStatusCondition(company.Status.Conditions, crewletaiv1alpha1.ConditionEmailOn)
+		return c != nil && c.Status == metav1.ConditionFalse
 	}
 	condition := func(kind string) metav1.ConditionStatus {
 		if c := meta.FindStatusCondition(seat.Status.Conditions, kind); c != nil {
@@ -656,13 +672,13 @@ func TestAPauseGoesBeforeTheCredentials(t *testing.T) {
 	settled := func() bool {
 		asked := handed.Load()
 		look()
-		return handed.Load() == asked && condition(crewletaiv1alpha1.ConditionSignedIn) == metav1.ConditionTrue &&
+		return handed.Load() == asked && condition(crewletaiv1alpha1.ConditionSignedIn) == metav1.ConditionTrue && emailSaid() &&
 			configAppliedNow(t, cluster, req.NamespacedName).Status == metav1.ConditionTrue
 	}
 	for i := 0; !settled(); i++ {
 		if i == 50 {
-			t.Fatalf("the Seat's conditions stay %+v, and ConfigApplied %+v; want it signed in", seat.Status.Conditions,
-				configAppliedNow(t, cluster, req.NamespacedName))
+			t.Fatalf("the Seat's conditions stay %+v, and the Company's %+v; want it signed in", seat.Status.Conditions,
+				company.Status.Conditions)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
@@ -679,6 +695,7 @@ func TestAPauseGoesBeforeTheCredentials(t *testing.T) {
 	handed.Store(0)
 	r.lookTimeout, r.slowAfter = 5*time.Second, 4*time.Second
 	for i := range 2 {
+		front.answers(everyRequest)
 		look()
 		if int(handed.Load()) != i+1 {
 			t.Fatalf("after look %d the credential was handed over %d times; want once in each, or the test proves nothing", i, handed.Load())
@@ -686,6 +703,13 @@ func TestAPauseGoesBeforeTheCredentials(t *testing.T) {
 		if condition(crewletaiv1alpha1.ConditionPaused) != metav1.ConditionTrue {
 			t.Errorf("after look %d the Seat's Paused is %+v, want True", i,
 				meta.FindStatusCondition(seat.Status.Conditions, crewletaiv1alpha1.ConditionPaused))
+		}
+		if !emailSaid() {
+			t.Errorf("after look %d the Company's conditions are %+v, want EmailOn as the engine says it", i, company.Status.Conditions)
+		}
+		sent := front.requests()
+		if pause := slices.Index(sent, "POST "+engine.OperatorMCPPath); i == 0 && (pause < 0 || pause > slices.Index(sent, "GET /email/status")) {
+			t.Errorf("the look that pauses the Seat sent %v, want the pause before the question about email", sent)
 		}
 		if now := meta.FindStatusCondition(seat.Status.Conditions, crewletaiv1alpha1.ConditionSignedIn); now == nil || *now != before {
 			t.Errorf("after look %d the Seat's SignedIn is %+v, want what it was, %+v", i, now, before)
@@ -814,10 +838,11 @@ func (refusedStatus) Patch(context.Context, client.Object, client.Patch, ...clie
 	return io.ErrUnexpectedEOF
 }
 
-// One worker applies every company's document, so the specs run it in a
-// manager, as cmd/main.go does: what a look at one engine takes, the next
-// company waits for.
-var _ = Describe("Company config beside an engine that does not answer", Ordered, func() {
+// companyWorkers apply every company's document, so the specs run them in a
+// manager, as cmd/main.go does, and have as many engines that do not answer: the
+// next company waits for what a look at one of them takes. Beside one engine
+// fewer, a worker is left for it, and the limit of a look has nothing to show.
+var _ = Describe("Company config beside engines that do not answer", Ordered, func() {
 	const lookTime = 10 * time.Second
 	var (
 		namespace string
@@ -921,35 +946,50 @@ var _ = Describe("Company config beside an engine that does not answer", Ordered
 			}
 		}
 		normal, _, well := company("normal")
-		hung, held, _ := company("hung")
-		for _, c := range []*crewletaiv1alpha1.Company{normal, hung} {
-			Eventually(configApplied(c)).WithTimeout(time.Minute).
-				Should(HaveField("Status", metav1.ConditionTrue))
+		Eventually(configApplied(normal)).WithTimeout(time.Minute).Should(HaveField("Status", metav1.ConditionTrue))
+		hung := make([]*crewletaiv1alpha1.Company, 0, companyWorkers)
+		held := make([]*slowEngine, 0, companyWorkers)
+		for i := range companyWorkers {
+			c, front, _ := company("hung-" + strconv.Itoa(i))
+			hung, held = append(hung, c), append(held, front)
+			Eventually(configApplied(c)).WithTimeout(time.Minute).Should(HaveField("Status", metav1.ConditionTrue))
+		}
+		asked := func() int {
+			requests := 0
+			for _, front := range held {
+				requests += len(front.requests())
+			}
+			return requests
 		}
 
-		By("looking at the engine that does not answer")
-		held.answers(0)
-		change("hung", "Held by its engine.")
-		Eventually(held.requests).WithTimeout(time.Minute).ShouldNot(BeEmpty())
+		By("looking at the engines that do not answer")
+		for i, c := range hung {
+			held[i].answers(0)
+			change(c.Name, "Held by its engine.")
+		}
+		for _, front := range held {
+			Eventually(front.requests).WithTimeout(time.Minute).ShouldNot(BeEmpty())
+		}
 		change("normal", "Changed meanwhile.")
 		Eventually(runs(well, "Changed meanwhile.")).WithTimeout(3 * lookTime).Should(BeTrue())
-		applied := configApplied(hung)(Default)
-		Expect(applied.Status).To(Equal(metav1.ConditionFalse))
-		Expect(applied.Message).To(ContainSubstring("within 10s, the longest one look takes"))
-		Expect(applied.Message).To(ContainSubstring("looks again in 5m0s"))
+		for _, c := range hung {
+			Eventually(configApplied(c)).WithTimeout(2 * lookTime).Should(And(
+				HaveField("Status", metav1.ConditionFalse),
+				HaveField("Message", ContainSubstring("within 10s, the longest one look takes")),
+				HaveField("Message", ContainSubstring("looks again in 5m0s"))))
+		}
 
-		By("not looking at it again for the changes after that")
-		asked := len(held.requests())
+		By("not looking at them again for the changes after that")
+		before := asked()
 		change("normal", "Changed again.")
 		Eventually(runs(well, "Changed again.")).WithTimeout(3 * lookTime).Should(BeTrue())
 		// Past the interval an engine that failed quickly is asked again at.
-		Consistently(func() int { return len(held.requests()) }).
-			WithTimeout(engineRetryInterval + 2*time.Second).WithPolling(time.Second).Should(Equal(asked))
+		Consistently(asked).WithTimeout(engineRetryInterval + 2*time.Second).WithPolling(time.Second).Should(Equal(before))
 
-		By("looking at once when an object of its company changes")
-		held.answers(everyRequest)
-		change("hung", "Answering again.")
-		Eventually(configApplied(hung)).WithTimeout(time.Minute).Should(HaveField("Status", metav1.ConditionTrue))
+		By("looking at once when an object of a company changes")
+		held[0].answers(everyRequest)
+		change(hung[0].Name, "Answering again.")
+		Eventually(configApplied(hung[0])).WithTimeout(time.Minute).Should(HaveField("Status", metav1.ConditionTrue))
 	})
 })
 

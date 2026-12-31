@@ -176,7 +176,7 @@ with your last change yet.
 | | False | `EmailStopped` | An administrator stopped the company's email in the engine, which wins over `spec.email.enabled`. `crewlet email resume` lets it go on. |
 | | False | `EmailOff` | The engine keeps email off for a reason of its own, which the message gives in its words, such as a hold of the company. |
 | | False | `Suspended` | `spec.suspend` is set, and the mail server is stopped with the engine. |
-| | Unknown | `EmailNotReported` | The operator could not read `GET /email/status` from the engine; the message says why. |
+| | Unknown | `EmailNotReported` | The operator could not read `GET /email/status` from the engine, or its look at the company had no time left to; the message says why. |
 | `ConfigApplied` | True | `Applied` | The engine runs the rendered document: it reports the epoch of the revision `status.config.revisionID` names applied. |
 | | True | `DriftCorrected` | Under `Enforce`, someone changed the document in the engine and the operator applied the rendered one over it. A `Drifted` event names what differed. |
 | | True | `InSync` | Under `Observe`, the engine runs exactly the rendered document. |

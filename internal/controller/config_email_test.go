@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -148,6 +149,33 @@ func TestAStalledEngineHoldsTheQuestionOfEmailForItsDeadlineAlone(t *testing.T) 
 	if engineWaits := 5 * time.Second; emailReadTimeout <= engineWaits || emailReadTimeout > emailResyncInterval/4 {
 		t.Errorf("the question may take %s: an engine answers after up to %s, and is asked again after %s",
 			emailReadTimeout, engineWaits, emailResyncInterval)
+	}
+}
+
+// TestEmailIsNotReportedOnceTheLookIsOver: a look whose time is over asks nothing
+// more, so nobody knows whether the mail server still takes email, whatever the
+// engine said of it before.
+//
+// Mutation: ask past the look's end, or leave the condition as it was, and this
+// fails.
+func TestEmailIsNotReportedOnceTheLookIsOver(t *testing.T) {
+	t.Parallel()
+	var asked atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked.Add(1)
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(server.Close)
+	run, _ := emailRun(t, "")
+	run.began, run.lookTimeout = time.Now().Add(-time.Second), time.Second
+	run.readEmail(t.Context(), run.within(engine.New(server.URL, "token")), ctrl.Result{})
+	got := run.emailOn
+	if got == nil || got.Status != metav1.ConditionUnknown || got.Reason != crewletaiv1alpha1.ReasonEmailNotReported ||
+		!strings.Contains(got.Message, engine.ErrOutOfTime.Error()) {
+		t.Errorf("EmailOn is %+v, want Unknown, since the look's time was over", got)
+	}
+	if asked.Load() != 0 {
+		t.Errorf("the engine was asked %d times after the look's end, want none", asked.Load())
 	}
 }
 

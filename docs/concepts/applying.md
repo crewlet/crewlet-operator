@@ -42,7 +42,7 @@ A Company is looked at again when:
   waits out its 45-second lease first.
 
 > **One look at a company takes three minutes at most.** The operator looks at
-> one company after another, so while an engine is slow or doesn't answer, the
+> four companies at once, so while four engines are slow or don't answer, the
 > changes of every other company wait. So every request one look makes of the
 > engine is over three minutes after the look began, and after a look that took
 > longer than thirty seconds the next one comes five minutes later, or once an
@@ -53,11 +53,13 @@ A Company is looked at again when:
 > `ConfigApplied=False EngineUnavailable`, with when the next look comes. An
 > engine that takes much of its time over every request may not be asked in it
 > for what comes after the document: its usage totals, a hold or withheld
-> features, and the seats' pauses, of which the ones that differ from
-> `spec.paused` go first. The agents' own credentials at connected modules come
-> last, in an order that changes from look to look: the engine asks each
-> module's app about them, and an app that doesn't answer takes time too. A Seat
-> the look didn't get to keeps what it said of its pause and its credentials. And
+> features, the seats' pauses, of which the ones that differ from `spec.paused`
+> go first, and whether the company has email. The agents' own credentials at
+> connected modules come last, in an order that changes from look to look: the
+> engine asks each module's app about them, and an app that doesn't answer takes
+> time too. A Seat the look didn't get to keeps what it said of its pause and its
+> credentials, and `EmailOn` turns `Unknown`, since nobody knows then whether the
+> mail server still takes email. And
 > once a third of a look's time is over, it doesn't read a revision other than
 > the fleet's that a pod still runs, and deletes no value from the secret store
 > while one does (step 3).

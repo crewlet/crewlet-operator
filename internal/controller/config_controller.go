@@ -37,9 +37,10 @@ const driftCheckInterval = 5 * time.Minute
 // the pod is not ready, and does not become ready, until it has a document.
 const engineRetryInterval = 10 * time.Second
 
-// One worker looks at every Company, so what one engine takes of a look, every
-// other Company's changes wait for. More workers would only take more slow
-// engines to hold up, so the look is bounded instead.
+// companyWorkers look at the Companies, each at one of them, so while as many
+// engines are slow, every other Company's changes wait for what one of them takes
+// of its look. More workers would only take more slow engines to hold up, so the
+// look is bounded instead.
 const (
 	// engineLookTimeout is how long one look may take of a Company's engine:
 	// every request of it is over by then (engine.Client.Until), however many

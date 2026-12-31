@@ -66,7 +66,10 @@ func (run *configRun) readEmail(ctx context.Context, eng *engine.Client, result 
 	return result
 }
 
-// emailUnread is EmailOn while the engine could not be asked, for err.
+// emailUnread is EmailOn while the engine could not be asked, for err, which can
+// be that the look's time was over first (engineLookTimeout). What the engine said
+// before is not left standing: a mail server can stop taking email while nobody
+// asks.
 func (run *configRun) emailUnread(err error) {
 	if hasEmail(run.company, run.class) {
 		run.emailOn = emailCondition(metav1.ConditionUnknown, crewletaiv1alpha1.ReasonEmailNotReported,
