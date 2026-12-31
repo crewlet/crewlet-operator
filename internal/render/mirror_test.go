@@ -1536,19 +1536,6 @@ const (
 	//     client that answers requests itself, a test's, is asked instead of it.
 	// So no boot window moves.
 	decodedOnceRead = "v0.1.1-0.20261228180428-279d07a6ff7b"
-	// readFurtherRead is the engine of crewlet/crewlet#3967 as merged (854dadfe11),
-	// where a node remembers how far it had read each log and refuses one that ends before
-	// that, until an operator decides:
-	//   - startStateLog reads what the node's own database, its row in the coordination
-	//     store and its newest snapshot's manifest say of that, once it has joined and
-	//     under the consumers' ceiling, which now begins before that read.
-	//   - (*stateLog).start judges each log by it before it verifies the checkpoint, with
-	//     four reads of the broker at most, under the same ceiling.
-	//   - join hands what an installation needs to one function, which the way back to the
-	//     node's own snapshot shares, and does what it did. It still keeps the usage days
-	//     only its rows hold (crewlet/crewlet#3510) by its own databases alone.
-	// So no boot window moves.
-	readFurtherRead = "v0.1.1-0.20261229040012-854dadfe119c"
 	// leadersCopyRead is the engine of crewlet/crewlet#4035 as merged (6dc3b8d37d),
 	// where a listing of a bucket's keys reads the stream leader's own copy:
 	//   - A listing is a pass over that copy ((*Leader).Newest) and no watch. Its consumer
@@ -1731,6 +1718,14 @@ const (
 	//     buckets' own ceiling, which the windows count whole.
 	// So no boot window moves.
 	onePassRead = "v0.1.1-0.20261231113621-cfa1e0656662"
+	// damagedFloorRead is crewlet/crewlet#4509's engine, read on main (b41f4587ad), where a node
+	// starts beside a trim floor that is damaged:
+	//   - The join asks who opened that log's generations, as it does where a node's row can't be
+	//     read ((*stateLog).fleetGenerationOf). Before, a node ended there and started nothing.
+	//   - It takes such a floor for one that says nothing ((*stateLog).replayable), which asks
+	//     nobody. Where it finds the node behind, it asks for a snapshot as it did ((*Engine).join).
+	// So no boot window moves.
+	damagedFloorRead = "v0.1.1-0.20261231171147-b41f4587ad8e"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3891,11 +3886,11 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a log's generation is judged from the floors the join read, and the log itself read only where a row " +
 			"or a floor stands past this node's rows, its stats once and whether it may go past each other node ahead, or " +
-			"where a row can't be read, its stats once and who opened its generations. A lone data node has no other, its " +
-			"own row is ahead only of a database older than its broker's store, and beside a row that can't be read it " +
-			"would not have started before",
-		digest: "efa90143801aa2d053ade63b2e666cca6cea7bbd889597d71a9868d449680da4",
-		read:   everyLogAtOnceRead,
+			"where a node's row can't be read or the log's trim floor is damaged, its stats once and who opened its " +
+			"generations. A lone data node has no other, its own row is ahead only of a database older than its " +
+			"broker's store, and beside either of the two it would not have started before",
+		digest: "1e470ba59bb39d3cc3f4946d72f1dca497ead74d7917fcf83c1b0a9111567dc0",
+		read:   damagedFloorRead,
 	},
 	{
 		file: "internal/engine/fleetbroker.go", name: "(*Engine).serveFleetBroker",
@@ -4002,8 +3997,8 @@ var mirrored = []mirror{
 			"hold nothing a log lost, holding every offer against the logs before the first transfer, and keeps its " +
 			"rows, asking nothing more, where no donor that answered is shown to hold them. The usage days a " +
 			"snapshot lacks it keeps in its own file before it installs that",
-		digest: "1148861eae7ba15be9d324cb06a219fd118ebe8e015e69d5ecf2513f0fc17db4",
-		read:   readFurtherRead,
+		digest: "fd8515b5ffb5a56ed770daef029b042b4b2e2903805ee5797d76535da3b00846",
+		read:   damagedFloorRead,
 	},
 	{
 		file: stateLogGo, name: "(*Engine).startStateLog",
@@ -4026,10 +4021,11 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the join lists the fleet's positions, goes by those that read, asks each log for a readmission of " +
 			"another node whose row can't be read, and reads every log's trim floor at once, then reads each log's stats " +
-			"and judges its floor, and what the trim removed, from that one read, and, where a log cannot replay, asks " +
+			"and judges its floor, a damaged one as one that says nothing, and what the trim removed, " +
+			"from that one read, and, where a log cannot replay, asks " +
 			"every log at once what the node's rows hold that it lost (undecided)",
-		digest: "302e381b8a96b0c9aaaa94f31cbfad59becb5aa2be4335de359b68d1fd6c0cf3",
-		read:   everyLogAtOnceRead,
+		digest: "f933d208ec78157c49eb6a0ef17d5cbf41d99122737079d660226ed6434da2fb",
+		read:   damagedFloorRead,
 	},
 	{
 		file: "internal/engine/adoptundecided.go", name: "askEveryLog",
