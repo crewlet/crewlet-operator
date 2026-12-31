@@ -1017,8 +1017,11 @@ a verdict (it ran out of time, or its pod was taken away) runs again. A pass
 rolls the pod, and once no move waits the operator deletes the Jobs, the Secret
 and the policy. An engine that cannot be reached, or runs no document yet, has
 its `crewlet.yaml` validated alone, so that an engine that is down never keeps
-the image that would fix it. A company's first start has no pod to keep and is
-not held.
+the image that would fix it. The same goes for a company whose document doesn't
+fit into that Secret, which holds at most 1 MiB, the `crewlet.yaml` included: the
+pod then moves to an image that has not checked the document, also under
+`engine.preflight: Required`, and the operator's log says so. A company's first
+start has no pod to keep and is not held.
 
 `spec.suspend: true` scales the StatefulSet to zero and keeps the volume claim
 (the StatefulSet's retention policy keeps claims on scale-down whatever

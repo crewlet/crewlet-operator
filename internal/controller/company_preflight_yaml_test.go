@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"go.yaml.in/yaml/v3"
+	corev1 "k8s.io/api/core/v1"
 
 	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
 )
@@ -27,7 +28,8 @@ func TestThePreflightsDocumentIsYAML(t *testing.T) {
 	if err := yaml.Unmarshal(document, &got); err == nil && got == want {
 		t.Fatal("the JSON reads as YAML as it is; the test proves nothing")
 	}
-	if err := yaml.Unmarshal([]byte(jsonAsYAML(document)), &got); err != nil || got != want {
+	written, fits := jsonAsYAML(document, 6*len(document))
+	if err := yaml.Unmarshal([]byte(written), &got); !fits || err != nil || got != want {
 		t.Errorf("the preflight's document reads as %q, %v, want %q", got, err, want)
 	}
 }
@@ -39,7 +41,7 @@ func TestThePreflightReadsTheEnginesDocumentAsYAML(t *testing.T) {
 	const mission = "a\u007fb"
 	_, client := newStoreEngine(t, []byte("name: Acme\nmission: \"a\\x7fb\"\n"))
 	r := &CompanyReconciler{Engines: fixedEngine{client: client}}
-	document := r.activeDocument(context.Background(), &crewletaiv1alpha1.Company{}, &crewletaiv1alpha1.EngineClass{})
+	document := r.activeDocument(context.Background(), &crewletaiv1alpha1.Company{}, &crewletaiv1alpha1.EngineClass{}, corev1.MaxSecretSize)
 	var got struct {
 		Mission string `yaml:"mission"`
 	}
