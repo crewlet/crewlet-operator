@@ -473,6 +473,7 @@ const (
 	domainLogGo       = "internal/queue/jetstream/domainlog.go"
 	scatterGo         = "internal/queue/jetstream/scatter.go"
 	stateLogGo        = "internal/engine/statelog.go"
+	ceilingsGo        = "internal/engine/statelogceilings.go"
 	backendsGo        = "internal/engine/backends.go"
 	filesRecordGo     = "internal/engine/objectbackends.go"
 	filesFollowedGo   = "internal/objstore/whereabouts/whereabouts.go"
@@ -4033,21 +4034,21 @@ var mirrored = []mirror{
 		read:    gitletRead,
 	},
 	{
-		file: "internal/engine/statelogceilings.go", name: "ceilingsFor",
+		file: ceilingsGo, name: "ceilingsFor",
 		against: bootWindows,
 		decides: "the logs' ceilings are sized from the volume's free space (sizeCeilings)",
 		digest:  "d9c608a3477092c197dae9ce0776c77f773fa26aca82f0dc7942c8fab5b93015",
 		read:    wholeCopiesRead,
 	},
 	{
-		file: "internal/engine/statelogceilings.go", name: "sizeCeilings",
+		file: ceilingsGo, name: "sizeCeilings",
 		against: bootWindows,
 		decides: "the state logs' ceilings are read together, then the broker's limit once",
 		digest:  "037f81b0d1c01ea2cf78abd4e2cb541966059178c7283922d463cdeb1638422a",
 		read:    wholeCopiesRead,
 	},
 	{
-		file: "internal/engine/statelogceilings.go", name: "readHeld",
+		file: ceilingsGo, name: "readHeld",
 		against: bootWindows,
 		decides: "every log's ceiling is read concurrently, each under LookupBudget",
 		digest:  "f55d995c036ee5fb4a72a67308b8e55fcc75889795a2af49de0d9358438db8b8",
