@@ -1692,6 +1692,12 @@ const (
 	//   - bootSecrets fails on a value under a key that the company lost, and no more on
 	//     one that the node's own keyring doesn't open: such a node is refused before.
 	keysInUseRead = "v0.1.1-0.20261231032216-308d502e5141"
+	// keysLookedForRead is crewlet/crewlet#4461's engine, read on main (5dfc32c36f), where
+	// a log that meets a record under a key that the node hasn't heard of has it read the
+	// company's keys again. startStateLog makes that look, under a SequenceBudget of its
+	// own, and start hands it to each log's runner. Only the running loop asks for it,
+	// never a start, so no bound moves.
+	keysLookedForRead = "v0.1.1-0.20261231043212-5dfc32c36fa6"
 	// wholeCopiesRead is crewlet/crewlet#4305's engine, read at 4c4943955f, where a member
 	// of a broker cluster keeps the blocks of each stream's copy as it was when all copies
 	// were last whole, and removes them as its volume fills:
@@ -3961,8 +3967,8 @@ var mirrored = []mirror{
 		decides: "the state logs read their ceilings, are provisioned under one sequence ceiling, which the node's " +
 			"record of the fields its build reads shares, joined once the node's own database has said what it keeps " +
 			"of the others' rows, and started under another, which the read of how far the node had read each log shares",
-		digest: "7dc1bc6f86baa77ed57634d381ae6b9fb97d235e2521c5c2f2726ef8b9fbd5ed",
-		read:   keysInUseRead,
+		digest: "b66fdfb39e3db197310c6dde9209398f74a12b1993fb3cc584263f8fb9228f45",
+		read:   keysLookedForRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).provisionAll",
@@ -4002,8 +4008,8 @@ var mirrored = []mirror{
 		decides: "a log's start reads its stats, hands the runner the stream its rows are on and, on the usage log, " +
 			"the read of what the trim removed and the keeping of what the log lost, judges whether the log " +
 			"lost what the node had read, attaches its consumer and verifies its checkpoint",
-		digest: "cf1005d3aceb561f653ec8de9ab8f0b7b4e7d1229dccab2699d3b11213d0e4b0",
-		read:   readFurtherRead,
+		digest: "4c0f555265abfb34f9d25f29a462331ac41ad02c1a73967e98758dfc5f3894e9",
+		read:   keysLookedForRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).startLog",
