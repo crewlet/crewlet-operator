@@ -285,20 +285,6 @@ const (
 	// pod's boot the controller adds up was read at.
 	bootBoundsRead = "v0.1.1-0.20261019181514-fb36f0c31127"
 
-	// bootRecoveryRead is crewlet#311's engine, where the join was read
-	// again against the windows, and the boot's read of the company's
-	// secrets first read. A join now keeps an installed artefact's pin on
-	// the trim until the node's own position counts it, renewed in the
-	// background as often as startStateLog sets, and comes up on its own
-	// rows when a fault of the node's stops it before anything is
-	// installed. None of it adds a read or a write to a boot: the pin is the
-	// one put it was. The secrets are read by bootSecrets, past the recovery
-	// boundary, which no window counts. Setting that renewal is all that
-	// changed in startStateLog since it was read for its refusal of a broker
-	// that cannot host a state log, which names Worklet and Doclet, the
-	// engine's own tracker and pages; it moves no window either.
-	bootRecoveryRead = "v0.1.1-0.20261025183322-23ffa9027d77"
-
 	// gitletRead is crewlet/crewlet#298's engine, Gitlet's, read at
 	// the head of its branch, where every bound the windows were read from
 	// that it moved was read again. Gitlet's code log is an eighth state
@@ -421,9 +407,9 @@ const (
 	// log's stats ((*stateLog).replayable), so a data pod's window counts
 	// ten of each. None of the twelve asks the broker for more than its
 	// decision text now says:
-	//   - (*Engine).join and (*Engine).startStateLog are crewlet#311's, read
-	//     at bootRecoveryRead, which the branch now carries: the join words
-	//     the domains it failed on in a list (words.And), and the state log
+	//   - (*Engine).join and (*Engine).startStateLog are crewlet#311's, which
+	//     the branch now carries: the join words the domains it failed on in a
+	//     list (words.And), and the state log
 	//     hands its logs a nudge of the seat-claim gate (e.nudgeAdmission),
 	//     a signal on a channel. And (*stateLog).start hands each log's runner
 	//     a hook for its first drain and one for when its loop comes level,
@@ -1698,6 +1684,21 @@ const (
 	// a function that this pod shares, and start asks once more whether the box may be
 	// used, by an exec like any other.
 	triedBoxRead = "v0.1.1-0.20261230225925-b3d4d0fef5a4"
+	// keysInUseRead is crewlet/crewlet#4456's engine, read on main (308d502e51), which
+	// seals and signs under keys that a company makes for itself, and opens those with
+	// the keys in its file:
+	//   - a start opens the node's database before its files' store, and between the two
+	//     openKeys reads the company's keys, and in a new company makes the first once
+	//     nothing is found that would be under another. All that it asks is under one
+	//     SequenceBudget: 120 s in a data pod, whose floor goes to 2228 s, and 300 s in
+	//     a seat pod, whose window goes to 1688 s;
+	//   - followKeys hears of each key from then on, beside the start, which waits for
+	//     none of it;
+	//   - openObjectStore, openToldBucket and toldBucket are handed those keys for the
+	//     credentials of a bucket, and startStateLog signs under them: no bound moves;
+	//   - bootSecrets fails on a value under a key that the company lost, and no more on
+	//     one that the node's own keyring doesn't open: such a node is refused before.
+	keysInUseRead = "v0.1.1-0.20261231032216-308d502e5141"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3681,6 +3682,14 @@ var mirrored = []mirror{
 		read:   filesLeftRead,
 	},
 	{
+		file: "internal/engine/fleetkeys.go", name: "openKeys",
+		against: bootWindows,
+		decides: "a start reads the company's own keys, and in a new company makes the first, all of it under one " +
+			"sequence ceiling (SequenceBudget)",
+		digest: "1a0d1086d6d93a221faa1ad345d8e9bca44f0334dc1d41fdf56d950d05ab3ba7",
+		read:   keysInUseRead,
+	},
+	{
 		file: backendsGo, name: "openObjects",
 		against: bootWindows,
 		decides: "the object store is held to the fleet's record of where the company's files are on the boot's own " +
@@ -3708,8 +3717,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a store is the nats bucket (openBrokerBucket), the S3 bucket of the node's own file (openBucket), or " +
 			"one that every node is told of (openToldBucket)",
-		digest: "199ac506c40ebdbf4e544fc14f1a4fe992d8ab798b22eac2f13570c7e43e80e0",
-		read:   filesToldRead,
+		digest: "b27ac119c12560ca7eeeca616f7a1f65aaa67553677f2bdba688a6a63cf6dee4",
+		read:   keysInUseRead,
 	},
 	{
 		file: backendsGo, name: "openBrokerBucket",
@@ -3729,15 +3738,15 @@ var mirrored = []mirror{
 		file: backendsGo, name: "openToldBucket",
 		against: bootWindows,
 		decides: "an S3 bucket that every node is told of is opened once its credentials are read (toldBucket)",
-		digest:  "442f4c363d99eea2ea822128dfa8b99269e7fc47581dbbf92702a835c6231522",
-		read:    filesMovedRead,
+		digest:  "16feb373450d4dac40bdc3ca974ba530772c68f9db804ca349adc9e73e40bb20",
+		read:    keysInUseRead,
 	},
 	{
 		file: backendsGo, name: "toldBucket",
 		against: bootWindows,
 		decides: "they are read once (bucketKeys.read)",
-		digest:  "322360d96cf6893617cfb3d1095a524f5346d4ab65aa486b25e7a6a43c146570",
-		read:    filesMovedRead,
+		digest:  "3610dd14aa0cc7f4c433a3baabaa73f07005f952a6fd28c9e88f7b7cf67ec0c4",
+		read:    keysInUseRead,
 	},
 	{
 		file: filesRecordGo, name: "bucketKeys.read",
@@ -3927,9 +3936,9 @@ var mirrored = []mirror{
 		file: "internal/engine/secrets.go", name: "(*Engine).bootSecrets",
 		against: bootWindows,
 		decides: "a boot's read of the company's secrets has no bound: it asks a store that did not answer again " +
-			"for as long as the boot lives, and fails only on a value the node's keyring cannot open",
-		digest: "6c3dd24b5cfa2bd48562316fb4fab85a4489bea1c6a983fa9e8ab35440f573d9",
-		read:   bootRecoveryRead,
+			"for as long as the boot lives, and fails only on a value under a key that the company lost",
+		digest: "644d22c6100a82e3b7341c086dc4132855ab26bc7539cd0be0f7aad6ca7cd55b",
+		read:   keysInUseRead,
 	},
 	{
 		file: stateLogGo, name: "(*Engine).join",
@@ -3947,8 +3956,8 @@ var mirrored = []mirror{
 		decides: "the state logs read their ceilings, are provisioned under one sequence ceiling, which the node's " +
 			"record of the fields its build reads shares, joined once the node's own database has said what it keeps " +
 			"of the others' rows, and started under another, which the read of how far the node had read each log shares",
-		digest: "ab5c124a921f53516a34d2d42368ffa21b14c3cce3d2b257bc442b98e62cb52b",
-		read:   oneModeRead,
+		digest: "7dc1bc6f86baa77ed57634d381ae6b9fb97d235e2521c5c2f2726ef8b9fbd5ed",
+		read:   keysInUseRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).provisionAll",
@@ -5814,10 +5823,11 @@ var bootSteps = []struct {
 		// refusedDuring (crewlet/crewlet#3495, read at its merge a2c7738169) is on the path of a start that
 		// failed: it asks the other members which of them refuses what a start asks for, 4 s at most
 		// (placeWait), and that start is over after it. So no window moves. Nor does one for startObjects
-		// (filesFollowedRead), whose context is for what follows the files' record beside the start.
+		// (filesFollowedRead) or followKeys (keysInUseRead), whose contexts are for what follows the files'
+		// record and the company's keys beside the start.
 		steps: []string{
 			"OpenBackends", "holdEstate", "backends.Store.TakeUsageStart", "sizedByTheMachine", "nodememory.Declared",
-			"e.custody.Start", "refusedDuring", "e.startDataView", "e.startAuthEvents", "e.armHistory", "e.armSteer",
+			"e.custody.Start", "refusedDuring", "e.followKeys", "e.startDataView", "e.startAuthEvents", "e.armHistory", "e.armSteer",
 			"e.armLiveRelay", "e.armPresence", "e.serveEstate", "e.takeCustody", "e.serveFleetBroker",
 			"e.answerForNode", "e.startObjects", "e.startCore", "e.startRoutedDirectory",
 		},
@@ -5826,7 +5836,7 @@ var bootSteps = []struct {
 		file: backendsGo, name: "openNATS",
 		steps: []string{
 			"streamConfig", "overlaid", "openStream", "undeclaredBrokerLimit", "attachCoordination",
-			"clearLeftConsumers", "openObjects",
+			"clearLeftConsumers", "openStore", "openKeys", "openObjects",
 		},
 	},
 	{

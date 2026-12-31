@@ -257,7 +257,7 @@ type DataPodSettings struct {
 	// that hung.
 	//
 	// It is at least every bound Crewlet puts on a data pod's boot, laid end
-	// to end, which a window may not cut short: 2108 seconds, whatever
+	// to end, which a window may not cut short: 2228 seconds, whatever
 	// objects.backend is, since an administrator of a company may move its
 	// files to an S3 bucket, which every boot then probes. A value an older
 	// floor admitted, which the API server keeps until the field is written
@@ -283,7 +283,7 @@ type DataPodSettings struct {
 	// servers and restores its harnesses' logins.
 	// Changing it changes the data pods' template, which restarts them.
 	// +optional
-	// +kubebuilder:validation:Minimum=2108
+	// +kubebuilder:validation:Minimum=2228
 	// +kubebuilder:validation:Maximum=86400
 	StartupSeconds int32 `json:"startupSeconds,omitempty"`
 

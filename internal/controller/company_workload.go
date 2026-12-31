@@ -248,6 +248,9 @@ const (
 	//     (soloSequenceBudget), which every read of a run's record ends by;
 	//   - 5: the look for what the node's earlier processes left on the
 	//     broker's streams (leftConsumersBound);
+	//   - 120: the company's own keys, which the engine makes and keeps: read,
+	//     and in a new company the first made once nothing is found that would
+	//     be under another, in a window of their own (soloSequenceBudget);
 	//   - 90: the record of where the company's files are, as on a seat pod
 	//     (seatPodBootSeconds), but with nothing for its record's crossings,
 	//     since its writes cross no link;
@@ -313,7 +316,7 @@ const (
 	// waits for none of it: the engine takes the snapshot of the company's
 	// secrets, builds the company and restores its harnesses' logins after
 	// /health answers 200.
-	dataPodBootSeconds = 60 + 30 + 60 + 120 + 60 + 60 + 120 + 5 + 90 + 50 + 25 + 20 + 100 +
+	dataPodBootSeconds = 60 + 30 + 60 + 120 + 60 + 60 + 120 + 5 + 120 + 90 + 50 + 25 + 20 + 100 +
 		10 + 35 + 120 + 70 + dataPodJoinSeconds + 5 + 191 + 1
 	// dataPodNATSObjectsSeconds is the object store's step where the
 	// company's files are in the bucket on its event stream: the broker's
