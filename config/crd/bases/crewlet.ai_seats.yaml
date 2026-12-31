@@ -194,14 +194,71 @@ spec:
                 type: string
               email:
                 description: |-
-                  email is the seat's email address. Crewlet's `email`. Each seat has its
-                  own: the engine finds a seat by its address, compared lower-cased and
-                  with any plus tag dropped, so a Seat whose address another Seat's
-                  matches that way is reported as a Conflict.
+                  email is the address the seat's commits name as their author, and an
+                  agent's CREWLET_AGENT_EMAIL. Crewlet's `email`. Several Seats may share
+                  one. Unset, a commit names the seat's handle at the company's identity
+                  domain.
                 maxLength: 254
                 minLength: 3
                 pattern: ^[^@\s]+@[^@\s]+$
                 type: string
+              emailBudget:
+                description: |-
+                  emailBudget is how many emails this agent may receive and send, where the
+                  Company's spec.email has its agents' email on: it stands in place of
+                  spec.email.seatBudget, and the company's own budget holds as well.
+                  Crewlet's `email_budget`.
+                minProperties: 1
+                properties:
+                  received:
+                    description: |-
+                      received counts the emails that come in, from when they have passed the
+                      rules against spam.
+                    minProperties: 1
+                    properties:
+                      day:
+                        description: day is the most emails of one local day, midnight
+                          to midnight.
+                        format: int64
+                        minimum: 1
+                        type: integer
+                      month:
+                        description: month is the most emails of one calendar month.
+                        format: int64
+                        minimum: 1
+                        type: integer
+                      week:
+                        description: week is the most emails of one ISO week, starting
+                          on Monday.
+                        format: int64
+                        minimum: 1
+                        type: integer
+                    type: object
+                  sent:
+                    description: |-
+                      sent counts the emails that go out, each once however often its delivery
+                      is tried.
+                    minProperties: 1
+                    properties:
+                      day:
+                        description: day is the most emails of one local day, midnight
+                          to midnight.
+                        format: int64
+                        minimum: 1
+                        type: integer
+                      month:
+                        description: month is the most emails of one calendar month.
+                        format: int64
+                        minimum: 1
+                        type: integer
+                      week:
+                        description: week is the most emails of one ISO week, starting
+                          on Monday.
+                        format: int64
+                        minimum: 1
+                        type: integer
+                    type: object
+                type: object
               goal:
                 description: |-
                   goal is what the seat is for; it reaches the seat's prompt. Crewlet's
@@ -1533,11 +1590,11 @@ spec:
               rule: self.kind != 'Agent' || (!has(self.contact) && !has(self.availability))
             - message: 'a Human seat is never run by the engine: llm, tokenBudget,
                 mcp, mcpLimits, sandbox, integrations, behavioralGuidelines, project,
-                space, placement and paused apply to Agent seats only'
+                space, placement, paused and emailBudget apply to Agent seats only'
               rule: self.kind != 'Human' || !(has(self.llm) || has(self.tokenBudget)
                 || has(self.mcp) || has(self.mcpLimits) || has(self.sandbox) || has(self.integrations)
                 || has(self.behavioralGuidelines) || has(self.project) || has(self.space)
-                || has(self.placement) || has(self.paused))
+                || has(self.placement) || has(self.paused) || has(self.emailBudget))
             - message: 'pauseReason and stopRunning describe a pause: they apply only
                 while paused is true'
               rule: (!has(self.pauseReason) && !has(self.stopRunning)) || (has(self.paused)

@@ -107,18 +107,18 @@ func (s *slowEngine) requests() []string {
 	return slices.Clone(s.seen)
 }
 
-// slowEngines resolves every Company to the engine at url, reached with http.
-type slowEngines struct {
+// enginesAt resolves every Company to the engine at url, reached with http.
+type enginesAt struct {
 	at   *enginetest.Engine
 	url  string
 	http *http.Client
 }
 
-func (s *slowEngines) Engine(context.Context, *crewletaiv1alpha1.Company, *crewletaiv1alpha1.EngineClass) (*engine.Client, error) {
+func (s *enginesAt) Engine(context.Context, *crewletaiv1alpha1.Company, *crewletaiv1alpha1.EngineClass) (*engine.Client, error) {
 	return engine.New(s.url, s.at.OperatorToken, engine.WithHTTPClient(s.http)), nil
 }
 
-func (s *slowEngines) Operate(context.Context, *crewletaiv1alpha1.Company, *crewletaiv1alpha1.EngineClass) (*engine.Client, error) {
+func (s *enginesAt) Operate(context.Context, *crewletaiv1alpha1.Company, *crewletaiv1alpha1.EngineClass) (*engine.Client, error) {
 	return engine.New(s.url, s.at.OperateCredential, engine.WithHTTPClient(s.http)), nil
 }
 
@@ -200,7 +200,7 @@ func TestASlowEngineGetsItsDocument(t *testing.T) {
 	const answers = int(engineLookTimeout / engine.DefaultTimeout)
 	e := enginetest.Start(t)
 	slow := newSlowEngine(t, e.URL)
-	r, cluster, req := slowCompany(t, &slowEngines{at: e, url: slow.URL, http: engine.NewHTTPClient()})
+	r, cluster, req := slowCompany(t, &enginesAt{at: e, url: slow.URL, http: engine.NewHTTPClient()})
 	// What a real engine takes over six answers, many times over.
 	r.lookTimeout, r.slowAfter = 5*time.Second, 4*time.Second
 
@@ -272,7 +272,7 @@ func TestAWriteIsNotBegunAtTheEndOfALook(t *testing.T) {
 	const write = "PUT /config"
 	e := enginetest.Start(t)
 	slow := newSlowEngine(t, e.URL)
-	r, _, req := slowCompany(t, &slowEngines{at: e, url: slow.URL, http: engine.NewHTTPClient()})
+	r, _, req := slowCompany(t, &enginesAt{at: e, url: slow.URL, http: engine.NewHTTPClient()})
 	r.lookTimeout = lookRequests * 2 * time.Second
 	began := time.Now()
 	slow.before = func(r *http.Request) {
@@ -307,7 +307,7 @@ func TestASlowLookAtAChangeIsFollowedSoon(t *testing.T) {
 	e := enginetest.Start(t)
 	atOnce := engine.NewHTTPClient()
 	atOnce.Transport = &appliedAtOnce{atOnce.Transport}
-	r, cluster, req := slowCompany(t, &slowEngines{at: e, url: e.URL, http: atOnce})
+	r, cluster, req := slowCompany(t, &enginesAt{at: e, url: e.URL, http: atOnce})
 	r.slowAfter = time.Nanosecond
 	edit := func(goal string) {
 		t.Helper()
@@ -402,7 +402,7 @@ func TestWhichSlowLookIsFollowedSoon(t *testing.T) {
 func TestAWriteWhoseRecordIsLostIsNotSaidToRun(t *testing.T) {
 	t.Parallel()
 	e := enginetest.Start(t)
-	r, cluster, req := slowCompany(t, &slowEngines{at: e, url: e.URL, http: engine.NewHTTPClient()})
+	r, cluster, req := slowCompany(t, &enginesAt{at: e, url: e.URL, http: engine.NewHTTPClient()})
 	r.slowAfter = time.Nanosecond
 	refusing := &noSecret{Client: cluster, refuse: func() bool { return len(e.Revisions(t)) > 0 }}
 	r.Client = refusing
@@ -441,7 +441,7 @@ func TestAWriteWhoseRecordIsLostIsNotSaidToRun(t *testing.T) {
 func TestAChangeTheStatusDoesNotHoldIsNotFollowedSoon(t *testing.T) {
 	t.Parallel()
 	e := enginetest.Start(t)
-	r, cluster, req := slowCompany(t, &slowEngines{at: e, url: e.URL, http: engine.NewHTTPClient()})
+	r, cluster, req := slowCompany(t, &enginesAt{at: e, url: e.URL, http: engine.NewHTTPClient()})
 	r.slowAfter = time.Nanosecond
 	r.Client = &noStatus{Client: cluster, refuse: func() bool { return len(e.Revisions(t)) > 0 }}
 	result, err := r.Reconcile(t.Context(), req)
@@ -485,7 +485,7 @@ func TestTheEnginesOwnActivationIsNotSomebodys(t *testing.T) {
 			t.Parallel()
 			e := enginetest.Start(t)
 			front := newSlowEngine(t, e.URL)
-			r, cluster, req := slowCompany(t, &slowEngines{at: e, url: front.URL, http: engine.NewHTTPClient()})
+			r, cluster, req := slowCompany(t, &enginesAt{at: e, url: front.URL, http: engine.NewHTTPClient()})
 			look := func(answers int) {
 				t.Helper()
 				front.answers(answers)
@@ -614,7 +614,7 @@ func TestAPauseGoesBeforeTheCredentials(t *testing.T) {
 		}
 	}
 	front.answers(everyRequest)
-	r, cluster, req := slowCompany(t, &slowEngines{at: e, url: front.URL, http: engine.NewHTTPClient()})
+	r, cluster, req := slowCompany(t, &enginesAt{at: e, url: front.URL, http: engine.NewHTTPClient()})
 
 	company, seat := &crewletaiv1alpha1.Company{}, &crewletaiv1alpha1.Seat{}
 	ana := types.NamespacedName{Namespace: req.Namespace, Name: seatAna}
@@ -713,7 +713,7 @@ func TestTheLookAfterASlowOneWaits(t *testing.T) {
 			held := newSlowEngine(t, "")
 			impatient := engine.NewHTTPClient()
 			impatient.Timeout = 100 * time.Millisecond
-			r, cluster, req := slowCompany(t, &slowEngines{at: &enginetest.Engine{}, url: held.URL, http: impatient})
+			r, cluster, req := slowCompany(t, &enginesAt{at: &enginetest.Engine{}, url: held.URL, http: impatient})
 			r.slowAfter = c.slowAfter
 			result, err := r.Reconcile(t.Context(), req)
 			if err != nil || result.RequeueAfter != c.next {
@@ -735,7 +735,7 @@ func TestTheLookAfterASlowOneWaits(t *testing.T) {
 func TestEveryClientOfALookIsOverWithIt(t *testing.T) {
 	t.Parallel()
 	held := newSlowEngine(t, "")
-	r, cluster, req := slowCompany(t, &slowEngines{at: &enginetest.Engine{}, url: held.URL, http: engine.NewHTTPClient()})
+	r, cluster, req := slowCompany(t, &enginesAt{at: &enginetest.Engine{}, url: held.URL, http: engine.NewHTTPClient()})
 	r.lookTimeout = 300 * time.Millisecond
 
 	run := &configRun{CompanyConfigReconciler: r, company: &crewletaiv1alpha1.Company{}, began: time.Now()}
@@ -783,7 +783,7 @@ func TestASlowLookThatTheAPIServerFailsWaitsToo(t *testing.T) {
 	held := newSlowEngine(t, "")
 	impatient := engine.NewHTTPClient()
 	impatient.Timeout = 100 * time.Millisecond
-	r, cluster, req := slowCompany(t, &slowEngines{at: &enginetest.Engine{}, url: held.URL, http: impatient})
+	r, cluster, req := slowCompany(t, &enginesAt{at: &enginetest.Engine{}, url: held.URL, http: impatient})
 	r.slowAfter = 50 * time.Millisecond
 	r.Client = &noStatus{Client: cluster, refuse: func() bool { return true }}
 	if result, err := r.Reconcile(t.Context(), req); err != nil || result.RequeueAfter != driftCheckInterval {
@@ -822,7 +822,7 @@ var _ = Describe("Company config beside an engine that does not answer", Ordered
 	var (
 		namespace string
 		class     *crewletaiv1alpha1.EngineClass
-		engines   = &besideEngines{at: map[string]*slowEngines{}}
+		engines   = &besideEngines{at: map[string]*enginesAt{}}
 	)
 
 	BeforeAll(func() {
@@ -875,7 +875,7 @@ var _ = Describe("Company config beside an engine that does not answer", Ordered
 			e := enginetest.Start(GinkgoT())
 			front := newSlowEngine(GinkgoT(), e.URL)
 			front.answers(everyRequest)
-			engines.set(name, &slowEngines{at: e, url: front.URL, http: engine.NewHTTPClient()})
+			engines.set(name, &enginesAt{at: e, url: front.URL, http: engine.NewHTTPClient()})
 			c := &crewletaiv1alpha1.Company{Namespace: namespace, Name: name, Spec: crewletaiv1alpha1.CompanySpec{
 				CompanyName: "Acme " + name, EngineClassName: class.Name}}
 			Expect(k8sClient.Create(ctx, c)).To(Succeed())
@@ -956,16 +956,16 @@ var _ = Describe("Company config beside an engine that does not answer", Ordered
 // besideEngines resolves each Company to an engine of its own, by name.
 type besideEngines struct {
 	mu sync.Mutex
-	at map[string]*slowEngines
+	at map[string]*enginesAt
 }
 
-func (b *besideEngines) set(company string, engines *slowEngines) {
+func (b *besideEngines) set(company string, engines *enginesAt) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.at[company] = engines
 }
 
-func (b *besideEngines) of(company string) *slowEngines {
+func (b *besideEngines) of(company string) *enginesAt {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.at[company]

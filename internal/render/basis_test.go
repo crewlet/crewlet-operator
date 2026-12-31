@@ -52,6 +52,8 @@ var (
 	fnScheduleTargets  = nameOf((*renderer).scheduleTargets)
 	fnManages          = nameOf((*renderer).manages)
 	fnSeatPodProviders = nameOf((*renderer).seatPodProviders)
+	fnEmail            = nameOf((*renderer).email)
+	fnEmailAgent       = nameOf((*renderer).emailAgent)
 )
 
 // nameOf is the name a function of the package is declared under: the last
@@ -168,6 +170,14 @@ var findings = []struct {
 		"written by handle, the authority goes to whichever seat takes the handle later"},
 	{site{fnSeatPodProviders, HarmsBeyond, v1alpha1.ReasonHarnessAuthNotPortable},
 		"every seat pod refreshes the one login on its own and logs every seat on it out"},
+	{site{fnEmail, ClassPolicy, v1alpha1.ReasonEmailNotOffered},
+		"the class offers no email, so no pod, address or closed port 25 of the company's is made for it"},
+	{site{fnEmail, ClassPolicy, v1alpha1.ReasonEmailUnsupported},
+		"the engine the class, or the version it lets the company name, runs is older than the first with email"},
+	{site{fnEmailAgent, EngineRefuses, v1alpha1.ReasonRefNotFound},
+		"the agent who reads what is written to postmaster, or does a listed system's job, naming no seat"},
+	{site{fnEmailAgent, EngineRefuses, v1alpha1.ReasonHumanSeat},
+		"the same naming a person, who has no address at the agents' mail server"},
 }
 
 // findingSites reads every place the package's source records a finding: a
@@ -382,9 +392,6 @@ func engineCases(t *testing.T) []engineCase {
 		// quotedMissing is how the engine names the missing key in its refusal.
 		quotedMissing = `"` + missing + `"`
 		janeTwo       = "Jane Two"
-		// sharedEmail is the CTO's address (cto@nimbus.example) as
-		// another seat might spell it.
-		sharedEmail = "CTO+ops@nimbus.example"
 	)
 	role := func(t *testing.T, doc map[string]any, handle string) map[string]any {
 		t.Helper()
@@ -723,18 +730,6 @@ func engineCases(t *testing.T) []engineCase {
 			at:      "handle",
 		},
 		{
-			// Compared as Crewlet compares it (iam.NormalizeEmail):
-			// lower-cased, with the plus tag dropped.
-			name: "two seats take one email", site: site{fnConflict, EngineRefuses, v1alpha1.ReasonConflict},
-			input:   sampleCompany,
-			mutate:  twin(func(s *v1alpha1.Seat) { s.Spec.Email = sharedEmail }),
-			refused: "Seat/jane-2 spec.email",
-			write: another(func(r map[string]any) {
-				r["handle"], r[keyName], r["email"] = seatJane+"-2", janeTwo, sharedEmail
-			}),
-			at: "email", says: "seats declare the email",
-		},
-		{
 			name: "a tool server granted to a unit that does not exist", site: site{fnMcpAccess, EngineRefuses, v1alpha1.ReasonRefNotFound},
 			input:   sampleCompany,
 			mutate:  linearAccess(v1alpha1.MCPServerAccess{UnitRefs: localRefs(unitPlatform, missing)}),
@@ -820,6 +815,38 @@ func engineCases(t *testing.T) []engineCase {
 			refused: "Schedule/platform-standup spec.target.unitRef.name",
 			noPlace: true,
 		},
+		{
+			name: "email read for postmaster by a seat that does not exist",
+			site: site{fnEmailAgent, EngineRefuses, v1alpha1.ReasonRefNotFound}, input: sampleCompany,
+			mutate:  withPostmaster(missing),
+			refused: "Company/" + sampleCompany + " spec.email.postmasterRef.name",
+			write:   writePostmaster(missing),
+			at:      "email.postmaster", says: quotedMissing,
+		},
+		{
+			name: "email read for postmaster by a person",
+			site: site{fnEmailAgent, EngineRefuses, v1alpha1.ReasonHumanSeat}, input: sampleCompany,
+			mutate:  withPostmaster(seatJane),
+			refused: "Company/" + sampleCompany + " spec.email.postmasterRef.name",
+			write:   writePostmaster(seatJane),
+			at:      "email.postmaster", says: "is a person",
+		},
+	}
+}
+
+// withPostmaster has the class offer email, and the Company name the Seat of
+// that name to read what is written to postmaster.
+func withPostmaster(name string) func(*Input) {
+	return func(in *Input) {
+		in.Class.Spec.Email = &v1alpha1.EmailSettings{}
+		in.Company.Spec.Email.PostmasterRef.Name = name
+	}
+}
+
+// writePostmaster writes the handle given as the document's postmaster.
+func writePostmaster(handle string) func(*testing.T, map[string]any) {
+	return func(_ *testing.T, doc map[string]any) {
+		doc["email"] = map[string]any{"postmaster": handle}
 	}
 }
 

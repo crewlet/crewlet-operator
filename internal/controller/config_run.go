@@ -126,6 +126,11 @@ type configRun struct {
 	// answer was read. Nil leaves each as it was.
 	usageAnswer   *engine.UsageTotals
 	usageReported *metav1.Condition
+	// emailOn is EmailOn as readEmail decided it, and emailUnset removes it,
+	// for a Company that has no email to report (hasEmail). Nil and unset leave
+	// it as it was.
+	emailOn    *metav1.Condition
+	emailUnset bool
 	// holdApplied is HoldApplied as keepLimits decided it, holdRemoved
 	// removes it, and holdStatus is status.hold where holdRecorded. Nil and
 	// unset leave each as it was.
@@ -325,14 +330,17 @@ func (run *configRun) reconcile(ctx context.Context) (ctrl.Result, error) {
 	// engine's limits record.
 	run.keepLimits(ctx)
 	if !run.engineRuns() {
+		run.emailSuspended()
 		return result, nil
 	}
 	result = run.limitsLookResync(run.usageResync(result))
 	// Whatever became of the document: a pause is not in it (see
-	// syncPauses), and neither are the credentials of the agents' own (see
-	// syncSignIns). The pauses go first: the engine asks an app about each
-	// credential, and apps that give no answer can take all that is left of
-	// the look, which a pause somebody asked for must not wait behind.
+	// syncPauses), whether the company has email is the engine's to say (see
+	// readEmail), and neither are the credentials of the agents' own in it (see
+	// syncSignIns). The pauses go first, since somebody asked for each. The
+	// credentials go last: the engine asks an app about each, and apps that
+	// give no answer can take all that is left of the look, which neither a
+	// pause nor the one question about email must wait behind.
 	eng := run.eng
 	if eng == nil {
 		// The document did not get as far as the engine (an object of it
@@ -340,11 +348,14 @@ func (run *configRun) reconcile(ctx context.Context) (ctrl.Result, error) {
 		var resolveErr error
 		if eng, resolveErr = run.Engines.Engine(ctx, run.company, run.class); resolveErr != nil {
 			logf.FromContext(ctx).V(1).Info("No engine to read the seats' pauses from", "error", resolveErr.Error())
+			run.emailUnread(resolveErr)
 			return result, nil
 		}
 		eng = run.within(eng)
 	}
-	return run.syncSignIns(ctx, eng, run.syncPauses(ctx, eng, result)), nil
+	result = run.syncPauses(ctx, eng, result)
+	result = run.readEmail(ctx, eng, result)
+	return run.syncSignIns(ctx, eng, result), nil
 }
 
 // engineRuns reports whether the Company has an engine to talk to: it is
@@ -375,6 +386,7 @@ func (run *configRun) reconcileDocument(ctx context.Context) (ctrl.Result, error
 	// Before any early return, so a class that drops the grant drops the
 	// condition whatever else the reconcile meets.
 	run.operateUngranted = !render.OperateGranted(class)
+	run.emailUnset = !hasEmail(c, class)
 
 	doc, err := render.Company(run.input())
 	// render reports every reference that does not resolve at once, so
@@ -508,6 +520,7 @@ func (run *configRun) input() *render.Input {
 	in := &render.Input{
 		Company:   run.company,
 		Class:     run.class,
+		Engine:    documentEngine(run.company, run.class),
 		StoreName: secretsync.StoreName,
 		// The runtime reconciler reads the homes' StorageClass, which the
 		// config reconciler may not: it holds the box pods' rights.
@@ -1906,15 +1919,16 @@ func (run *configRun) engineRetry(err error) time.Duration {
 // without a seal: a whole document, which reads nothing from it and replaces
 // it, and which converge sends under the Enforce policy. It is reported as
 // what blocks the document, in the engine's words, with what restores the
-// revision or replaces it: a key the revision is sealed under is one of the
-// keyring Secret's, which the operator renders into every pod and never
-// rewrites, so a key gone from it is put back there, from the backup kept with
-// the data volumes, and a key the fleet sealed under that the data pod lacks
-// is one it takes when it restarts with the Secret; a seal the engine's build
-// does not read is most likely a newer build's, which the data pods run
-// again, since no write replaces a document somebody sealed; and a revision
-// without a seal no key opens, and a whole document replaces it: the rendered
-// one under Enforce (unsealedRemedy).
+// revision or replaces it: one of the company's own keys that the engine lacks
+// is one that nothing in its keyring opens, and its log names the key that
+// would. The keyring is a Secret's, which the operator renders into every pod
+// and never rewrites, so a key gone from it is put back there, from the backup
+// kept with the data volumes, and one it gained after the data pod started is
+// one the pod takes when it restarts; a seal the engine's build does not read
+// is most likely a newer build's, which the data pods run again, since no
+// write replaces a document somebody sealed; and a revision without a seal no
+// key opens, and a whole document replaces it: the rendered one under Enforce
+// (unsealedRemedy).
 func (run *configRun) revisionUnreadable(err error) bool {
 	var apiErr *engine.APIError
 	if !errors.Is(err, engine.ErrRevisionUnreadable) || !errors.As(err, &apiErr) {
@@ -1953,13 +1967,13 @@ func (run *configRun) revisionUnreadable(err error) bool {
 			keyringSecretName(run.company), class)
 	case "unreadable_fleet_revision":
 		remedy = fmt.Sprintf("Every pod of the company has its keyring from Secret %s: a data pod that has not "+
-			"restarted since the Secret gained the key the fleet sealed %s under takes it when it restarts, and a key "+
+			"restarted since the Secret gained the key that the warning names takes it when it restarts, and a key "+
 			"gone from the Secret is put back in it from the backup kept with the data volumes.",
-			keyringSecretName(run.company), revision)
+			keyringSecretName(run.company))
 	default:
-		remedy = fmt.Sprintf("The keyring is Secret %s, which the operator never rewrites: put the key %s is sealed "+
-			"under back in it from the backup kept with the data volumes, and the data pods restart with it.",
-			keyringSecretName(run.company), revision)
+		remedy = fmt.Sprintf("The keyring is Secret %s, which the operator never rewrites: put the key that the "+
+			"warning names back in it from the backup kept with the data volumes, and the data pods restart with it.",
+			keyringSecretName(run.company))
 	}
 	run.blockAndTell(crewletaiv1alpha1.ReasonRevisionUnreadable, "ReadConfig",
 		ended(fmt.Sprintf("%s: %s", said, err))+" "+remedy)

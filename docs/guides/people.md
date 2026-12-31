@@ -49,11 +49,9 @@ spec:
   operator reports as an `EngineWarnings` event; on Chatlet, which a company
   that names no other chat talks on, it warns of nothing
   ([A person's accounts](integrations.md#a-persons-accounts)).
-- `email` is optional too, and unique: two Seats of one company may not
-  declare one address, compared as Crewlet compares them (case aside, and
-  without a `+tag`). It is the seat's address, which the engine finds the
-  seat by; the address a person signs in with is the one they are invited or
-  created with.
+- `email` is optional too: it is the address that the seat's commits name as
+  their author, and several Seats may share one. The address a person signs in
+  with is the one they are invited or created with.
 - The seat's handle (`spec.handle`, or its name) is what a person is
   invited onto, and what `crewlet iam` and the dashboard call the seat.
 
@@ -231,7 +229,7 @@ kubectl get secret acme-api-access -n acme -o jsonpath='{.data.token}' | base64 
 
 In the dashboard, the sign-in page puts its token form first while nobody
 has joined (**Sign in with token**; once somebody has, it is folded under
-**Use an API token instead**). Paste the token, open **Company › Org chart**,
+**Use an API token instead**). Paste the token, open **Company › Structure**,
 open your seat (drawn **Open seat**) and choose:
 
 - **Invite**: your address, and **Admin** ticked. The invitation link is
@@ -329,7 +327,7 @@ spec:
 ## Everyone after
 
 People with `admin` invite and create the others in the dashboard (**Company ›
-Org chart**, on the person's seat; **Settings › People** to change,
+Structure**, on the person's seat; **Settings › People** to change,
 suspend or remove them), or with `crewlet iam`. Each needs a vacant Human
 seat: add the Seat first. Under `Enforce` the company document is read-only in
 the dashboard, so a seat is added as a `Seat` object, not there

@@ -1680,21 +1680,12 @@ func TestPlatformLLMProviders(t *testing.T) {
 }
 
 // TestEngineClassStartupWindow: a class may name its data pods' startup window,
-// from every bound Crewlet puts on a data pod's boot laid end to end, which
-// is longer when the class keeps files in S3, whose bucket every boot probes,
-// up to a day, past which a recovery is a disk to look at.
+// from every bound Crewlet puts on a data pod's boot laid end to end, the same
+// wherever the class keeps files, up to a day, past which a recovery is a disk
+// to look at.
 func TestEngineClassStartupWindow(t *testing.T) {
 	window := func(seconds int32) func(*v1.EngineClass) {
 		return func(c *v1.EngineClass) { c.Spec.Data.StartupSeconds = seconds }
-	}
-	inS3 := func(seconds int32) func(*v1.EngineClass) {
-		return func(c *v1.EngineClass) {
-			c.Spec.Objects = v1.ObjectSettings{
-				Backend: v1.ObjectBackendS3,
-				S3:      v1.S3BucketSettings{Region: tenantsRegion, Bucket: tenantsBucket},
-			}
-			c.Spec.Data.StartupSeconds = seconds
-		}
 	}
 	runCreateCases(t, engineClass, []createCase[*v1.EngineClass]{
 		{name: "the boot's own bounds are accepted", mutate: window(startupFloor)},
@@ -1704,28 +1695,13 @@ func TestEngineClassStartupWindow(t *testing.T) {
 			want: fmt.Sprintf("should be greater than or equal to %d", startupFloor),
 		},
 		{name: "over a day is refused", mutate: window(86401), want: "should be less than or equal to 86400"},
-		{name: "the boot's own bounds with objects in S3 are accepted", mutate: inS3(startupFloorS3)},
-		{name: "under them with objects in S3 is refused", mutate: inS3(startupFloorS3 - 1), want: msgStartupFloorS3},
-		{name: "objects in S3 and no window is accepted", mutate: inS3(0)},
-	})
-}
-
-// TestEngineClassStartupWindowFollowsTheObjects covers the floor on a class's
-// startup window across a change of where it keeps files: a class at the
-// stream's floor may not move its files to S3, whose floor is higher.
-func TestEngineClassStartupWindowFollowsTheObjects(t *testing.T) {
-	runUpdateCases(t, engineClass, []updateCase[*v1.EngineClass]{
-		{
-			name:   "a class at the stream's floor moving its files to S3 is refused",
-			before: func(c *v1.EngineClass) { c.Spec.Data.StartupSeconds = startupFloor },
-			mutate: func(c *v1.EngineClass) {
-				c.Spec.Objects = v1.ObjectSettings{
-					Backend: v1.ObjectBackendS3,
-					S3:      v1.S3BucketSettings{Region: tenantsRegion, Bucket: tenantsBucket},
-				}
-			},
-			want: msgStartupFloorS3,
-		},
+		{name: "the boot's own bounds with objects in S3 are accepted", mutate: func(c *v1.EngineClass) {
+			c.Spec.Objects = v1.ObjectSettings{
+				Backend: v1.ObjectBackendS3,
+				S3:      v1.S3BucketSettings{Region: tenantsRegion, Bucket: tenantsBucket},
+			}
+			c.Spec.Data.StartupSeconds = startupFloor
+		}},
 	})
 }
 

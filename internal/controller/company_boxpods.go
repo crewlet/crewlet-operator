@@ -218,19 +218,24 @@ const boxGuardsSettle = 10 * time.Second
 const boxPodsRights = "Install the operator's box pod rights (the chart's boxPods.enabled, or config/box-pods), " +
 	"which hold the ClusterRole " + BoxEngineRole + ", the right to bind it, and the rights over the box pods' guards."
 
-// applyBoxGuard applies one of the box pods' guards, or the engine's grant.
-// A refusal of the manager's rights is returned as why the engine cannot be
-// granted its box pods.
+// applyBoxGuard applies one of the box pods' guards, or the engine's grant. A
+// refusal for good is returned as why the engine cannot be granted its box
+// pods, with the rights to install where they may be what is missing: a policy
+// webhook refuses a guard as well.
 func (r *CompanyReconciler) applyBoxGuard(ctx context.Context, obj runtime.ApplyConfiguration) (string, error) {
 	err := r.Apply(ctx, obj, client.FieldOwner(FieldOwner), client.ForceOwnership)
-	if apierrors.IsForbidden(err) || apierrors.IsInvalid(err) {
-		return fmt.Sprintf("The operator could not write the guards of the Company's box pods, so its engine "+
-			"could start no box: %s %s", ended(err.Error()), boxPodsRights), nil
-	}
-	if err != nil {
+	switch {
+	case err == nil:
+		return "", nil
+	case !refusedForGood(err):
 		return "", fmt.Errorf("applying a guard of the Company's box pods: %w", err)
 	}
-	return "", nil
+	refused := "The operator could not write the guards of the Company's box pods, so its engine could start no box: " +
+		ended(err.Error())
+	if apierrors.IsForbidden(err) || apierrors.IsNotFound(err) {
+		refused += " " + boxPodsRights
+	}
+	return refused, nil
 }
 
 // boxesTaken returns why the Company may not run box pods in its namespace,
@@ -859,7 +864,8 @@ func questionPolicy(c *crewletaiv1alpha1.Company) *networkingv1ac.NetworkPolicyA
 // server's pods/exec, never by connecting to it. It leaves out those that Ask
 // Crewlet answers in, since a pod may do what any policy that selects it
 // allows ([questionPolicy]). The class's networkPolicy Isolated, which box pods
-// require, keeps every engine policy from selecting a box.
+// require, keeps every engine policy from selecting a box. Where the class
+// offers email, no rule to the outside admits port 25 ([portsButSMTP]).
 func boxesPolicy(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) *networkingv1ac.NetworkPolicyApplyConfiguration {
 	settings := &class.Spec.BoxPods
 	dns := settings.DNS
@@ -871,6 +877,13 @@ func boxesPolicy(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineCl
 		resolvers = append(resolvers, peerOf(&dns[i]))
 	}
 	outside := boxEgress(&class.Spec.NetworkPolicy.Egress, &settings.Egress, settings.APIServer.CIDRs)
+	if render.OffersEmail(class) {
+		// Every rule to the outside, the class's own egress.to too: one that
+		// admitted port 25 would open it whatever the others say.
+		for _, rule := range outside {
+			rule.WithPorts(portsButSMTP()...)
+		}
+	}
 	egress := make([]*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration, 0, 2+len(outside))
 	egress = append(egress,
 		dnsEgress().WithTo(resolvers...),

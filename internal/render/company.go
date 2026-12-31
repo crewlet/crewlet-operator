@@ -29,6 +29,11 @@ type Input struct {
 	Integrations []v1alpha1.Integration
 	Schedules    []v1alpha1.Schedule
 
+	// Engine is the engine image the company's data pods run, whose tag says
+	// which keys it reads (engineKeys). Empty, or a tag that is no version, is
+	// the newest engine.
+	Engine string
+
 	// StoreName is the name of the engine secret-store entry that holds a
 	// referenced Secret key's value. The document refers to the value as
 	// ${StoreName(key)}. It must be a pure function of the key, so that a
@@ -421,6 +426,7 @@ func (r *renderer) company() companyDoc {
 	}
 	doc.Providers = r.providersDoc()
 	doc.Assistant = r.assistant()
+	doc.Email = r.email()
 	doc.Integrations = r.integrations()
 	doc.Modules = r.modules()
 	if url := spec.MCPRegistry.URL; url != "" {

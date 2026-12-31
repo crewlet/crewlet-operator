@@ -688,6 +688,9 @@ The public port, 8081, only from where webhooks arrive: `exposure.webhooks`'
 The artifact port, 8082, only from where the artifacts' route arrives, by
 the same fields of `exposure.artifacts`, or its `external.forwarders`.
 
+The mail port, 2525, from everywhere, in a class that offers its companies email
+([Offering Email to Companies](offering-email.md)); it is closed in any other.
+
 ```mermaid
 flowchart LR
     OP["<b>The operator's pods</b>"] -->|8080| A

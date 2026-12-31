@@ -1,0 +1,162 @@
+# A company whose agents have email, on a class that offers it, with every
+# setting written: both checks, budgets of the company, of each agent and of one
+# of them, a listed system, two sites to sign up at, texts of several lines, and
+# a relay whose password is in a Secret. The agent named for two of them has a
+# handle of its own.
+apiVersion: crewlet.ai/v1alpha1
+kind: EngineClass
+metadata:
+  name: mailed
+spec:
+  engine:
+    image: ghcr.io/crewlet/crewlet:main
+  data:
+    storage:
+      size: 16Gi
+  networkPolicy:
+    mode: Isolated
+    egress:
+      exceptCIDRs:
+      - 10.0.0.0/8
+  boxPods:
+    image: registry.example.com/crewlet-box@sha256:3f1c9e2a4b5d6c7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e
+    runtimeClassName: gvisor
+    maxRunSeconds: 7200
+    apiServer:
+      cidrs:
+      - 10.96.0.1/32
+    size:
+      default:
+        cpu: 500m
+        memory: 1Gi
+      ceiling:
+        cpu: "2"
+        memory: 4Gi
+    quota:
+      pods: "8"
+  email: {}
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Company
+metadata:
+  name: post
+  namespace: tenant-nimbus
+spec:
+  engineClassName: mailed
+  companyName: Post
+  llm:
+    fleets:
+    - name: strong
+      members:
+      - name: claude
+  email:
+    enabled: true
+    domain: agents.example.com
+    serverName: mx.agents.example.com
+    outgoingName: out.agents.example.com
+    contact: https://example.com/contact
+    footer: |-
+      Example Ltd., 1 Main Street
+      https://example.com/privacy
+    postmasterRef:
+      name: support
+    checks:
+      model:
+        kind: LLMFleet
+        name: strong
+      secondModel:
+        name: second
+      tokenBudget:
+        day: 10000000
+      neverSend: |
+        Prices we have not published.
+
+          - and the names of our customers
+    budget:
+      received:
+        day: 200
+        month: 4000
+      sent:
+        day: 1000
+    seatBudget:
+      sent:
+        day: 100
+    systems:
+    - name: Bills
+      from: billing.example.net
+      seatRef:
+        name: support
+      task: |-
+        File this bill:
+        1. in the books,
+        2. and tell Jane.
+    signUps:
+    - tool.example.com
+    - forum.example.org
+    relay:
+      host: smtp.example.net
+      port: 587
+      username: crewlet
+      passwordSecretRef:
+        name: relay
+        key: password
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: LLMProvider
+metadata:
+  name: claude
+spec:
+  companyRef:
+    name: post
+  harness: ClaudeCode
+  model: sonnet
+  auth:
+    mode: APIKey
+    apiKeySecretRef:
+      name: anthropic
+      key: apiKey
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: LLMProvider
+metadata:
+  name: second
+spec:
+  companyRef:
+    name: post
+  harness: Pi
+  model: openrouter/example/other
+  webTools: Denied
+  auth:
+    mode: Subscription
+  env:
+    - name: OPENROUTER_API_KEY
+      valueFrom:
+        secretKeyRef:
+          name: openrouter
+          key: apiKey
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Seat
+metadata:
+  name: support
+spec:
+  companyRef:
+    name: post
+  handle: help-desk
+  goal: Answer support email.
+  emailBudget:
+    received:
+      day: 80
+    sent:
+      day: 150
+      month: 2000
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Seat
+metadata:
+  name: jane
+spec:
+  companyRef:
+    name: post
+  kind: Human
+  title: Founder

@@ -177,6 +177,18 @@ func selectorText(s *metav1.LabelSelector) string {
 	return metav1.FormatLabelSelector(s)
 }
 
+// passPreflight stands in for the Job controller and the kubelet: a preflight
+// whose image accepted what it was given.
+func passPreflight(job *batchv1.Job) {
+	GinkgoHelper()
+	now := metav1.Now()
+	job.Status = batchv1.JobStatus{StartTime: &now, CompletionTime: &now, Succeeded: 1, Conditions: []batchv1.JobCondition{
+		{Type: batchv1.JobSuccessCriteriaMet, Status: corev1.ConditionTrue, LastTransitionTime: now},
+		{Type: batchv1.JobComplete, Status: corev1.ConditionTrue, LastTransitionTime: now},
+	}}
+	Expect(k8sClient.Status().Update(ctx, job)).To(Succeed())
+}
+
 var _ = Describe("Company runtime", func() {
 	var namespace string
 
@@ -309,9 +321,9 @@ var _ = Describe("Company runtime", func() {
 		Expect(jobs[0].Spec.Template.Spec.Containers[0].Image).To(Equal(image))
 		return &jobs[0]
 	}
-	// failPreflight, refusePreflight and passPreflight stand in for the Job
-	// controller and the kubelet: a preflight that ended for a reason, one
-	// whose image refused the configuration and said why, and one it accepted.
+	// failPreflight and refusePreflight stand in for the Job controller and the
+	// kubelet, as passPreflight does: a preflight that ended for a reason, and
+	// one whose image refused the configuration and said why.
 	failPreflight := func(job *batchv1.Job, reason string) {
 		GinkgoHelper()
 		now := metav1.Now()
@@ -336,15 +348,6 @@ var _ = Describe("Company runtime", func() {
 			State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 1, Message: said}},
 		}}
 		Expect(k8sClient.Status().Update(ctx, pod)).To(Succeed())
-	}
-	passPreflight := func(job *batchv1.Job) {
-		GinkgoHelper()
-		now := metav1.Now()
-		job.Status = batchv1.JobStatus{StartTime: &now, CompletionTime: &now, Succeeded: 1, Conditions: []batchv1.JobCondition{
-			{Type: batchv1.JobSuccessCriteriaMet, Status: corev1.ConditionTrue, LastTransitionTime: now},
-			{Type: batchv1.JobComplete, Status: corev1.ConditionTrue, LastTransitionTime: now},
-		}}
-		Expect(k8sClient.Status().Update(ctx, job)).To(Succeed())
 	}
 	// expectedBootstrap is what render.Bootstrap makes of the Company and its
 	// class, with the keyring and tokens the Company's Secrets hold.
@@ -531,7 +534,7 @@ var _ = Describe("Company runtime", func() {
 		Expect(container.StartupProbe.HTTPGet.Path).To(Equal("/health"))
 		Expect(container.StartupProbe.PeriodSeconds).To(Equal(int32(probePeriodSeconds)))
 		Expect((container.StartupProbe.FailureThreshold-1)*container.StartupProbe.PeriodSeconds).
-			To(BeNumerically(">=", dataPodBootSeconds+dataPodNATSObjectsSeconds+16*6),
+			To(BeNumerically(">=", dataPodBootWindow+16*6),
 				"the startup probe gives the boot every bound the engine puts on it and six seconds for every GiB of the "+
 					"class's 16Gi volume, counted from a first probe that may land at once")
 		Expect(container.StartupProbe.TimeoutSeconds).To(Equal(int32(5)),
@@ -2632,7 +2635,7 @@ var _ = Describe("Company runtime", func() {
 			NotTo(Equal(before.Spec.Template.Annotations[BootstrapHashAnnotation]))
 		Expect(after.Spec.VolumeClaimTemplates[0].Spec.Resources.Requests.Storage().String()).To(Equal("16Gi"),
 			"the template stays as it was made")
-		Expect(engine(after).StartupProbe.FailureThreshold).To(Equal(startupFailureThreshold(dataPodBootSeconds+dataPodNATSObjectsSeconds+32*6)),
+		Expect(engine(after).StartupProbe.FailureThreshold).To(Equal(startupFailureThreshold(dataPodBootWindow+32*6)),
 			"the startup window covers the recovery of the volume the pod has")
 	})
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -20,6 +21,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
@@ -367,6 +369,42 @@ func TestBoxesNeverReachTheAPIServer(t *testing.T) {
 	none := &crewletaiv1alpha1.NetworkPolicyEgress{}
 	if rules := boxEgress(none, none, apiServer); len(rules) != 0 {
 		t.Errorf("the API server's endpoints alone open %d egress rules for the boxes, want none", len(rules))
+	}
+}
+
+// TestARefusedGuardSaysWhatRefusedIt: a guard of the box pods that the API
+// server refuses for good holds the pods with its words, a policy webhook's
+// among them, which says 400 and no reason, and only a refusal that may be about
+// the operator's rights says to install them. One that another try may settle is
+// an error, and is tried again.
+//
+// Mutation: go by the reason of the refusal (apierrors.IsForbidden and
+// IsInvalid), or name the rights for each, and this fails.
+func TestARefusedGuardSaysWhatRefusedIt(t *testing.T) {
+	t.Parallel()
+	guard := corev1ac.ConfigMap(boxShapeName, testTenant)
+	for name, c := range map[string]struct {
+		err             error
+		refused, rights bool
+	}{
+		"a right the operator has not": {answered(http.StatusForbidden, metav1.StatusReasonForbidden), true, true},
+		"no role to bind":              {answered(http.StatusNotFound, metav1.StatusReasonNotFound), true, true},
+		"a webhook that names no code": {answered(http.StatusBadRequest, ""), true, false},
+		"a write that came between":    {answered(http.StatusConflict, metav1.StatusReasonConflict), false, false},
+		"a failure of the server's":    {answered(http.StatusInternalServerError, metav1.StatusReasonInternalError), false, false},
+	} {
+		r := &CompanyReconciler{Client: fakeClient().WithInterceptorFuncs(interceptor.Funcs{
+			Apply: func(context.Context, client.WithWatch, runtime.ApplyConfiguration, ...client.ApplyOption) error {
+				return c.err
+			},
+		}).Build()}
+		refused, err := r.applyBoxGuard(t.Context(), guard)
+		if (refused != "") != c.refused || (err != nil) == c.refused {
+			t.Errorf("%s: the guard is refused with %q and %v, want a refusal: %t", name, refused, err, c.refused)
+		}
+		if strings.Contains(refused, boxPodsRights) != c.rights {
+			t.Errorf("%s: %q, want the rights to install named: %t", name, refused, c.rights)
+		}
 	}
 }
 

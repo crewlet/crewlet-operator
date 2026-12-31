@@ -14,6 +14,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
@@ -104,6 +105,10 @@ type CompanyConfigReconciler struct {
 	// UsageTotalsInterval is how often a Company's usage totals are read from
 	// its engine. Zero is usageTotalsInterval.
 	UsageTotalsInterval time.Duration
+
+	// EmailReadTimeout bounds the question whether a Company has email. Zero is
+	// emailReadTimeout.
+	EmailReadTimeout time.Duration
 
 	changes     changeClock
 	pending     pendingApplies
@@ -275,6 +280,7 @@ func (r *CompanyConfigReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	parts := handler.EnqueueRequestsFromMapFunc(r.companyOfPart)
 	specChanged := builder.WithPredicates(predicate.GenerationChangedPredicate{})
 	b := ctrl.NewControllerManagedBy(mgr).
+		WithOptions(controller.Options{MaxConcurrentReconciles: companyWorkers}).
 		For(&crewletaiv1alpha1.Company{}, builder.WithPredicates(predicate.Or[client.Object](
 			predicate.GenerationChangedPredicate{}, engineStateChanged())))
 	for _, list := range partLists() {

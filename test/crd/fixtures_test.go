@@ -1,8 +1,6 @@
 package crd_test
 
 import (
-	"fmt"
-
 	"k8s.io/apimachinery/pkg/api/resource"
 
 	v1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
@@ -150,16 +148,9 @@ var signInEnv = map[v1.Harness][]string{
 	v1.HarnessCopilot: {"GH_TOKEN", envGitHubToken},
 }
 
-// startupFloor is the least data.startupSeconds the API admits, every bound
-// Crewlet puts on a data pod's boot, and startupFloorS3 the least with files in
-// S3, whose bucket every boot probes (internal/controller's dataPodBootWindow).
-const (
-	startupFloor   = 1848
-	startupFloorS3 = 1988
-)
-
-// msgStartupFloorS3 is the API's refusal of a window under startupFloorS3.
-var msgStartupFloorS3 = fmt.Sprintf("data.startupSeconds must be at least %d with objects.backend S3", startupFloorS3)
+// startupFloor is the least data.startupSeconds the API admits: every bound
+// Crewlet puts on a data pod's boot (internal/controller's dataPodBootWindow).
+const startupFloor = 2228
 
 // The kinds the tests that apply manifests treat specially.
 const (

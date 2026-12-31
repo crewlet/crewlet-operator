@@ -486,7 +486,7 @@ operator tries again every ten seconds, or sooner where the engine's
 thirty seconds. Because the address is the cluster's DNS name of the pod, an
 operator running outside
 the cluster (`make run`) cannot reach any engine. When the engine answers but
-cannot open the fleet's revision, sealed under a key its keyring lacks or in a
+cannot open the fleet's revision, sealed under a key it lacks or in a
 form its build does not read, the Company reports `RevisionUnreadable`
 instead, which no retry clears, and the operator looks again when the data
 pods restart and every five minutes besides
@@ -597,7 +597,7 @@ of the old revision is read, so nothing in the secret store is deleted before
 the write: the engine's nodes run, and boot again, the revision they applied
 before it, which may read any value the store holds, and the sync after the
 write removes what the replacement lets go. A revision sealed under a key the
-keyring lacks, or in a form the engine's build does not read, is never written
+engine lacks, or in a form its build does not read, is never written
 over: it is somebody's document, and the Company reports `RevisionUnreadable`
 until the engine can open it.
 

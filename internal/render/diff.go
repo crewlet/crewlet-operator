@@ -20,7 +20,7 @@ var typedKeys = []string{
 	"name", "mission", "vision", "policies", "timezone", "tracker", "knowledge", "inbox", "atlas", "diagnostics", "chat",
 	"token_budget",
 	"assistant", keyProviders, keyIntegrations, keyModules, "mcp_registry", keyMCPServers, keyRoles, keyUnits,
-	"sign_in",
+	"sign_in", "email",
 }
 
 // identityKeys are the keys that name an element of a list of mappings in a
