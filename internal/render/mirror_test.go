@@ -1553,27 +1553,6 @@ const (
 	// sandbox runs alone, inside the coordination buckets' window. No step a window counts
 	// waits for a watch now, so how a watch is made is read here no more.
 	leadersCopyRead = "v0.1.1-0.20261229131254-6dc3b8d37de1"
-	// unreadRowRead is the engine of crewlet/crewlet#3904's first change, read on its
-	// branch (c3ff7fe8f0), where a node starts beside a row of the fleet's positions that
-	// it can't read, which ended the start before:
-	//   - replayable lists the positions once, as it did, and takes the rows that read.
-	//     For another node's row that can't be read it asks each log whether that node was
-	//     readmitted since this one last read it, if ever, and goes by where it stood then.
-	//     It still takes what age may have removed from the read of each log's
-	//     checkpoint it made anyway (crewlet/crewlet#3485).
-	//   - fleetGenerations asks a log more only beside a row that can't be read: its
-	//     stats, and who opened its generations. Whether this node may go past another
-	//     node ahead it asks as it did (crewlet/crewlet#3729), and a lone data node
-	//     has no other to ask about.
-	//   - A log's stats also say when its last record was stored, from the one answer
-	//     they read, as they say how old its first is (crewlet/crewlet#3147). Verifying
-	//     a checkpoint of the usage log can still read the trim's row too, and that is not
-	//     the log started last, the one whose verification dataPodBootSeconds counts.
-	//   - startStateLog reads what the node's own database keeps of the others' rows, before
-	//     it joins, and asks nobody for it.
-	// dataPodJoinSeconds says why what is asked beside such a row is not counted. So no
-	// window moves.
-	unreadRowRead = "v0.1.1-0.20261229144553-c3ff7fe8f092"
 	// everyLogAtOnceRead is the engine of crewlet/crewlet#4052, read on its branch
 	// (56a44269bd), where a member that wrongly knows no leader of a stream no longer
 	// answers for it, and one log's silence no longer holds the others up:
@@ -1670,11 +1649,6 @@ const (
 	// own, and start hands it to each log's runner. Only the running loop asks for it,
 	// never a start, so no bound moves.
 	keysLookedForRead = "v0.1.1-0.20261231043212-5dfc32c36fa6"
-	// wholeLogRead is crewlet/crewlet#4492's engine, read on main (cc13097825), where a change
-	// to people is decided on all that their log holds, whose end a barrier proves. A log's
-	// start makes what appends those before its publisher, where it made it with its
-	// reader. That asks nothing of the broker, so no bound moves.
-	wholeLogRead = "v0.1.1-0.20261231143801-cc1309782517"
 	// wholeCopiesRead is crewlet/crewlet#4305's engine, read on main (7b4911e631), where a member
 	// of a broker cluster keeps the blocks of each stream's copy as it was when all copies
 	// were last whole, and removes them as its volume fills:
