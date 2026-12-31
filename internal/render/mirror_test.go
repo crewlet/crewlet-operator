@@ -1601,23 +1601,6 @@ const (
 	//   - The join asks every log at once which generation it is on (fleetGenerations).
 	// So no window moves.
 	everyLogAtOnceRead = "v0.1.1-0.20261229205455-56a44269bd28"
-	// filesMovedRead is crewlet/crewlet#4272's engine, where an administrator of a
-	// company moves its files to a bucket, or back onto the event stream, with one
-	// request while it works. So any fleet may be told of a store now, whatever its
-	// class names, and both windows count the longer of the object store's two
-	// steps, an S3 bucket's: its two credentials read under one LookupBudget, which
-	// no window counted, and its probe, 270 s in all. A data pod's floor goes to
-	// 2113 s and a seat pod's to 1388 s.
-	//   - openToldBucket reads the credentials by toldBucket, which the check of such
-	//     a request shares;
-	//   - positionsHolding declares two small classes more, how far the files have come and
-	//     which marks a company's collector left in its store (crewlet/crewlet#4302), and
-	//     no boot reads either;
-	//   - answerForNode hands over what a node says of the files where it takes no more
-	//     work, and asks nothing for it;
-	//   - what moves the files is started beside the collector, and the start waits
-	//     for none of it.
-	filesMovedRead = "v0.1.1-0.20261229233745-5ad2d15f1585"
 	// leaseNumberRead is crewlet/crewlet#4307's engine, read on main (8326f2e03d),
 	// where a lease's number is the time in milliseconds, or one above the last:
 	//   - attachCoordination hands the stores of the epochs and of the leases the clock
@@ -1627,6 +1610,11 @@ const (
 	//     the engine's heartbeat measures, and waits for no measurement.
 	// So no boot window moves.
 	leaseNumberRead = "v0.1.1-0.20261230033623-8326f2e03d26"
+	// keysRenewedRead is crewlet/crewlet#4474's engine, read on main (04da75bdfa), which
+	// renews the fleet's own keys by itself. answerForNode hands over which of them
+	// the node has, read from memory at each write of its entry. The renewal starts once
+	// the engine has recovered, and the start waits for none of it. So no boot window moves.
+	keysRenewedRead = "v0.1.1-0.20261231075841-04da75bdfa5e"
 
 	// readableRowsRead is the engine of crewlet/crewlet#4366, read on main (4e9d7bf922),
 	// where a row of the positions register that can't be read ends no read of the
@@ -3901,8 +3889,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a node answers for itself in two steps, one after the other: what the process before it owed, and " +
 			"the orders it takes",
-		digest: "8ff3aefdded6f6bc8634205cc64b15b125108b6a5eaba2ddbe8df64b0b82bd3e",
-		read:   filesMovedRead,
+		digest: "57fe4d28a9ec19979e77ca535a8956d3dd8b1c4228f1a95056c19c469d4031f0",
+		read:   keysRenewedRead,
 	},
 	{
 		file: "internal/engine/away.go", name: "(*awayKept).takeOver",
