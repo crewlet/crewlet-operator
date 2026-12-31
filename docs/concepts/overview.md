@@ -197,9 +197,7 @@ git repositories in the engine and whose `code` block holds credentials (a
 repository's import and mirror credentials and the secrets its checks are
 given), is not offered in v1alpha1, since no pod the operator runs has the
 `gitlet` role or the cache that serves them
-([Gitlet](company-document.md#gitlet)). An entry for `email`, agents' email, is
-refused as well: it holds no credential, but the operator can't run it yet
-([Email](company-document.md#email)).
+([Gitlet](company-document.md#gitlet)).
 
 ---
 

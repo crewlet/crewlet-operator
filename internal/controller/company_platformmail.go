@@ -451,8 +451,8 @@ var platformMailRecord = []string{
 
 // writePlatformMailKeys creates the keys Secret, or patches the one read at
 // the version read, to hold exactly keys under annotations. A write the API
-// server refuses for good (no such namespace, a forbidden or invalid write)
-// holds the pods back.
+// server refuses for good (no such namespace, a right the operator has not, a
+// policy webhook) holds the pods back.
 func (r *CompanyReconciler) writePlatformMailKeys(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
 	key types.NamespacedName, existing *corev1.Secret,
@@ -492,7 +492,7 @@ func (r *CompanyReconciler) writePlatformMailKeys(
 	switch {
 	case err == nil:
 		return nil, nil
-	case apierrors.IsNotFound(err) || apierrors.IsForbidden(err) || apierrors.IsInvalid(err):
+	case refusedForGood(err):
 		return &held{
 			reason: crewletaiv1alpha1.ReasonPlatformMailKeysNotPublished,
 			message: fmt.Sprintf("The operator could not write Secret %s, which gives the mail relay of EngineClass %s "+

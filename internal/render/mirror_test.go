@@ -2991,8 +2991,9 @@ var mirrored = []mirror{
 		decides: "the engine creates a box's pod and no Secret, which the box engine role lets it make none of; " +
 			"a home it keeps it claims before the pod, makes the pod the claim's one owner, neither " +
 			"controller nor blocking, names the epoch of its seat's lease on a claim it takes and ends every other " +
-			"pod on it before it runs anything there, and on a failed start disowns a taken claim its own pod owns or " +
-			"deletes a new one, which the box engine role's pod and claim rights " +
+			"pod on it before it runs anything there, tries the pod from inside before a run is in it, and on a " +
+			"failed start disowns a taken claim its own pod owns or deletes a new one, which the box engine role's " +
+			"pod, exec and claim rights " +
 			"and the box pods policy's claim rules allow",
 		digest: "e5c65cc6d98d22e6377173d9fc91273c2642dc4bfaf92c00679bcf292fbfbcfa",
 		read:   triedBoxRead,

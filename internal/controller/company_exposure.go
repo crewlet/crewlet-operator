@@ -923,6 +923,9 @@ func (r *CompanyReconciler) reconcileEnginePolicy(
 		WithPolicyTypes(networkingv1.PolicyTypeIngress, networkingv1.PolicyTypeEgress).
 		WithEgress(engineEgress(&settings)...).
 		WithEgress(boxPodsEgress(class)...)
+	if render.OffersEmail(class) {
+		spec.WithIngress(mailIngress())
+	}
 	for _, rule := range []struct {
 		port  int32
 		peers []*networkingv1ac.NetworkPolicyPeerApplyConfiguration

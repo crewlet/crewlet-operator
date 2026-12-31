@@ -242,6 +242,7 @@ func (r *renderer) role(at Path, s *v1alpha1.Seat) roleDoc {
 		// placement; the API refuses every agent-only field on it.
 		return doc
 	}
+	doc.EmailBudget = r.seatEmailBudget(s)
 
 	// Every agent seat is pinned, those on the data pods included: an
 	// unpinned seat may land on any pod that runs seats, a seat pool's as

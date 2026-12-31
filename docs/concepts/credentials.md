@@ -115,6 +115,7 @@ has a field that fills it with a reference.
 | `roles[].sandbox.setup[].files.*` | `Seat.spec.sandbox.setup[].files[].valueFrom.secretKeyRef` | one `SecretKeyReference` per file |
 | `roles[].sandbox.setup[].env.*` | `Seat.spec.sandbox.setup[].env[].valueFrom.secretKeyRef` | one `SecretKeyReference` per variable |
 | `integrations.*.settings.*` | `Integration.spec.module.settings[].secretKeyRef` | one `SecretKeyReference` per setting |
+| `email.relay.password` | `Company.spec.email.relay.passwordSecretRef` | `SecretKeyReference` |
 
 A tool server's `env` and `headers` and the values of a Unit's or a Seat's
 `spec.mcp` also take a setting that is no credential (a feature flag a tool
@@ -151,7 +152,6 @@ and send that to the app.
 | `providers.sandbox.local.runtime_env.*` | Crewlet's `container` cell, the one this environment is for, is not offered: every seat's executor runs in Crewlet's `direct` cell, on the engine pod that holds the seat, or in its `kubernetes` cell where the class sets `spec.boxPods`, and `spec.engineConfig` may not set `providers`. |
 | `integrations.ssh.provisioning.certificate_authority`, `integrations.ssh.provisioning.next_certificate_authority` | Crewlet's SSH integration, whose certificate authority this is, is not offered: no Integration renders `integrations.ssh` and no Seat an SSH block, and `spec.engineConfig` may not set `integrations`, so no company document holds an `ssh` block. |
 | `code.checks.env.*`, `code.repos[].mirror_from.credential`, `code.repos[].mirror_to.credential`, `code.repos[].import.credential` | Gitlet, the engine's own git host, is not offered: no pod the operator runs has the `gitlet` role or the cache that serves a company's repositories, and `spec.engineConfig` may not set `code`, so no company document holds a `code` block. |
-| `email.relay.password` | Agents' email, which leaves through this relay, is not offered: `spec.engineConfig` may not set `email`, so no company document holds an `email` block. |
 
 ---
 

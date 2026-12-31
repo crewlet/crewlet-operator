@@ -55,8 +55,8 @@ type EngineSettings struct {
 	// image they run and RuntimeReady says why. A newer engine that would
 	// refuse the configuration at boot is so stopped before any pod is
 	// replaced. A Company's first start has no running image and is not
-	// held. Off by default. A change of settings, below, is judged in the same
-	// way whatever this says.
+	// held. Off by default. A change of settings, below, and spec.email set or
+	// unset are judged in the same way whatever this says.
 	// +optional
 	// +default="Disabled"
 	Preflight PreflightMode `json:"preflight,omitempty"`
@@ -1885,6 +1885,8 @@ type ModuleSettings struct {
 // +kubebuilder:validation:XValidation:rule="!has(self.exposure) || !has(self.exposure.artifacts) || !has(self.exposure.artifacts.external) || (has(self.networkPolicy) && has(self.networkPolicy.mode) && self.networkPolicy.mode == 'Isolated')",message="artifacts.external.forwarders apply to networkPolicy mode Isolated only: no other mode has a policy to admit them to"
 // +kubebuilder:validation:XValidation:rule="!has(self.boxPods) || self.networkPolicy.mode == 'Isolated'",message="boxPods needs networkPolicy mode Isolated: the box pods' policy admits only the engine's own pods to a box, and only Isolated gives the engine pods a policy that lets them reach their boxes and the boxes reach them"
 // +kubebuilder:validation:XValidation:rule="!has(self.boxPods) || (has(self.networkPolicy.egress) && has(self.networkPolicy.egress.exceptCIDRs))",message="boxPods needs networkPolicy.egress.exceptCIDRs: the cluster's pod, Service and node networks, which a box may never reach"
+// +kubebuilder:validation:XValidation:rule="!has(self.email) || has(self.boxPods)",message="email needs boxPods: without pods of their own, agents run their commands in the engine's pod, where port 25 stays open for the mail itself, so a command could send an email that nothing has checked"
+// +kubebuilder:validation:XValidation:rule="!has(self.email) || !has(self.data.resources) || !has(self.data.resources.limits) || !('memory' in self.data.resources.limits) || !quantity(string(self.data.resources.limits['memory'])).isLessThan(quantity('10Gi'))",message="email needs data.resources.limits.memory of at least 10Gi, and 12Gi leaves room for more than two checks at once of each model: a data pod opens each email in a process of its own and has two models check it beside everything else it does, and Crewlet takes no email on a node without the memory for that"
 // +kubebuilder:validation:XValidation:rule="!has(self.accessToken) || self.accessToken != 'None' || has(self.operate)",message="accessToken None needs operate: with no access token published, the operator reads each engine's health, fleet and integrations through the operate routes alone"
 // +kubebuilder:validation:XValidation:rule="!has(self.operate) || !has(self.exposure) || !has(self.exposure.api) || !has(self.exposure.api.mode) || self.exposure.api.mode == 'ClusterInternal' || has(self.exposure.trustedProxies)",message="operate with an API route (exposure.api mode Gateway or Ingress) needs exposure.trustedProxies: without them the engine reads the route's proxy as the caller of every routed request, which allowedSources may hold, and an Ingress cannot keep the operate routes off the route"
 // +kubebuilder:validation:XValidation:rule="!has(self.backup) || has(self.operate)",message="backup needs operate: the operator asks each engine for a backup through its operate routes"
@@ -1951,6 +1953,15 @@ type EngineClassSpec struct {
 	// namespace may run box pods. Unset, boxes run in the engine pod.
 	// +optional
 	BoxPods BoxPodsSettings `json:"boxPods,omitzero"`
+
+	// email offers each company email for its agents: an address for every
+	// agent, at a mail server inside the company's own engine, which other mail
+	// servers reach at a load balancer of its own. `email: {}` offers it.
+	// Unset, the operator makes nothing for it and refuses a Company's
+	// spec.email. It needs boxPods. Setting or removing it restarts each
+	// company's data pod, which no company's own switch ever does.
+	// +optional
+	Email *EmailSettings `json:"email,omitempty"`
 
 	// podTemplate is what is added to every engine pod.
 	// +optional

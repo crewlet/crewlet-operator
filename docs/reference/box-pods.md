@@ -133,7 +133,9 @@ none.
   below), which a quota on `pods` does not count. Ask Crewlet's boxes do
   count: one for each answer, and one that an engine pod keeps ready for ten
   minutes after a question, or once somebody opens Ask Crewlet, and gives up
-  within half a minute where the quota has no room left. Where the Company
+  within half a minute where the quota has no room left. So does the box that
+  the engine of a company with email makes to try port 25 from (below), for a
+  moment and at most once an hour while that port is shut. Where the Company
   sets a box limit (below), the operator sets `pods` to the boxes it admits,
   never more than the class's, and to `0` while it admits none or has lapsed:
   Kubernetes then refuses every box past it, and boxes already running
@@ -155,7 +157,13 @@ none.
   engine starts it through; a family neither list names stays closed, since
   its whole range would include the cluster's own networks of that family.
   `boxPods.egress.to` adds in-cluster peers a box may reach; the engine's
-  `networkPolicy.egress.to` is not the boxes'. The class's `Isolated`
+  `networkPolicy.egress.to` is not the boxes'. In a class that offers email
+  (`spec.email`), both rules name their ports, TCP 1 to 24, TCP 26 to 65535 and
+  every one of UDP, so that no agent sends an email past the engine's checks; a
+  box then reaches no other protocol, `ping`'s among them. While the company's
+  email is on, its engine tries port 25 from inside each box before a run is in
+  it, and deletes a box that reaches it, as one does where the network plugin
+  enforces no policy. The class's `Isolated`
   policy, which box pods require, keeps every engine policy from selecting
   a box. The engine pods' own policy admits the boxes to the public port,
   and lets the engine pods reach the API server's endpoints:

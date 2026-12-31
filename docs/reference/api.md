@@ -758,6 +758,59 @@ _Appears in:_
 | `instructions` _[AssistantInstructions](#assistantinstructions)_ | instructions are how Ask Crewlet writes for everybody in the company:<br />answer length, layout and free text on tone and style. Each person<br />may add their own on the engine's dashboard, which win where the two<br />differ. They never change what Ask Crewlet may read, propose or do.<br />Crewlet's `instructions`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 
 
+#### CompanyEmail
+
+
+
+CompanyEmail is the company's agents' email: Crewlet's `email`, each field
+onto the field it names. Its switch is enabled, and everything else can be
+written first. Crewlet holds what is written to its rules whether or not email
+is on, in the dry run before every apply, and a refusal is reported on the
+Company.
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [CompanySpec](#companyspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `enabled` _boolean_ | enabled is the one switch of agents' email. Unset or false, no agent has an<br />address, and nothing takes or sends an email. Turning it on or off restarts<br />no pod and keeps the address that others write to. Turned on, the engine<br />tests its mail server and opens its port once that may take email, which<br />the condition EmailOn reports. |  | Optional: \{\} <br /> |
+| `domain` _string_ | domain is what stands behind the @ of every agent's address: a domain of<br />the company's own, best a subdomain that carries no other mail, such as<br />agents.example.com. An agent's address is its handle at this domain. At<br />most 189 characters, which leaves room for the longest handle. |  | MaxLength: 189 <br />MinLength: 1 <br />Pattern: `^([a-z0-9]([-a-z0-9]\{0,61\}[a-z0-9])?\.)+[a-z]([-a-z0-9]\{0,61\}[a-z0-9])?$` <br />Optional: \{\} <br /> |
+| `serverName` _string_ | serverName is the mail server's own name, such as mx.agents.example.com:<br />the one the domain's MX entry names, which leads to status.email's<br />address, that the server greets others with, and that its certificate is<br />for. Not the domain itself. Crewlet's `server_name`. |  | MaxLength: 253 <br />MinLength: 1 <br />Pattern: `^([a-z0-9]([-a-z0-9]\{0,61\}[a-z0-9])?\.)+[a-z]([-a-z0-9]\{0,61\}[a-z0-9])?$` <br />Optional: \{\} <br /> |
+| `outgoingName` _string_ | outgoingName is the name the mail server says and is known by when it<br />sends, such as out.agents.example.com, where that is another address than<br />the one mail comes in at. In a cluster it usually is: a pod's connections<br />leave from its node's address or a gateway's, not from the load<br />balancer's. That address's reverse name is this one, so it is neither<br />serverName nor the domain. With a relay it is set too, and needs no<br />entry then. Unset, serverName. Crewlet's `outgoing_name`. |  | MaxLength: 253 <br />MinLength: 1 <br />Pattern: `^([a-z0-9]([-a-z0-9]\{0,61\}[a-z0-9])?\.)+[a-z]([-a-z0-9]\{0,61\}[a-z0-9])?$` <br />Optional: \{\} <br /> |
+| `contact` _string_ | contact is where somebody who wrote to an agent can turn when that went<br />wrong: an https address, such as https://example.com/contact, or an email<br />address outside domain. A refusal names it, but for an email over 25 MB or<br />one that no mail server could read. |  | MaxLength: 254 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `footer` _string_ | footer is the company's details, which stand below every email an agent<br />sends, over as many lines as you write: what the law asks of a business<br />letter where you are, and a link to your privacy notice. |  | MaxLength: 1000 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `postmasterRef` _[LocalObjectReference](#localobjectreference)_ | postmasterRef names the Agent Seat, in this namespace, that reads what is<br />written to postmaster and to abuse at the domain. Crewlet's `postmaster`,<br />which names a seat by its handle. |  | Optional: \{\} <br /> |
+| `checks` _[EmailChecks](#emailchecks)_ | checks are the models that check emails, in and out, before they go any<br />further. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `budget` _[EmailBudget](#emailbudget)_ | budget is how many emails the whole company may receive and send. Without<br />a figure it receives 200 and sends 1,000 a day. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `seatBudget` _[EmailBudget](#emailbudget)_ | seatBudget is how many emails each agent may receive and send, unless its<br />Seat's spec.emailBudget says otherwise. The company's budget holds as well.<br />Without a figure each sends 100 a day, and what one receives has no limit<br />of its own. Crewlet's `seat_budget`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `systems` _[EmailSystem](#emailsystem) array_ | systems are the services whose automatic emails start a job for an agent,<br />such as bills or alerts. Each gets a private address, which the engine<br />shows an administrator to enter at the service. |  | MaxItems: 100 <br />MinItems: 1 <br />Optional: \{\} <br /> |
+| `signUps` _string array_ | signUps are the sites an agent may sign up at with an address of its own,<br />which takes mail from that site alone, each by its domain, such as<br />tool.example.com. Crewlet's `signups`. |  | MaxItems: 100 <br />MinItems: 1 <br />items:MaxLength: 253 <br />items:Pattern: `^([a-z0-9]([-a-z0-9]\{0,61\}[a-z0-9])?\.)+[a-z]([-a-z0-9]\{0,61\}[a-z0-9])?$` <br />Optional: \{\} <br /> |
+| `relay` _[EmailRelay](#emailrelay)_ | relay is a mail server of somebody else's that takes what agents write and<br />hands it on, where the platform's port 25 stays shut on the way out. Unset,<br />the engine takes each email to the receiver's mail server itself. |  | Optional: \{\} <br /> |
+
+
+#### CompanyEmailStatus
+
+
+
+CompanyEmailStatus is where a company's mail server is reached, while its
+class offers email: what the DNS entries of its serverName lead to, whether
+its email is on or off.
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [CompanyStatus](#companystatus)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `addresses` _string array_ | addresses are the addresses the load balancer of the Service<br /><company>-mail was given, for the A and AAAA entries of serverName. A<br />balancer that is known by a name has none here (hostname). |  | MaxItems: 16 <br />items:MaxLength: 45 <br />Optional: \{\} <br /> |
+| `hostname` _string_ | hostname is the load balancer's name, where its platform gives a name in<br />place of an address. A mail server's name needs an address of its own (an<br />MX entry may not lead to a CNAME), so look up the addresses behind it and<br />ask the platform whether they stay. |  | MaxLength: 253 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+
+
 #### CompanyEndpoints
 
 
@@ -1077,11 +1130,12 @@ _Appears in:_
 | `tokenBudget` _[TokenBudget](#tokenbudget)_ | tokenBudget caps the tokens all seats together may spend per window.<br />Each window binds every agent seat, so Crewlet refuses one below<br />turn_engine.executor_min_budget_tokens (Crewlet's default unless<br />spec.engineConfig sets turn_engine): an executor launch needs that<br />much of every window left, and a seat under a smaller ceiling would<br />never launch one. The refusal comes from the engine's dry run,<br />Invalid on the Company.<br />Crewlet's `token_budget`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `llm` _[CompanyLLMSettings](#companyllmsettings)_ | llm is how the company chooses among its model providers. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `assistant` _[CompanyAssistant](#companyassistant)_ | assistant configures Ask Crewlet, which is off until its model is<br />set. Crewlet's `assistant`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `email` _[CompanyEmail](#companyemail)_ | email is the company's agents' email: an address for every agent, at a<br />mail server inside the company's own engine, where the class offers it<br />(its spec.email; docs/guides/agents-email.md). Unset, no agent has one.<br />Crewlet's `email`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `sandbox` _[SandboxSettings](#sandboxsettings)_ | sandbox tunes the boxes the company's agent seats' executors run in,<br />on the engine pods that hold the seats. Unset takes Crewlet's defaults:<br />the operator writes Crewlet's providers.sandbox for every company. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `integrations` _[CompanyIntegrationSettings](#companyintegrationsettings)_ | integrations is company-wide integration behaviour. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `modules` _[CompanyModule](#companymodule) array_ | modules are the integrations the company installs beside Crewlet's<br />own. The engine fetches each package, holds it to its digest and keeps<br />it; one it can't have refuses the change. An Integration with a module<br />member connects one. |  | MaxItems: 100 <br />Optional: \{\} <br /> |
 | `mcpRegistry` _[CompanyMCPRegistry](#companymcpregistry)_ | mcpRegistry is the community MCP registry Crewlet's Settings › MCP &<br />tools searches beside its curated catalogue when somebody adds a tool<br />server. Unset, there is no community search. Crewlet's `mcp_registry`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
-| `engineConfig` _[EngineConfigEntry](#engineconfigentry) array_ | engineConfig is passed through into the company document as written,<br />for the engine's tuning blocks that have no field here: turn_engine,<br />scheduling, skill_variables, artifacts and the<br />notification_* settings, spelled as Crewlet spells them. Each entry is<br />one top-level key of the document and its value. The operator does not<br />interpret it; the engine validates it in the dry run before every<br />apply, and a refusal is reported on the Company.<br />It may not set what another field or object of this API owns: name,<br />mission, vision, policies, timezone, tracker, knowledge, inbox, atlas, diagnostics, chat,<br />token_budget, assistant, providers, integrations, modules, mcp_registry,<br />mcp_servers, roles or units. Every position Crewlet holds a credential<br />in lives under one of those keys or under code, below, so engineConfig<br />can never carry a credential: the API server refuses a Company whose<br />engineConfig names one of them, before anything is stored.<br />Nor may it set code, Gitlet's block. Gitlet, the engine's own git host,<br />keeps the company's git repositories in the engine, and v1alpha1 does<br />not offer it: Gitlet serves them only from a node with the gitlet role and<br />a cache of them on its volume, and no pod the operator runs has either,<br />so a document that set code would declare repositories nothing can<br />clone or push. The block also holds credentials: a repository's import<br />and mirror credentials (code.repos[].import, mirror_from and mirror_to)<br />and the secrets its checks are given (code.checks.env).<br />Nor may it set email, agents' email: an address for every agent, at a<br />mail server inside the engine. The operator can't run it yet: other mail<br />servers reach that one at port 25 of a public address, which nothing the<br />operator makes for a company has. |  | MaxItems: 64 <br />Optional: \{\} <br /> |
+| `engineConfig` _[EngineConfigEntry](#engineconfigentry) array_ | engineConfig is passed through into the company document as written,<br />for the engine's tuning blocks that have no field here: turn_engine,<br />scheduling, skill_variables, artifacts and the<br />notification_* settings, spelled as Crewlet spells them. Each entry is<br />one top-level key of the document and its value. The operator does not<br />interpret it; the engine validates it in the dry run before every<br />apply, and a refusal is reported on the Company.<br />It may not set what another field or object of this API owns: name,<br />mission, vision, policies, timezone, tracker, knowledge, inbox, atlas, diagnostics, chat,<br />token_budget, assistant, email, providers, integrations, modules,<br />mcp_registry, mcp_servers, roles or units. Every position Crewlet holds a<br />credential in lives under one of those keys or under code, below, so<br />engineConfig can never carry a credential: the API server refuses a<br />Company whose engineConfig names one of them, before anything is stored.<br />Nor may it set code, Gitlet's block. Gitlet, the engine's own git host,<br />keeps the company's git repositories in the engine, and v1alpha1 does<br />not offer it: Gitlet serves them only from a node with the gitlet role and<br />a cache of them on its volume, and no pod the operator runs has either,<br />so a document that set code would declare repositories nothing can<br />clone or push. The block also holds credentials: a repository's import<br />and mirror credentials (code.repos[].import, mirror_from and mirror_to)<br />and the secrets its checks are given (code.checks.env). |  | MaxItems: 64 <br />Optional: \{\} <br /> |
 | `config` _[ConfigSettings](#configsettings)_ | config is how the operator manages the company's document. | \{ managementPolicy:Enforce \} | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `topology` _[CompanyTopology](#companytopology)_ | topology is how the engine is laid out in pods. | \{ data:map[replicas:1] \} | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `exposure` _[CompanyExposure](#companyexposure)_ | exposure overrides how the company is reached. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
@@ -1110,7 +1164,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Ready (the summary), Accepted, RuntimeReady,<br />SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and<br />EngineHealthy, IdentityClaimed, OperateServed, SeatsPlaced,<br />UsageTotalsReported, GaugesReported, BackupCurrent, BoxesOpen,<br />CredentialsPlaced, HoldApplied and WithheldApplied, which it does not:<br />seventeen types, each at most once, and room for a few more. |  | MaxItems: 24 <br />Optional: \{\} <br /> |
+| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Ready (the summary), Accepted, RuntimeReady,<br />SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and<br />EngineHealthy, IdentityClaimed, OperateServed, SeatsPlaced,<br />UsageTotalsReported, GaugesReported, BackupCurrent, BoxesOpen,<br />CredentialsPlaced, HoldApplied, WithheldApplied, EmailExposed and<br />EmailOn, which it does not: nineteen types, each at most once, and room<br />for a few more. |  | MaxItems: 24 <br />Optional: \{\} <br /> |
 | `observedGeneration` _integer_ | observedGeneration is the metadata.generation this status describes. |  | Minimum: 1 <br />Optional: \{\} <br /> |
 | `engine` _[EngineStatus](#enginestatus)_ | engine is what runs the company. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `topology` _[TopologyStatus](#topologystatus)_ | topology is the state of the company's pods. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
@@ -1123,6 +1177,7 @@ _Appears in:_
 | `hold` _[CompanyHoldStatus](#companyholdstatus)_ | hold is the company's hold as the engine last reported it on its<br />limits record to the operator, where it holds the company; unset where<br />it holds nothing or the operator has not read a hold. HoldApplied says<br />whether it is the one spec.hold asks for. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `withheld` _string array_ | withheld are the features the engine last reported withholding, in this<br />API's spelling (a later engine's own name in PascalCase), unset for none.<br />WithheldApplied says whether they are the ones spec.withheld asks for. |  | MaxItems: 16 <br />items:MaxLength: 63 <br />items:MinLength: 1 <br />items:Pattern: `^[A-Z][a-z0-9]*([A-Z][a-z0-9]*)*$` <br />Optional: \{\} <br /> |
 | `planPage` _string_ | planPage is the plan page the engine last reported linking refusals<br />to, unset for none. |  | MaxLength: 1024 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `email` _[CompanyEmailStatus](#companyemailstatus)_ | email is the address other mail servers reach the company's at, while<br />its class offers email, whether the company's is on or off, so that its<br />DNS entries can be made first. EmailExposed says why there is none. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `backup` _[BackupStatus](#backupstatus)_ | backup is what became of the company's scheduled backups, where its<br />class sets spec.backup: when the operator last asked for one, when<br />the newest one taken and the newest one shipped were taken, and the<br />last failure. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 
 
@@ -1329,6 +1384,182 @@ _Appears in:_
 | `idleSeconds` _integer_ | idleSeconds ends a dictation that sent no audio for this long, from 1<br />to 300, and no longer than sessionSeconds. Unset is 15, so a<br />sessionSeconds under 15 needs an idleSeconds too. Crewlet's<br />dictation.idle_seconds. |  | Maximum: 300 <br />Minimum: 1 <br />Optional: \{\} <br /> |
 
 
+#### EmailAnnotation
+
+_Underlying type:_ _string_
+
+EmailAnnotation is the value of one annotation on the Service <company>-mail:
+at most a sixteenth of the 256 KiB that Kubernetes lets all annotations of an
+object hold, since a class may name sixteen.
+
+_Validation:_
+- MaxLength: 16384
+
+_Appears in:_
+- [EmailService](#emailservice)
+
+
+
+#### EmailBudget
+
+
+
+EmailBudget is how many emails may pass in each direction. A direction
+without a figure keeps its default, and one with a figure replaces its
+default whole. Crewlet's `email.budget`, `email.seat_budget` and a role's
+`email_budget`.
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [CompanyEmail](#companyemail)
+- [SeatSpec](#seatspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `received` _[EmailLimits](#emaillimits)_ | received counts the emails that come in, from when they have passed the<br />rules against spam. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `sent` _[EmailLimits](#emaillimits)_ | sent counts the emails that go out, each once however often its delivery<br />is tried. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+
+
+#### EmailChecks
+
+
+
+EmailChecks are the two models that check every email. Crewlet's
+`email.checks`.
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [CompanyEmail](#companyemail)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `model` _[LLMProviderReference](#llmproviderreference)_ | model is the model that reads every email that an agent is to read or has<br />written: an LLMProvider, a platform provider or a fleet, named as a Seat's<br />chain names one. It drives ClaudeCode or Pi, which the engine can run with no<br />tool of its own; Crewlet refuses any other in the dry run before every apply. |  | Optional: \{\} <br /> |
+| `secondModel` _[LLMProviderReference](#llmproviderreference)_ | secondModel is the model that has to agree before an email is refused, held<br />to the same rule. It shares no provider with model, and is best another<br />maker's, since what tricks one model often tricks others from the same<br />maker. Crewlet's `second_model`. |  | Optional: \{\} <br /> |
+| `tokenBudget` _[TokenBudget](#tokenbudget)_ | tokenBudget caps the tokens the two checks together may spend per window,<br />on top of the Company's spec.tokenBudget. Crewlet's `token_budget`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `neverSend` _string_ | neverSend is what must never leave the company in an email, in your own<br />words, such as prices you have not published: the check of each email that<br />goes to somebody outside the company reads it. Crewlet's `never_send`. |  | MaxLength: 4000 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+
+
+#### EmailLimits
+
+
+
+EmailLimits is the most emails of one direction per calendar window on the
+company's clock (spec.timeZone of the Company). Every window is optional; one
+that is absent beside another has no limit.
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [EmailBudget](#emailbudget)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `day` _integer_ | day is the most emails of one local day, midnight to midnight. |  | Minimum: 1 <br />Optional: \{\} <br /> |
+| `week` _integer_ | week is the most emails of one ISO week, starting on Monday. |  | Minimum: 1 <br />Optional: \{\} <br /> |
+| `month` _integer_ | month is the most emails of one calendar month. |  | Minimum: 1 <br />Optional: \{\} <br /> |
+
+
+#### EmailRelay
+
+
+
+EmailRelay is an account at a mail service that hands on what agents write.
+Crewlet's `email.relay`.
+
+
+
+_Appears in:_
+- [CompanyEmail](#companyemail)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `host` _string_ | host is the relay's name, such as smtp.example.net, which its certificate<br />has to be for. |  | MaxLength: 253 <br />MinLength: 1 <br />Pattern: `^([a-z0-9]([-a-z0-9]\{0,61\}[a-z0-9])?\.)+[a-z]([-a-z0-9]\{0,61\}[a-z0-9])?$` <br />Required: \{\} <br /> |
+| `port` _integer_ | port is where the relay takes email from its customers. Unset, 587. At 465<br />the connection is encrypted from its first byte, and at every other port<br />once the relay has said hello. Where the platform keeps 465 and 587 shut on<br />the way out too, name another that the relay takes, such as 2525. |  | Maximum: 65535 <br />Minimum: 1 <br />Optional: \{\} <br /> |
+| `username` _string_ | username is the user name of the company's account at the relay. |  | MaxLength: 320 <br />MinLength: 1 <br />Required: \{\} <br /> |
+| `passwordSecretRef` _[SecretKeyReference](#secretkeyreference)_ | passwordSecretRef selects the password of that account, which some relays<br />call an SMTP password, an app password or an API key. The operator puts it<br />in the engine's secret store, as every other credential. Crewlet's<br />`password`. |  | Required: \{\} <br /> |
+
+
+#### EmailService
+
+
+
+EmailService is what a class adds to the Service <company>-mail. The rest of
+it is the operator's: type LoadBalancer, port 25 to the pod's 2525, and
+externalTrafficPolicy Local, without which the engine sees an address of the
+cluster in place of the mail server that writes.
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [EmailSettings](#emailsettings)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `annotations` _object (keys:string, values:[EmailAnnotation](#emailannotation))_ | annotations are added to the Service, for the controller that makes its<br />load balancer: whether the address is a public one, what the balancer<br />sends to, and whether it passes on where a connection came from. Which<br />ones a cloud needs is in docs/guides/offering-email.md. A value may use<br />\{\{namespace\}\}, \{\{name\}\} and \{\{uid\}\}, the Company's, for what has to be<br />each company's own, such as the name of an address made beforehand. |  | MaxProperties: 16 <br />Optional: \{\} <br /> |
+| `loadBalancerClass` _string_ | loadBalancerClass is the controller that makes the load balancer, where it<br />is not the cluster's own, such as service.k8s.aws/nlb. Choose it before a<br />company runs with the class: Kubernetes takes it only when it makes a<br />Service, so a company whose Service was made under another, or without<br />one, keeps that, and says so in its condition EmailExposed, until somebody<br />deletes the Service and with it the address. |  | MaxLength: 317 <br />MinLength: 1 <br />Pattern: `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?[A-Za-z0-9]([-A-Za-z0-9_.]\{0,61\}[A-Za-z0-9])?$` <br />Optional: \{\} <br /> |
+
+
+#### EmailSettings
+
+
+
+EmailSettings offers each company of a class email for its agents: an
+address for every agent, at a mail server inside the company's own engine
+(Crewlet's `email`; docs/guides/offering-email.md). The field itself is the
+offer, so `email: {}` offers it, and without it a Company's spec.email is
+refused.
+
+What it takes stands from the moment the class offers it and never follows a
+Company's switch (spec.email.enabled), which opens and closes the mail server's
+port inside the pod and nothing else (ADR-0021): each company's data pod gets the
+role of a mail server and the port 2525, a Service <company>-mail of type
+LoadBalancer leads port 25 of a public address there, and its network rules
+admit it. So each company has an address of its own, which costs what a load
+balancer costs with its email off too, and setting or removing this field
+restarts each company's data pod once.
+
+A mail server needs memory: EngineClassSpec refuses the offer below 10Gi, and
+where a company's own models ask for more than its pod has, the condition
+EmailOn gives the engine's figure (docs/guides/offering-email.md has the ones
+behind the 10Gi).
+
+
+
+_Appears in:_
+- [EngineClassSpec](#engineclassspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `service` _[EmailService](#emailservice)_ | service is what is added to the Service <company>-mail, for the load<br />balancer in front of it. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `trustedProxies` _string array_ | trustedProxies are the addresses that a load balancer connects from which<br />puts a PROXY line in front of each connection it hands on, to name the<br />address that the connection came from. Set them where the balancer is a<br />proxy, which hides that address otherwise, and switch its PROXY line on in<br />service.annotations: the engine believes the line of these addresses<br />alone, and takes no email from one of them that sends none. Every rule<br />against spam, and the proof of who wrote, rests on the address, so leave<br />it unset where the balancer passes it on itself, and never name the<br />network of the cluster's pods or nodes: the mail server's port is open to<br />them, and whatever runs there could then write as any mail server. Each is<br />a canonical IPv4 or IPv6 CIDR narrower than the whole address space; a<br />single host is a /32 or /128. Crewlet's mail.trusted_proxies. |  | MaxItems: 16 <br />MinItems: 1 <br />items:MaxLength: 43 <br />Optional: \{\} <br /> |
+
+
+#### EmailSystem
+
+
+
+EmailSystem is one service whose automatic emails start a job. One entry of
+Crewlet's `email.systems`.
+
+
+
+_Appears in:_
+- [CompanyEmail](#companyemail)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `name` _string_ | name is what the company calls the service, such as Bills, in one line.<br />Its private address is made of it, so another name is another address. |  | MaxLength: 64 <br />MinLength: 1 <br />Required: \{\} <br /> |
+| `from` _string_ | from is the domain the service writes from, such as billing.example.net.<br />Its emails must prove that domain or a name below it. |  | MaxLength: 253 <br />MinLength: 1 <br />Pattern: `^([a-z0-9]([-a-z0-9]\{0,61\}[a-z0-9])?\.)+[a-z]([-a-z0-9]\{0,61\}[a-z0-9])?$` <br />Required: \{\} <br /> |
+| `seatRef` _[LocalObjectReference](#localobjectreference)_ | seatRef names the Agent Seat, in this namespace, that does the job.<br />Crewlet's `agent`, which names a seat by its handle. |  | Required: \{\} <br /> |
+| `task` _string_ | task is the job, in your own words, that each of its emails starts, such<br />as "File this bill and tell Jane." |  | MaxLength: 4000 <br />MinLength: 1 <br />Required: \{\} <br /> |
+
+
 #### EngineBackupOffsite
 
 
@@ -1434,6 +1665,7 @@ _Appears in:_
 | `exposure` _[ExposureSettings](#exposuresettings)_ | exposure is how each company is reached from outside its namespace. | \{ api:map[mode:ClusterInternal] artifacts:map[mode:None] webhooks:map[mode:None] \} | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `networkPolicy` _[NetworkPolicySettings](#networkpolicysettings)_ | networkPolicy is the NetworkPolicy the operator puts around each<br />company's engine pods. | \{ mode:Isolated \} | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `boxPods` _[BoxPodsSettings](#boxpodssettings)_ | boxPods has each company's engine start its executor boxes as pods in<br />the Company's own namespace, instead of on the engine pods: the<br />operator grants the engine the box pods there, and an admission<br />policy holds every box pod to the class's shape (ADR-0016, docs/reference/box-pods.md). One Company of a<br />namespace may run box pods. Unset, boxes run in the engine pod. |  | Optional: \{\} <br /> |
+| `email` _[EmailSettings](#emailsettings)_ | email offers each company email for its agents: an address for every<br />agent, at a mail server inside the company's own engine, which other mail<br />servers reach at a load balancer of its own. `email: \{\}` offers it.<br />Unset, the operator makes nothing for it and refuses a Company's<br />spec.email. It needs boxPods. Setting or removing it restarts each<br />company's data pod, which no company's own switch ever does. |  | Optional: \{\} <br /> |
 | `podTemplate` _[EnginePodTemplate](#enginepodtemplate)_ | podTemplate is what is added to every engine pod. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `serviceAccount` _[EngineServiceAccount](#engineserviceaccount)_ | serviceAccount is what is added to each company's engine<br />ServiceAccount. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `service` _[EngineService](#engineservice)_ | service is what is added to each company's engine Service, which the<br />class's routes send to. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
@@ -1678,7 +1910,7 @@ _Appears in:_
 | `imagePullPolicy` _[PullPolicy](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#pullpolicy-v1-core)_ | imagePullPolicy is the pull policy of the engine container. Unset<br />takes the Kubernetes default for the image reference. |  | Enum: [Always IfNotPresent Never] <br />Optional: \{\} <br /> |
 | `imagePullSecrets` _[LocalObjectReference](#localobjectreference) array_ | imagePullSecrets name Secrets in each Company's namespace that pull<br />the image. They are referenced, not copied: the platform puts them<br />into the tenant namespaces it creates. |  | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `allowVersionOverride` _boolean_ | allowVersionOverride lets a Company of this class choose its own engine<br />version with spec.runtime.version. Off by default: the platform<br />usually decides which version a class's tenants run. |  | Optional: \{\} <br /> |
-| `preflight` _[PreflightMode](#preflightmode)_ | preflight is whether a Company's data pods move to another engine<br />image only once that image has accepted their configuration. Under<br />Required the operator first runs the new image as a Job that runs<br />crewlet validate on the pods' crewlet.yaml and the company document<br />the engine runs, reaching nothing; until it passes the pods keep the<br />image they run and RuntimeReady says why. A newer engine that would<br />refuse the configuration at boot is so stopped before any pod is<br />replaced. A Company's first start has no running image and is not<br />held. Off by default. A change of settings, below, is judged in the same<br />way whatever this says. | Disabled | Enum: [Required Disabled] <br />Optional: \{\} <br /> |
+| `preflight` _[PreflightMode](#preflightmode)_ | preflight is whether a Company's data pods move to another engine<br />image only once that image has accepted their configuration. Under<br />Required the operator first runs the new image as a Job that runs<br />crewlet validate on the pods' crewlet.yaml and the company document<br />the engine runs, reaching nothing; until it passes the pods keep the<br />image they run and RuntimeReady says why. A newer engine that would<br />refuse the configuration at boot is so stopped before any pod is<br />replaced. A Company's first start has no running image and is not<br />held. Off by default. A change of settings, below, and spec.email set or<br />unset are judged in the same way whatever this says. | Disabled | Enum: [Required Disabled] <br />Optional: \{\} <br /> |
 | `settings` _[EngineSetting](#enginesetting) array_ | settings are settings of the engine's own file, crewlet.yaml, that this<br />API has no field for: each by the path Crewlet gives it, such as<br />logging.level, with its value. Every engine pod of the class's companies<br />runs with them, but for those under api., which are the data pods' alone.<br />docs/reference/engine-settings.md lists the names, and says where every<br />other setting of that file is given.<br />The operator does not judge a value; the engine does. When a class's<br />settings change, or a Company comes to a class with others, the engine<br />image first runs as preflight describes, whatever preflight says, and<br />until it has accepted the crewlet.yaml they make, the Company's pods keep<br />what they run and RuntimeReady says why. A Company's first start is not<br />held. The engine reads the file only at start, so a change restarts the<br />pods.<br />A value may not hold a $\{NAME\} reference, which Crewlet would expand from<br />each pod's environment at every start: the class is then not accepted,<br />and its companies' pods are held (ReferenceNotAllowed). |  | MaxItems: 64 <br />Optional: \{\} <br /> |
 
 
@@ -2383,6 +2615,7 @@ of the Company's, rendered fleet:<name>.
 _Appears in:_
 - [CompanyAssistant](#companyassistant)
 - [CompanyLLMSettings](#companyllmsettings)
+- [EmailChecks](#emailchecks)
 - [LLMFleet](#llmfleet)
 - [SeatLLM](#seatllm)
 
@@ -2528,6 +2761,8 @@ documents, in the referring object's own namespace.
 
 
 _Appears in:_
+- [CompanyEmail](#companyemail)
+- [EmailSystem](#emailsystem)
 - [EngineSettings](#enginesettings)
 - [MCPServerAccess](#mcpserveraccess)
 - [ModuleIntegration](#moduleintegration)
@@ -4371,6 +4606,7 @@ _Appears in:_
 | `behavioralGuidelines` _string array_ | behavioralGuidelines are how the seat should work. Crewlet's<br />`behavioral_guidelines`. |  | MaxItems: 32 <br />items:MaxLength: 1024 <br />items:MinLength: 1 <br />Optional: \{\} <br /> |
 | `manages` _[ManagedReference](#managedreference) array_ | manages names the seats and units this seat manages; a unit stands<br />for every seat in it and below it. Crewlet's `manages`, which names a<br />Seat by its handle and a Unit by its metadata.name, the Unit's key; a<br />key that is also a seat's handle reads as the seat, so a Unit named so<br />is refused here as a Conflict. |  | MaxItems: 64 <br />Optional: \{\} <br /> |
 | `tokenBudget` _[TokenBudget](#tokenbudget)_ | tokenBudget caps the tokens this seat may spend per window, on top of<br />the Company's caps. Crewlet refuses a window below<br />turn_engine.executor_min_budget_tokens (Crewlet's default unless the<br />Company's spec.engineConfig sets turn_engine) on an Agent seat: an<br />executor launch needs that much of the window left, so the seat would<br />never launch one. The refusal comes from the engine's dry run, Invalid<br />on the Seat. Crewlet's `token_budget`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `emailBudget` _[EmailBudget](#emailbudget)_ | emailBudget is how many emails this agent may receive and send, where the<br />Company's spec.email has its agents' email on: it stands in place of<br />spec.email.seatBudget, and the company's own budget holds as well.<br />Crewlet's `email_budget`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `llm` _[SeatLLM](#seatllm)_ | llm is the model providers the seat runs on. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `mcp` _[MCPCredentials](#mcpcredentials) array_ | mcp are the seat's own tool-server credentials, which make it act as<br />itself on each server, and its own settings, such as the path of a cache<br />no other seat may share. They are merged<br />over its unit's, per variable. One entry per server, keyed by its<br />name. A credential given here is the seat's alone: Crewlet refuses a<br />Secret key another seat or an Integration names too. An entry holds<br />values for a server that reaches the seat (the MCPServer's access) and<br />grants nothing: one for a server that does not reach it is refused by<br />the engine's dry run, which is reported as Invalid on the Seat. Crewlet's<br />`mcp_env`, a credential position. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 | `mcpLimits` _[MCPLimit](#mcplimit) array_ | mcpLimits narrow the tool servers granted to this seat: a server<br />turned off for it, a tool held at Approve or Blocked. One entry per<br />server, keyed by its name. They never widen a grant: the seat is held<br />to the strictest of its own limits, every enclosing unit's and the<br />MCPServer's own. Agent seats only. Crewlet's `mcp_limits`, which the<br />engine lets the seat's lead narrow and only an administrator lift. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
@@ -4462,6 +4698,7 @@ appears in the company document, in a pod template or in any status.
 
 
 _Appears in:_
+- [EmailRelay](#emailrelay)
 - [HarnessAuth](#harnessauth)
 - [ModuleSetting](#modulesetting)
 - [SecretValueSource](#secretvaluesource)
@@ -4643,6 +4880,7 @@ _Validation:_
 _Appears in:_
 - [CompanyAssistant](#companyassistant)
 - [CompanySpec](#companyspec)
+- [EmailChecks](#emailchecks)
 - [SeatSpec](#seatspec)
 
 | Field | Description | Default | Validation |

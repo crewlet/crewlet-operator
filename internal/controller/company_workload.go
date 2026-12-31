@@ -141,6 +141,10 @@ const (
 	envOTLPProtocol    = "OTEL_EXPORTER_OTLP_PROTOCOL"
 	envOTLPHeaders     = "OTEL_EXPORTER_OTLP_HEADERS"
 	envOTELResourceAtt = "OTEL_RESOURCE_ATTRIBUTES"
+	// envKubernetesNode is the node a mail server's pod is on, which nothing
+	// inside the pod can tell. The engine names it where that node's Linux
+	// can't lock in the reader of an email.
+	envKubernetesNode = "CREWLET_KUBERNETES_NODE"
 )
 
 // preStopSleepSeconds is how long a stopping data pod keeps serving before
@@ -496,7 +500,7 @@ func (r *CompanyReconciler) applyServiceAccount(
 // reach it to apply the first one. The seat pods join the data pods' leaf listener by the
 // same names, which is why <c>-data also names the leaf port while the class
 // opens it: a seat pod that starts while a data pod is not ready yet waits
-// for it rather than failing to resolve it.
+// for it rather than failing to resolve it. <c>-mail is reconcileMail's.
 func (r *CompanyReconciler) applyServices(ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) error {
 	port := corev1ac.ServicePort().
 		WithName(portName).
@@ -541,7 +545,10 @@ func (r *CompanyReconciler) applyServices(ctx context.Context, c *crewletaiv1alp
 			WithPublishNotReadyAddresses(true).
 			WithSelector(selectorFor(c, componentData)).
 			WithPorts(ports...))
-	return r.apply(ctx, c, serviceGVK, dataServiceName(c), data)
+	if err := r.apply(ctx, c, serviceGVK, dataServiceName(c), data); err != nil {
+		return err
+	}
+	return r.reconcileMail(ctx, c, class)
 }
 
 // applyStatefulSet writes the data StatefulSet and returns it as the API
@@ -668,8 +675,12 @@ func podTemplate(
 	if render.LeafOpen(c, class) {
 		annotations[LeafListenerAnnotation] = leafListenerOpen
 		// The seat pods' leaf links end here, and a mesh's sidecar must
-		// not terminate them (leaveLeafUncaptured).
-		leaveLeafUncaptured(annotations, w.meshPorts, leafInbound)
+		// not terminate them (leaveUncaptured).
+		leaveUncaptured(annotations, w.meshPorts, meshInbound, render.LeafPort)
+	}
+	if render.RunsMail(class, w.image) {
+		leaveUncaptured(annotations, w.meshPorts, meshInbound, render.MailPort)
+		leaveUncaptured(annotations, w.meshPorts, meshOutbound, render.SMTPPort)
 	}
 	return corev1ac.PodTemplateSpec().
 		WithLabels(labels).
@@ -856,9 +867,10 @@ func engineContainerOf(
 			WithPreStop(corev1ac.LifecycleHandler().
 				WithSleep(corev1ac.SleepAction().WithSeconds(preStopSleepSeconds))))
 	// The public listener, which every data pod's bootstrap document opens,
-	// the artifact listener while the Company has an artifact origin, and the
+	// the artifact listener while the Company has an artifact origin, the
 	// leaf listener the seat pods join through, which it opens when
-	// render.LeafOpen says so.
+	// render.LeafOpen says so, and the mail server's port on a pod that is one
+	// (render.RunsMail), named while the company's email is off too.
 	container.WithPorts(corev1ac.ContainerPort().
 		WithName(publicPortName).
 		WithContainerPort(render.PublicPort).
@@ -874,6 +886,14 @@ func engineContainerOf(
 			WithName(leafPortName).
 			WithContainerPort(render.LeafPort).
 			WithProtocol(corev1.ProtocolTCP))
+	}
+	if render.RunsMail(class, w.image) {
+		container.WithPorts(corev1ac.ContainerPort().
+			WithName(mailPortName).
+			WithContainerPort(render.MailPort).
+			WithProtocol(corev1.ProtocolTCP)).
+			WithEnv(corev1ac.EnvVar().WithName(envKubernetesNode).WithValueFrom(corev1ac.EnvVarSource().
+				WithFieldRef(corev1ac.ObjectFieldSelector().WithAPIVersion("v1").WithFieldPath("spec.nodeName"))))
 	}
 	if r := class.Spec.Data.Resources; r != nil {
 		resources, err := applyConfigOf[corev1ac.ResourceRequirementsApplyConfiguration](r)
@@ -1229,6 +1249,17 @@ func runningImage(sts *appsv1.StatefulSet) string {
 		}
 	}
 	return ""
+}
+
+// runsMail reports whether a StatefulSet's pods are mail servers
+// (render.RunsMail), which the port of their engine that mail comes in at shows.
+func runsMail(sts *appsv1.StatefulSet) bool {
+	for i := range sts.Spec.Template.Spec.Containers {
+		if c := &sts.Spec.Template.Spec.Containers[i]; c.Name == engineContainer {
+			return slices.ContainsFunc(c.Ports, func(p corev1.ContainerPort) bool { return p.Name == mailPortName })
+		}
+	}
+	return false
 }
 
 // imageRefusal is why the engine image a Company asks for is not run.

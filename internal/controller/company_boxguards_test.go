@@ -2,15 +2,22 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	admissionv1 "k8s.io/api/admission/v1"
+	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	appsv1 "k8s.io/api/apps/v1"
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
@@ -340,6 +347,268 @@ var _ = Describe("A Company's box pods", func() {
 		Expect(shapeOf()).To(HaveKeyWithValue(render.BoxShapeHomeClass, ""))
 		err := k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: boxHomesQuotaName}, &corev1.ResourceQuota{})
 		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the homes' quota outlives the class's homes")
+	})
+
+	Context("in a class that offers email", func() {
+		// offering is a class with box pods and email, whose engine has it.
+		offering := func(class *crewletaiv1alpha1.EngineClass) {
+			class.Spec.Engine.Image = emailEngine
+			class.Spec.Email = &crewletaiv1alpha1.EmailSettings{
+				Service: crewletaiv1alpha1.EmailService{
+					Annotations:       map[string]crewletaiv1alpha1.EmailAnnotation{"example.com/address": "mail-{{namespace}}-{{name}}"},
+					LoadBalancerClass: "example.com/balancer",
+				},
+			}
+		}
+		mailService := func(c *crewletaiv1alpha1.Company) (*corev1.Service, error) {
+			service := &corev1.Service{}
+			err := k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: mailServiceName(c)}, service)
+			return service, err
+		}
+		exposedOf := func(c *crewletaiv1alpha1.Company) *metav1.Condition {
+			return meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionEmailExposed)
+		}
+		// standing is every object that email rests on, by kind and name,
+		// with the generation its last change of spec gave it, and the
+		// bootstrap Secret's version, which has no generation.
+		standing := func(c *crewletaiv1alpha1.Company) map[string]string {
+			GinkgoHelper()
+			out := map[string]string{}
+			for name, obj := range map[string]client.Object{
+				dataStatefulSetName(c): &appsv1.StatefulSet{}, mailServiceName(c): &corev1.Service{},
+				networkPolicyName(c): &networkingv1.NetworkPolicy{}, boxesPolicyName: &networkingv1.NetworkPolicy{},
+				bootstrapSecretName(c): &corev1.Secret{},
+			} {
+				Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: name}, obj)).To(Succeed())
+				out[fmt.Sprintf("%T %s", obj, name)] = fmt.Sprintf("%s/%d/%s", obj.GetUID(), obj.GetGeneration(), obj.GetResourceVersion())
+			}
+			return out
+		}
+
+		// Mutation: let the Service, a rule or the pods read the Company's
+		// switch, lead the Service to a port by its number, forget its policy
+		// Local, or write the class's annotations as they stand, and this fails.
+		It("stands up what email needs before it is on, and changes none of it when it is turned on and off", func() {
+			class := boxedClass(offering)
+			got := reconciled(company(class.Name))
+
+			service, err := mailService(got)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(metav1.IsControlledBy(service, got)).To(BeTrue())
+			Expect(service.Labels).To(Equal(labelsFor(got, componentMail)))
+			Expect(service.Annotations).To(HaveKeyWithValue("example.com/address", "mail-"+namespace+"-"+got.Name),
+				"every company of the class would ask for one address")
+			Expect(service.Spec.Type).To(Equal(corev1.ServiceTypeLoadBalancer))
+			Expect(service.Spec.LoadBalancerClass).To(HaveValue(Equal("example.com/balancer")))
+			Expect(service.Spec.ExternalTrafficPolicy).To(Equal(corev1.ServiceExternalTrafficPolicyLocal),
+				"the engine would read a node's address for each writer's")
+			Expect(service.Spec.Selector).To(Equal(selectorFor(got, componentData)))
+			Expect(service.Spec.Ports).To(HaveLen(1))
+			Expect(service.Spec.Ports[0].Port).To(BeEquivalentTo(render.SMTPPort))
+			Expect(service.Spec.Ports[0].TargetPort.StrVal).To(Equal(mailPortName))
+
+			set := &appsv1.StatefulSet{}
+			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: dataStatefulSetName(got)}, set)).To(Succeed())
+			Expect(mailPortOf(&set.Spec.Template)).To(HaveValue(HaveField("ContainerPort", BeEquivalentTo(render.MailPort))))
+			engine := &networkingv1.NetworkPolicy{}
+			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: networkPolicyName(got)}, engine)).To(Succeed())
+			Expect(ingressRules(engine)).To(ContainElement(fmt.Sprintf("TCP/%d from anywhere", render.MailPort)))
+
+			Expect(exposedOf(got)).To(HaveValue(And(HaveField("Status", metav1.ConditionFalse),
+				HaveField("Reason", crewletaiv1alpha1.ReasonEmailAddressPending))))
+			service.Status.LoadBalancer.Ingress = []corev1.LoadBalancerIngress{{IP: balancerAddress}}
+			Expect(k8sClient.Status().Update(ctx, service)).To(Succeed())
+			got = reconciled(got)
+			Expect(got.Status.Email.Addresses).To(Equal([]string{balancerAddress}))
+			Expect(exposedOf(got)).To(HaveValue(HaveField("Reason", crewletaiv1alpha1.ReasonEmailAddressAssigned)))
+
+			before := standing(got)
+			for _, on := range []bool{true, false} {
+				got.Spec.Email = emailOfNimbus(on)
+				Expect(k8sClient.Update(ctx, got)).To(Succeed())
+				got = reconciled(got)
+				Expect(got.Status.ObservedGeneration).To(Equal(got.Generation))
+				Expect(standing(got)).To(Equal(before), "email turned on: %t", on)
+				Expect(got.Status.Email.Addresses).To(Equal([]string{balancerAddress}))
+			}
+		})
+
+		// Mutation: return the API server's refusal as an error, or delete the
+		// Service to make it again, and this fails.
+		It("keeps the address and runs the engine while the API server refuses a change of the Service, and says so", func() {
+			class := boxedClass(offering)
+			got := reconciled(company(class.Name))
+			service, err := mailService(got)
+			Expect(err).NotTo(HaveOccurred())
+			service.Status.LoadBalancer.Ingress = []corev1.LoadBalancerIngress{{IP: balancerAddress}}
+			Expect(k8sClient.Status().Update(ctx, service)).To(Succeed())
+			got = reconciled(got)
+
+			class.Spec.Email.Service.LoadBalancerClass = "example.com/another"
+			Expect(k8sClient.Update(ctx, class)).To(Succeed())
+			got = reconciled(got)
+			Expect(exposedOf(got)).To(HaveValue(And(HaveField("Status", metav1.ConditionFalse),
+				HaveField("Reason", crewletaiv1alpha1.ReasonEmailServiceRefused),
+				HaveField("Message", ContainSubstring("may not change once set")))))
+			Expect(got.Status.Email.Addresses).To(Equal([]string{balancerAddress}))
+			kept, err := mailService(got)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(kept.UID).To(Equal(service.UID))
+			Expect(meta.FindStatusCondition(got.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady).Reason).
+				To(Equal(crewletaiv1alpha1.ReasonPodsNotReady), "the engine waits for its pods alone")
+		})
+
+		// The API server answers for a webhook that names no code with 400 and
+		// no reason at all.
+		//
+		// Mutation: go by the reason of a refusal, and this fails.
+		It("runs the engine while an admission webhook denies the Service without a code, and says so", func() {
+			webhook := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				review := &admissionv1.AdmissionReview{}
+				if err := json.NewDecoder(req.Body).Decode(review); err != nil {
+					http.Error(w, err.Error(), http.StatusBadRequest)
+					return
+				}
+				review.Response = &admissionv1.AdmissionResponse{UID: review.Request.UID}
+				_ = json.NewEncoder(w).Encode(review)
+			}))
+			DeferCleanup(webhook.Close)
+			denial := &admissionregistrationv1.ValidatingWebhookConfiguration{
+				Name: namespace,
+				Webhooks: []admissionregistrationv1.ValidatingWebhook{{
+					Name: "balancers.example.com",
+					ClientConfig: admissionregistrationv1.WebhookClientConfig{
+						URL: new(webhook.URL), CABundle: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: webhook.Certificate().Raw}),
+					},
+					Rules: []admissionregistrationv1.RuleWithOperations{{
+						Operations: []admissionregistrationv1.OperationType{admissionregistrationv1.Create, admissionregistrationv1.Update},
+						APIGroups:  []string{""}, APIVersions: []string{"v1"}, Resources: []string{"services"},
+					}},
+					NamespaceSelector:       &metav1.LabelSelector{MatchLabels: map[string]string{corev1.LabelMetadataName: namespace}},
+					ObjectSelector:          &metav1.LabelSelector{MatchLabels: map[string]string{componentLabel: componentMail}},
+					SideEffects:             new(admissionregistrationv1.SideEffectClassNone),
+					AdmissionReviewVersions: []string{"v1"},
+				}},
+			}
+			Expect(k8sClient.Create(ctx, denial)).To(Succeed())
+			DeferCleanup(func() { Expect(k8sClient.Delete(ctx, denial)).To(Succeed()) })
+			Eventually(func() error {
+				return k8sClient.Create(ctx, &corev1.Service{
+					Namespace: namespace, Name: "probe", Labels: map[string]string{componentLabel: componentMail},
+					Spec: corev1.ServiceSpec{Ports: []corev1.ServicePort{{Port: 25}}},
+				}, client.DryRunAll)
+			}).Should(MatchError(ContainSubstring("denied the request")), "the API server has not read the webhook yet")
+
+			got := reconciled(company(boxedClass(offering).Name))
+			Expect(exposedOf(got)).To(HaveValue(And(HaveField("Status", metav1.ConditionFalse),
+				HaveField("Reason", crewletaiv1alpha1.ReasonEmailServiceRefused),
+				HaveField("Message", ContainSubstring("denied the request")))))
+			Expect(got.Status.Email).To(BeZero())
+			Expect(dataStatefulSetsOf(got)).To(HaveLen(1))
+			for _, policy := range []string{networkPolicyName(got), boxesPolicyName} {
+				Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: policy}, &networkingv1.NetworkPolicy{})).To(Succeed())
+			}
+		})
+
+		// Mutation: take the Service over, or stop the reconcile at it, and
+		// this fails.
+		It("leaves a Service of the name that somebody else made alone, and runs the engine", func() {
+			class := boxedClass(offering)
+			theirs := &corev1.Service{
+				Namespace: namespace, Name: boxedCompany + "-mail",
+				Spec: corev1.ServiceSpec{Ports: []corev1.ServicePort{{Port: 25}}},
+			}
+			Expect(k8sClient.Create(ctx, theirs)).To(Succeed())
+			got := reconciled(company(class.Name))
+			Expect(exposedOf(got)).To(HaveValue(HaveField("Reason", crewletaiv1alpha1.ReasonNameConflict)))
+			Expect(got.Status.Email).To(BeZero())
+			kept, err := mailService(got)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(kept.ResourceVersion).To(Equal(theirs.ResourceVersion))
+			Expect(dataStatefulSetsOf(got)).To(HaveLen(1))
+		})
+
+		// judged is the Company once the image of its pods has accepted what they
+		// start with next, for which before says what they waited.
+		judged := func(c *crewletaiv1alpha1.Company, before string) *crewletaiv1alpha1.Company {
+			GinkgoHelper()
+			c = reconciled(c)
+			ready := meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady)
+			Expect(ready).To(HaveValue(And(HaveField("Reason", crewletaiv1alpha1.ReasonPreflightRunning),
+				HaveField("Message", ContainSubstring(before)))))
+			jobs := &batchv1.JobList{}
+			Expect(k8sClient.List(ctx, jobs, client.InNamespace(namespace))).To(Succeed())
+			Expect(jobs.Items).To(HaveLen(1))
+			passPreflight(&jobs.Items[0])
+			return reconciled(c)
+		}
+
+		// An engine that is named by its digest may be one that stops at the
+		// role of a mail server.
+		//
+		// Mutation: move a running company's pods to the role without a
+		// preflight, and this fails.
+		It("makes a mail server of a running company's pod once its image has accepted that", func() {
+			byDigest := func(class *crewletaiv1alpha1.EngineClass) {
+				class.Spec.Engine.Image = "registry.example.com/crewlet@sha256:" + strings.Repeat("c", 64)
+			}
+			class := boxedClass(byDigest)
+			got := reconciled(company(class.Name))
+			pods := func() *appsv1.StatefulSet {
+				GinkgoHelper()
+				set := &appsv1.StatefulSet{}
+				Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: dataStatefulSetName(got)}, set)).To(Succeed())
+				return set
+			}
+			Expect(runsMail(pods())).To(BeFalse())
+			before := pods().Generation
+			offering(class)
+			byDigest(class)
+			Expect(k8sClient.Update(ctx, class)).To(Succeed())
+			got = reconciled(got)
+			Expect(pods().Generation).To(Equal(before), "the pods move before their image has judged the role")
+			got = judged(got, "what EngineClass "+class.Name+" says of email (spec.email)")
+			Expect(runsMail(pods())).To(BeTrue())
+			got = reconciled(got)
+			Expect(meta.FindStatusCondition(got.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady)).NotTo(
+				HaveValue(HaveField("Reason", crewletaiv1alpha1.ReasonPreflightRunning)), "what the engine has accepted is judged again")
+		})
+
+		// Mutation: keep the Service, the condition, the address or a rule once
+		// the class offers no email, and this fails.
+		It("takes all of it away once the class offers no email", func() {
+			class := boxedClass(offering)
+			got := reconciled(company(class.Name))
+			class.Spec.Email = nil
+			Expect(k8sClient.Update(ctx, class)).To(Succeed())
+			got = judged(got, "says of email (spec.email)")
+
+			_, err := mailService(got)
+			Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the Service is left: %v", err)
+			Expect(exposedOf(got)).To(BeNil())
+			Expect(got.Status.Email).To(BeZero())
+			engine, boxes := &networkingv1.NetworkPolicy{}, &networkingv1.NetworkPolicy{}
+			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: networkPolicyName(got)}, engine)).To(Succeed())
+			Expect(ingressRules(engine)).NotTo(ContainElement(ContainSubstring(fmt.Sprintf("TCP/%d", render.MailPort))))
+			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: boxesPolicyName}, boxes)).To(Succeed())
+			Expect(boxes.Spec.Egress[len(boxes.Spec.Egress)-1].Ports).To(BeEmpty())
+			set := &appsv1.StatefulSet{}
+			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: dataStatefulSetName(got)}, set)).To(Succeed())
+			Expect(mailPortOf(&set.Spec.Template)).To(BeNil())
+		})
+
+		// Mutation: give an engine without email the port, and this fails.
+		It("makes no mail server of a pod whose engine has no email", func() {
+			class := boxedClass(offering, func(class *crewletaiv1alpha1.EngineClass) {
+				class.Spec.Engine.Image = engineImageV020
+			})
+			got := reconciled(company(class.Name))
+			set := &appsv1.StatefulSet{}
+			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: dataStatefulSetName(got)}, set)).To(Succeed())
+			Expect(mailPortOf(&set.Spec.Template)).To(BeNil())
+			_, err := mailService(got)
+			Expect(err).NotTo(HaveOccurred())
+		})
 	})
 
 	It("binds the engine only once the box shape has settled, and never waits again once it is bound", func() {

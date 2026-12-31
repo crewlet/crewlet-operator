@@ -15,12 +15,18 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
 	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
-	"github.com/crewlet/crewlet-operator/internal/render"
 )
 
 // The pod annotations by which a service mesh's sidecar injector leaves a
 // port out of the traffic it captures, each a comma-separated list of ports.
-// The operator writes them on both ends of a seat pod's leaf link
+//
+// The operator writes them on a data pod that is a mail server, for
+// render.MailPort inbound and render.SMTPPort outbound: a sidecar would connect
+// to the engine from an address of its own, where the engine reads whose
+// address a writer has, and it waits for the side that opens a connection to
+// speak first, where in email the server does.
+//
+// It writes them on both ends of a seat pod's leaf link
 // (render.LeafPort): Crewlet reads whether that link is moving off the
 // link's own socket, what it has read and what the far end has acknowledged
 // (crewlet/crewlet#1430), and a sidecar on either end terminates the TCP
@@ -41,12 +47,12 @@ const (
 	linkerdSkipOutboundPorts = "config.linkerd.io/skip-outbound-ports"
 )
 
-// leafInbound and leafOutbound are the mesh annotations that leave the leaf
-// port out of capture on the end that accepts the link (a data pod) and on
-// the end that dials it (a seat pod).
+// meshInbound and meshOutbound are the mesh annotations that leave a port out
+// of capture on the pod that accepts a connection to it, and on the pod that
+// opens one.
 var (
-	leafInbound  = []string{istioExcludeInboundPorts, linkerdSkipInboundPorts}
-	leafOutbound = []string{istioExcludeOutboundPorts, linkerdSkipOutboundPorts}
+	meshInbound  = []string{istioExcludeInboundPorts, linkerdSkipInboundPorts}
+	meshOutbound = []string{istioExcludeOutboundPorts, linkerdSkipOutboundPorts}
 )
 
 // namespacedMeshPorts are the annotations a mesh also reads off a pod's
@@ -57,8 +63,8 @@ var namespacedMeshPorts = []string{linkerdSkipInboundPorts, linkerdSkipOutboundP
 
 // namespaceMeshPorts is the Company's namespace's values of
 // namespacedMeshPorts, the ones it sets: what a mesh would read for a pod
-// that gives none of its own, which leaveLeafUncaptured merges the leaf port
-// into rather than replace.
+// that gives none of its own, which leaveUncaptured merges a port into rather
+// than replace.
 func (r *CompanyReconciler) namespaceMeshPorts(ctx context.Context, c *crewletaiv1alpha1.Company) (map[string]string, error) {
 	ns := &metav1.PartialObjectMetadata{}
 	ns.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind("Namespace"))
@@ -83,7 +89,7 @@ func namespaceChanged() predicate.Predicate {
 
 // meshPortsChanged passes a namespace update that changes one of
 // namespacedMeshPorts, which the engine pods of its Companies carry merged
-// with the leaf port.
+// with their own ports.
 func meshPortsChanged() predicate.Funcs {
 	return annotationsChanged(namespacedMeshPorts...)
 }
@@ -105,15 +111,15 @@ func annotationsChanged(keys ...string) predicate.Funcs {
 	}
 }
 
-// leaveLeafUncaptured adds render.LeafPort to each of keys in annotations,
-// merged (withPort) into the list the mesh would read for the pod without
+// leaveUncaptured adds port to each of keys in annotations, merged
+// (withPort) into the list the mesh would read for the pod without
 // it: the class's podTemplate's, else, for a key a mesh also reads off the
 // namespace (namespacedMeshPorts), the namespace's, of namespace. Writing
 // the key on the pod replaces both for the mesh, so this is what keeps them.
 // What a mesh's installation sets for every pod (Linkerd's
 // proxyInit.ignoreOutboundPorts, Istio's global.proxy.excludeOutboundPorts)
 // is replaced too, and the operator cannot read it: a class restates it.
-func leaveLeafUncaptured(annotations, namespace map[string]string, keys []string) {
+func leaveUncaptured(annotations, namespace map[string]string, keys []string, port uint16) {
 	for _, key := range keys {
 		list := annotations[key]
 		// Linkerd reads an empty value as none and falls back to the
@@ -121,7 +127,7 @@ func leaveLeafUncaptured(annotations, namespace map[string]string, keys []string
 		if list == "" && slices.Contains(namespacedMeshPorts, key) {
 			list = namespace[key]
 		}
-		annotations[key] = withPort(list, render.LeafPort)
+		annotations[key] = withPort(list, port)
 	}
 }
 

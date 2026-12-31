@@ -81,7 +81,9 @@ copy with the setting changed, named in the Company's `spec.engineClassName`.
 | `logging.level` | By name |
 | `logging.format` | The operator's: `json` |
 | `logging.stderr`, `logging.file.*` | Crewlet's default: every line goes to the pod's log, and to no file but [the copy each engine answers from](https://github.com/crewlet/crewlet/blob/main/docs/guides/fleet.md#what-a-node-logged) |
-| `mail.*` | Not offered: no engine pod has the `mail` role |
+| `mail.host` | Crewlet's default, every address of the pod |
+| `mail.port` | The operator's: 2525, on a class with `EngineClass.spec.email` and an engine that has email |
+| `mail.trusted_proxies` | `EngineClass.spec.email.trustedProxies` |
 | `modules.store` | `EngineClass.spec.modules.store` |
 | `node.id`, `node.labels`, `node.roles`, `node.managed_by` | The operator's |
 | `node.max_concurrent` | `EngineClass.spec.data.maxConcurrentTurns` for a data pod; `Company.spec.topology.seatPools[].maxConcurrentTurns`, or `EngineClass.spec.seatPools.defaults.maxConcurrentTurns`, for a seat pod |

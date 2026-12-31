@@ -415,8 +415,9 @@ const (
 
 	// ReasonPreflightRunning is RuntimeReady=False while an engine image
 	// validates a Company's configuration before its pods start with it: with
-	// another image (engine.preflight Required), or with other engine settings
-	// (engine.settings). The pods are held as they are meanwhile.
+	// another image (engine.preflight Required), with other engine settings
+	// (engine.settings), or as mail servers and no longer as ones (spec.email).
+	// The pods are held as they are meanwhile.
 	ReasonPreflightRunning = "PreflightRunning"
 
 	// ReasonPreflightFailed is RuntimeReady=False when that image refused the
@@ -1143,6 +1144,17 @@ const (
 	// PerSeat pool while its EngineClass does not set
 	// spec.seatPools.allowPerSeat.
 	ReasonPerSeatNotAllowed = "PerSeatNotAllowed"
+
+	// ReasonEmailNotOffered is ConfigApplied=False on a Company that sets
+	// spec.email while its class offers none (EngineClass.spec.email), so its
+	// pods have no port for it, no address and no closed port 25. Name a class
+	// that offers email, or remove spec.email.
+	ReasonEmailNotOffered = "EmailNotOffered"
+
+	// ReasonEmailUnsupported is ConfigApplied=False on a Company that sets
+	// spec.email while its engine is older than the first release that has it.
+	// Raise spec.runtime.version, or the class's engine image.
+	ReasonEmailUnsupported = "EmailUnsupported"
 
 	// ReasonPoolCapacityExceeded is Applied=False on each Seat placed in a
 	// PerSeat pool that the company's seat pods cannot admit within its

@@ -452,6 +452,7 @@ type bootstrapDoc struct {
 	Modules      modulesDoc       `json:"modules,omitzero"`
 	Operate      *operateDoc      `json:"operate,omitempty"`
 	PlatformMail *platformMailDoc `json:"platform_mail,omitempty"`
+	Mail         *mailDoc         `json:"mail,omitempty"`
 	Logging      loggingDoc       `json:"logging"`
 }
 
@@ -957,7 +958,7 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 			// the node's identity: everything the node registers under
 			// its id would be orphaned by an id that changed.
 			ID:            "${" + EnvNodeID + "}",
-			Roles:         []string{"data", "ingress", "seats", "workers"},
+			Roles:         dataRoles(in.Class, in.Engine),
 			Labels:        map[string]string{PoolLabel: v1alpha1.DataPool},
 			MaxConcurrent: in.Class.Spec.Data.MaxConcurrentTurns,
 			ManagedBy:     fileWriter,
@@ -1011,6 +1012,7 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 		Modules:      modulesDoc{Store: in.Class.Spec.Modules.Store},
 		Operate:      operate,
 		PlatformMail: mail,
+		Mail:         mailOf(in.Class, in.Engine),
 		Logging:      jsonLogs,
 	}
 	if LeafOpen(in.Company, in.Class) {
@@ -1136,7 +1138,7 @@ func SeatPodBootstrap(in *SeatPodInput) (*BootstrapDocument, error) {
 	doc := bootstrapDoc{
 		Node: nodeDoc{
 			ID:            "${" + EnvNodeID + "}",
-			Roles:         []string{"seats"},
+			Roles:         []string{roleSeats},
 			Labels:        labels,
 			MaxConcurrent: in.Pool.MaxConcurrentTurns,
 			ManagedBy:     fileWriter,
@@ -1365,9 +1367,9 @@ func vaultKeyringOf(k Keyring, ids []string) (keyringDoc, []BootstrapFile, error
 }
 
 // ExpandTemplate replaces the variables of an EngineClass template (an S3
-// prefix, a host name, a TLS Secret's name) with a Company's namespace, name
-// and UID. The API server has already refused a template with any other
-// variable, so nothing else needs replacing.
+// prefix, a host name, a TLS Secret's name, an annotation of the mail server's
+// Service) with a Company's namespace, name and UID. The API server has already
+// refused a template with any other variable, so nothing else needs replacing.
 func ExpandTemplate(template string, c *v1alpha1.Company) string {
 	return strings.NewReplacer(
 		"{{namespace}}", c.Namespace,

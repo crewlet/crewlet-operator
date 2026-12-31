@@ -78,8 +78,6 @@ const (
 	notOfferedSSH = "Crewlet's SSH integration, whose certificate authority this is, is not offered: no " +
 		"Integration renders `integrations.ssh` and no Seat an SSH block, and `spec.engineConfig` may not set " +
 		"`integrations`, so no company document holds an `ssh` block."
-	notOfferedEmail = "Agents' email, which leaves through this relay, is not offered: `spec.engineConfig` may not " +
-		"set `email`, so no company document holds an `email` block."
 )
 
 // The references a covered position's sources take.
@@ -156,13 +154,15 @@ var credentialPositions = []credentialPosition{
 	{Tier: tierCompany, Path: "integrations.*.settings.*", Sources: []credentialSource{
 		{Field: "Integration.spec.module.settings[].secretKeyRef", Reference: perSetting},
 	}},
+	{Tier: tierCompany, Path: "email.relay.password", Sources: []credentialSource{
+		{Field: "Company.spec.email.relay.passwordSecretRef", Reference: oneKey},
+	}},
 	{Tier: tierCompany, Path: "integrations.ssh.provisioning.certificate_authority", Unsupported: notOfferedSSH},
 	{Tier: tierCompany, Path: "integrations.ssh.provisioning.next_certificate_authority", Unsupported: notOfferedSSH},
 	{Tier: tierCompany, Path: "code.checks.env.*", Unsupported: notOfferedGitlet},
 	{Tier: tierCompany, Path: "code.repos[].mirror_from.credential", Unsupported: notOfferedGitlet},
 	{Tier: tierCompany, Path: "code.repos[].mirror_to.credential", Unsupported: notOfferedGitlet},
 	{Tier: tierCompany, Path: "code.repos[].import.credential", Unsupported: notOfferedGitlet},
-	{Tier: tierCompany, Path: "email.relay.password", Unsupported: notOfferedEmail},
 
 	{Tier: tierBootstrap, Path: "api.auth.tokens[].token", Sources: []credentialSource{
 		{Reference: "Secret `<company>-api-tokens`, which the operator generates once (or a platform supplies): " +

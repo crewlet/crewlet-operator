@@ -170,12 +170,23 @@ writes none.
 
 ### Email
 
-Agents' email, an address for every agent at a mail server inside the engine
-(its top-level `email` block), is not offered in v1alpha1, and the API refuses a
-`spec.engineConfig` entry named `email`, whether it turns email on or not. Other
-mail servers reach that one at port 25 of a public address, which nothing the
-operator makes for a company has. A Seat has no field for its own limits on
-email (Crewlet's `email_budget`) either.
+The Company's `spec.email` becomes Crewlet's top-level `email` block, which gives
+every agent an address at the engine's own mail server
+([Email for a Company's Agents](../guides/agents-email.md)). It is written only
+where the EngineClass offers email (`spec.email`) and the engine has it; a
+Company that sets it anywhere else holds its document (see [What blocks a
+document](#what-blocks-a-document)). Every key is written under Crewlet's name:
+`serverName` as `server_name`, `outgoingName` as `outgoing_name`,
+`postmasterRef` as `postmaster`, naming its Seat by handle, as each of
+`systems` names its `agent`, `signUps` as `signups`, and the relay's password as
+a reference to the engine's secret store. The two checks' models are written as
+a seat's chain writes one: a provider by its key, a fleet as `fleet:<name>`. A
+Seat's `spec.emailBudget` becomes its role's `email_budget`, and is left out for
+an engine without email, since such an engine refuses the key.
+
+Turning email on or off changes `enabled` in this document and nothing else: no
+object of the runtime and no pod reads the switch
+([ADR-0021](../../adr/0021-set-email-up-once-and-let-the-switch-open-it.md)).
 
 ### Schedules
 
@@ -281,7 +292,8 @@ The data pod holds the company's estate, serves the API on port 8080
 which every data pod opens, whatever its class routes), and, while the
 company has an artifact origin, artifacts on port 8082 (`api.artifacts`), runs
 the background workers and runs the seats placed in `data` (`node.roles:
-[data, ingress, seats, workers]`, `node.labels: {crewlet.ai/pool: data}`),
+[data, ingress, seats, workers]`, with `mail` beside them where the class [offers
+email](../guides/offering-email.md), and `node.labels: {crewlet.ai/pool: data}`),
 as many of their turn segments at once as the class's
 `data.maxConcurrentTurns` says (`node.max_concurrent`, left to the engine's
 default of 32 when it says nothing).
@@ -515,9 +527,10 @@ newest engine, the one the operator is built and tested against.
 One table in the operator names every key not every engine it runs reads, with
 the first engine release that reads it:
 
-| Key | First engine release | Older engines |
+| Key not every engine reads | First engine release | Older engines |
 |---|---|---|
 | `api.auth.tokens[].token_sha256` | v1.1.0 | Given the tokens themselves, under `api.auth.tokens[].token`. A class whose `accessToken` is `None` never falls back: its engine is not run ([A class that publishes no access token](runtime.md#a-class-that-publishes-no-access-token)). |
+| `email`: the role `mail` and the block `mail` in `crewlet.yaml`, and in the company document the block `email` and a role's `email_budget` | v1.2.0 | Given no role and no block, on a class that offers email too. A Company that sets `spec.email` holds its document (`EmailUnsupported`), and a Seat's `spec.emailBudget` is left out. |
 
 A data pod's file is rendered for the image its StatefulSet runs: the class's
 image, or the version a Company names in `spec.runtime.version`, and while a
@@ -564,6 +577,10 @@ that holds the reference:
 | `Company` | `spec.llm.order` names an `LLMProvider` that does not exist, or a platform provider while it does not set `spec.llm.usePlatformProviders`: Crewlet drops the key, so every seat with no chain of its own would run on whichever provider comes first instead | `RefNotFound` | Harm |
 | `Company` | `spec.llm.order` names a platform provider the class does not offer | `RefNotFound` | Class |
 | `Company` | a member of one of `spec.llm.fleets` names an `LLMProvider` that does not exist, or a platform provider while it does not set `spec.llm.usePlatformProviders`, or `spec.assistant.model` names a fleet it does not list: Crewlet refuses either | `RefNotFound` | Engine |
+| `Company` | it sets `spec.email`, on or off, and its class offers no email for agents | `EmailNotOffered` | Class |
+| `Company` | it sets `spec.email`, and the engine it runs is older than the first release with email | `EmailUnsupported` | Class |
+| `Company` | `spec.email.postmasterRef` or an entry of `spec.email.systems` names a Seat that does not exist, or a Human seat: only an agent has an address, and Crewlet refuses either | `RefNotFound`, `HumanSeat` | Engine |
+| `Company` | `spec.email.checks` names an `LLMProvider` that does not exist, a platform provider while the Company does not set `spec.llm.usePlatformProviders`, or a fleet it does not list: Crewlet refuses each | `RefNotFound` | Engine |
 | `Unit` | `parentRef` names a Unit that does not exist, or its chain of parents leads back to it: left out, its whole subtree would go | `RefNotFound`, `Cycle` | Harm |
 | `Unit` | `leadRef` names a Seat that does not exist: Crewlet would run the unit, and every unit below that inherits its lead, with no lead | `RefNotFound` | Harm |
 | `Unit` | a `spec.mcp` or `spec.mcpLimits` entry names an MCPServer that does not exist | `RefNotFound` | Harm |
