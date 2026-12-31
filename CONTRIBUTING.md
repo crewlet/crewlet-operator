@@ -406,18 +406,19 @@ bucket's filtered walk (`(*FleetStore).eachUnder` in
 `internal/coord/kv/fleet.go`, `eachEntryUnder`, `eachEntryUnderAny` and
 `newLeaderReader` in `internal/coord/kv/walk.go`), and the passes a certified
 listing makes, with its read by key of what the last did not deliver
-(`listUnder`, `answerUnder`, `passesMost`, `indexUnder`, `certify`,
+(`listUnder`, `answerUnder`, `indexUnder`, `certify`,
 `(*leaderReader).each`, `atOnce`, `(*leaderReader).proven`,
-`(*leaderReader).leaderFor` and `(*leaderReader).timed` in the same file). How
+`(*leaderReader).leaderFor` and `(*leaderReader).timed` in the same file;
+`(*Leader).Passes` and `PassesMost` in `internal/jsapi/passes.go`). How
 long a pass takes rests on its consumer's create and on each wait for its next word
 (`settledBucket.passUnder` and `settledBucket.passOf` in
 `internal/coord/kv/leaderpass.go`; `(*Leader).IndexAndNewest`,
 `(*Leader).Newest`, `(*Leader).over`, `(*Leader).pass`,
-`deliveries`, `beat`, `waited` and `passBeat` in
+`deliveries`, `word`, `beat`, `waited` and `passBeat` in
 `internal/jsapi/newest.go`; `openInbox` in `internal/jsapi/every.go`;
 `OwnTerm` and `AskTerm` in
-`internal/jsprovision/jsprovision.go`; `passIdle` in `walk.go`; and
-`settledBucket.quietUnder` and `settledBucket.quiet` in
+`internal/jsprovision/jsprovision.go`; `PassIdle` and `PassQuiet` in `passes.go`; and
+`settledBucket.passQuiet` and `settledBucket.quiet` in
 `internal/coord/kv/settle.go` with the key classes `quiet` and `leaderFor`
 read there: `holding.of`, `holding.most`, the classes and each bucket's
 holding). So a request added below that listing fails it too.

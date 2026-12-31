@@ -196,7 +196,7 @@ const (
 	dataPodStateLogs = 14
 	// dataPodJoinSeconds is the join's reads of where the fleet stands: a
 	// listing of the nodes' positions (140 s: three passes at most, the
-	// engine's passesMost, each 45 s: 5 for its key index, one page of the
+	// engine's PassesMost, each 45 s: 5 for its key index, one page of the
 	// bucket's subjects, 30 for its consumer, asked for once on a lone member
 	// (jsprovision.OwnTerm, at AskTerm), and 5 for each next word from it, of
 	// which a listing of one row waits for two, the row and what shows that the
