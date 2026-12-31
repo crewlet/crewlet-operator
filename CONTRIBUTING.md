@@ -305,10 +305,11 @@ member refuses for want of a leader is asked further inside the same bounds
 (`heard` in `internal/jsapi/every.go`). A read of a state log's state is held
 to the thirty seconds of its timing's `Lookup` (`(*DomainLog).stateInfo` and
 `(*Leader).Info`, with the queue's timing, `(*Queue).provisioning` and
-`Clustered.Timing`), as is one of what a stream is set to (`SettingsOf` in
-`internal/jsapi/settings.go`, through `ReadWith`), which one just made is asked
-for inside the read-back window instead (`SettledSettings`), and a read of a
-log's record (`(*Leader).Read` in
+`Clustered.Timing`), as is a start's, which takes a member's word while the log
+has no leader (`(*DomainLog).AnyStats`, `(*Leader).AnyInfo`), and one of what a
+stream is set to (`SettingsOf` in `internal/jsapi/settings.go`, through
+`ReadWith` and `byAnyone`), which one just made is asked for inside the
+read-back window instead (`SettledSettings`), and a read of a log's record (`(*Leader).Read` in
 `internal/jsapi/leader.go`) to that and the time its reply takes to arrive
 (`Timing.Arriving` in `internal/jsprovision/jsprovision.go`),
 both of which a boot's read waits out, its context having no deadline. The

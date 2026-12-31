@@ -1553,27 +1553,6 @@ const (
 	// sandbox runs alone, inside the coordination buckets' window. No step a window counts
 	// waits for a watch now, so how a watch is made is read here no more.
 	leadersCopyRead = "v0.1.1-0.20261229131254-6dc3b8d37de1"
-	// unreadRowRead is the engine of crewlet/crewlet#3904's first change, read on its
-	// branch (c3ff7fe8f0), where a node starts beside a row of the fleet's positions that
-	// it can't read, which ended the start before:
-	//   - replayable lists the positions once, as it did, and takes the rows that read.
-	//     For another node's row that can't be read it asks each log whether that node was
-	//     readmitted since this one last read it, if ever, and goes by where it stood then.
-	//     It still takes what age may have removed from the read of each log's
-	//     checkpoint it made anyway (crewlet/crewlet#3485).
-	//   - fleetGenerations asks a log more only beside a row that can't be read: its
-	//     stats, and who opened its generations. Whether this node may go past another
-	//     node ahead it asks as it did (crewlet/crewlet#3729), and a lone data node
-	//     has no other to ask about.
-	//   - A log's stats also say when its last record was stored, from the one answer
-	//     they read, as they say how old its first is (crewlet/crewlet#3147). Verifying
-	//     a checkpoint of the usage log can still read the trim's row too, and that is not
-	//     the log started last, the one whose verification dataPodBootSeconds counts.
-	//   - startStateLog reads what the node's own database keeps of the others' rows, before
-	//     it joins, and asks nobody for it.
-	// dataPodJoinSeconds says why what is asked beside such a row is not counted. So no
-	// window moves.
-	unreadRowRead = "v0.1.1-0.20261229144553-c3ff7fe8f092"
 	// everyLogAtOnceRead is the engine of crewlet/crewlet#4052, read on its branch
 	// (56a44269bd), where a member that wrongly knows no leader of a stream no longer
 	// answers for it, and one log's silence no longer holds the others up:
@@ -1670,11 +1649,6 @@ const (
 	// own, and start hands it to each log's runner. Only the running loop asks for it,
 	// never a start, so no bound moves.
 	keysLookedForRead = "v0.1.1-0.20261231043212-5dfc32c36fa6"
-	// wholeLogRead is crewlet/crewlet#4492's engine, read on main (cc13097825), where a change
-	// to people is decided on all that their log holds, whose end a barrier proves. A log's
-	// start makes what appends those before its publisher, where it made it with its
-	// reader. That asks nothing of the broker, so no bound moves.
-	wholeLogRead = "v0.1.1-0.20261231143801-cc1309782517"
 	// wholeCopiesRead is crewlet/crewlet#4305's engine, read on main (7b4911e631), where a member
 	// of a broker cluster keeps the blocks of each stream's copy as it was when all copies
 	// were last whole, and removes them as its volume fills:
@@ -1718,6 +1692,18 @@ const (
 	//     buckets' own ceiling, which the windows count whole.
 	// So no boot window moves.
 	onePassRead = "v0.1.1-0.20261231113621-cfa1e0656662"
+	// heardLeaderRead is crewlet/crewlet#4506's engine, read on main (299440b033), where nothing is taken
+	// for the present that a leader says which was replaced and hasn't heard:
+	//   - A stream's info of such a leader is asked past ((*Leader).Info, answerTo,
+	//     LookupStreamWith), inside the bound that each read had.
+	//   - A start and the join's reads of a log's stats take a member's word while the log
+	//     has no leader (AnyStats, (*Leader).AnyInfo), which can only end them sooner. What
+	//     such a start could not hold against the log it leaves to the heartbeat, and the
+	//     applier waits for that. So it makes fewer reads than one that heard a leader,
+	//     whom the windows count, and no start waits for the applier.
+	//   - Settings are changed by what the leader said right before, as they were (change).
+	// So no boot window moves.
+	heardLeaderRead = "v0.1.1-0.20261231213221-299440b0330d"
 	// damagedFloorRead is crewlet/crewlet#4509's engine, read on main (b41f4587ad), where a node
 	// starts beside a trim floor that is damaged:
 	//   - The join asks who opened that log's generations, as it does where a node's row can't be
@@ -2142,9 +2128,10 @@ var bootWindows = []string{
 // value, it reads only inside the coordination buckets' window. A read of a
 // log's state is held to Lookup itself ((*DomainLog).stateInfo and
 // (*Leader).Info, with the queue's timing, (*Queue).provisioning and
-// Clustered.Timing), as is one of what a stream is set to (SettingsOf and
-// ReadWith), and a read of a log's record
-// Lookup and the time its reply takes to arrive (Timing.Crossing), both of
+// Clustered.Timing), as is one that a start makes of a log ((*DomainLog).AnyStats,
+// (*Leader).AnyInfo), and one of what a stream is set to (SettingsOf and
+// ReadWith), and a read of a log's record Lookup and the time its reply takes
+// to arrive (Timing.Crossing), both of
 // which a boot's read waits out, its context having no deadline. That
 // arrival is counted for the largest message its stream stores, whose size is
 // fixed when the log is opened ((*Leader).Timed, (*Queue).largestMessage): its
@@ -3643,17 +3630,18 @@ var mirrored = []mirror{
 		file: jsapiNewestGo, name: "(*Leader).pass",
 		against: bootWindows,
 		decides: "a pass's consumer is asked for once and waited for within the pass's Term",
-		digest:  "0d5a4949312614ece1e29b00b17e3ef4e6dafbec0b3238d57a0d18946f6253a9",
-		read:    everyLogAtOnceRead,
+		digest:  "e4da6836c97f04568e8ac5de06e8503c3840a285a338d4ac0192f81de269bd21",
+		read:    heardLeaderRead,
 	},
 	{
 		file: jsapiNewestGo, name: "deliveries",
 		against: bootWindows,
 		decides: "a pass ends with the last message its consumer had pending as it was made, once one of them or a " +
 			"heartbeat has shown that the copy reaches the index's last revision: so a pass over one row, which nothing " +
-			"holds back, waits for two words at most, the row and the newest message or a heartbeat",
-		digest: "c20a8318d967c70d126067971914d95642bed7e08dd10e5874a269286d9b7fc6",
-		read:   onePassRead,
+			"holds back, waits for two words at most, the row and the newest message or a heartbeat; one that looks for a " +
+			"single message, as no listing does, ends with it",
+		digest: "5cfff67d4332edc58329a86c08248d11569848730de6c6330a27362d44126970",
+		read:   heardLeaderRead,
 	},
 	{
 		file: jsapiNewestGo, name: "word",
@@ -4028,12 +4016,12 @@ var mirrored = []mirror{
 		file: stateLogGo, name: "(*stateLog).replayable",
 		against: bootWindows,
 		decides: "the join lists the fleet's positions, goes by those that read, asks each log for a readmission of " +
-			"another node whose row can't be read, and reads every log's trim floor at once, then reads each log's stats " +
-			"and judges its floor, a damaged one as one that says nothing, and what the trim removed, " +
-			"from that one read, and, where a log cannot replay, asks " +
-			"every log at once what the node's rows hold that it lost (undecided)",
-		digest: "f933d208ec78157c49eb6a0ef17d5cbf41d99122737079d660226ed6434da2fb",
-		read:   damagedFloorRead,
+			"another node whose row can't be read, and reads every log's trim floor at once, then reads each log's stats, " +
+			"by a member's word at a start whose log has no leader, and judges its floor, a damaged one as one that says " +
+			"nothing, and what the trim removed, from that one read, and, where a log cannot replay, asks every log at " +
+			"once what the node's rows hold that it lost (undecided)",
+		digest: "aa7c18748ba92a752cd6913d5067d32f09ee30f0959c462d1c472d19baedc27f",
+		read:   heardLeaderRead,
 	},
 	{
 		file: "internal/engine/adoptundecided.go", name: "askEveryLog",
@@ -4053,11 +4041,13 @@ var mirrored = []mirror{
 	{
 		file: stateLogGo, name: "(*stateLog).start",
 		against: bootWindows,
-		decides: "a log's start reads its stats, hands the runner the stream its rows are on and, on the usage log, " +
-			"the read of what the trim removed and the keeping of what the log lost, judges whether the log " +
-			"lost what the node had read, attaches its consumer and verifies its checkpoint",
-		digest: "a87173515edb26c8a845ef154f0bbee19d42c5572df6a5d652d5ec65e030e059",
-		read:   wholeLogRead,
+		decides: "a log's start reads its stats (AnyStats), hands the runner the stream its rows are on and, on the usage log, " +
+			"the read of what the trim removed and the keeping of what the log lost, attaches its consumer, and, only where " +
+			"a leader gave the stats, judges whether the log lost what the node had read and verifies its checkpoint; else " +
+			"it writes down in the node's own database what it couldn't read of that (asksUnheard), and the applier waits " +
+			"for the heartbeat that judges both, which no start waits for",
+		digest: "3bf99d690bd072d018bdfdf450738ce21e87cb92dacf6d96a571115a3314e1f8",
+		read:   heardLeaderRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).startLog",
@@ -4730,17 +4720,16 @@ var mirrored = []mirror{
 		file: jsapiListingGo, name: "(*Leader).Info",
 		against: bootWindows,
 		decides: "a stream's info is one leader request at the read term (askTimed), so it ends by its caller's deadline " +
-			"and the lookup ceiling",
-		digest: "235ed10e80b09036aca709b46cacb19779d5bdae50e26f6dd228c5c06957567f",
-		read:   everyLogAtOnceRead,
+			"and the lookup ceiling; the answer of a leader out of touch with its group is asked past inside them",
+		digest: "8c32a00336fc7042dfdf7def6f16d01149c8c59d86638166282339ee78bc14cc",
+		read:   heardLeaderRead,
 	},
 	{
-		file: jsapiListingGo, name: "lookup",
+		file: jsapiListingGo, name: "LookupStreamWith",
 		against: bootWindows,
-		decides: "a stream's info asked for without a reader of it is a read through ReadWith, bounded by the timing's " +
-			"Lookup",
-		digest: "3a75181dbb3d4ed52ff3d0a9ee1d8255e36b3badc788fcb137bf0e3d62c806fa",
-		read:   everyLogAtOnceRead,
+		decides: "a stream's info asked for without a reader of it is a read through ReadWith, bounded by the timing's Lookup",
+		digest:  "6da5a315376c3f9f172eca49dac1e66ec06970f675fbd8780c70b3acdaf2f4d5",
+		read:    heardLeaderRead,
 	},
 	{
 		file: jsapiListingGo, name: "page",
@@ -4770,16 +4759,16 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a page of a stream's subjects is one read of its info, asked as answerTo asks it, where the answer " +
 			"of a leader out of touch with its group is asked for again inside the same bound",
-		digest: "3001873a7e17a58b365fcf2cfb8dfd8d36def83edf99002a01a67c646aa93ded",
-		read:   leadersCopyRead,
+		digest: "ec3f7f1ab86a29be229f97fa97c7c313b327ca7e21f7f402ba596349d28728fd",
+		read:   heardLeaderRead,
 	},
 	{
 		file: jsapiListingGo, name: "(*Leader).answerTo",
 		against: bootWindows,
 		decides: "a read of a stream's info, asked as askTimed asks it, is held to the reader's bound, the client's " +
 			"DefaultTimeout, whatever its caller reads the answer by",
-		digest: "d387e42a900c1e8e4da374a69f15221258d563b6139c085efc74b7128e8141a4",
-		read:   leadersCopyRead,
+		digest: "ebd089158cbb6a1a7f952588ae415a45cd516237d00e552dd1f4068df8df743f",
+		read:   heardLeaderRead,
 	},
 	{
 		file: hedgeGo, name: "ReadWith",
@@ -4815,8 +4804,16 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a log's stats are one read of its state, its first record's age and its last one's instant " +
 			"with it, on its caller's context",
-		digest: "463352ee6457e69094988e58fe5d7c538b069dcd4cff413eef2ab1dbf9d4ab18",
-		read:   unreadRowRead,
+		digest: "84cac4d3cedcba7fbd25cc00c556a7b3127aedd3e3ce3bc270e5f5e630b0845f",
+		read:   heardLeaderRead,
+	},
+	{
+		file: domainLogGo, name: "(*DomainLog).AnyStats",
+		against: bootWindows,
+		decides: "a log's stats at its start are one read of its stream's info, by its leader or by a member while it has none " +
+			"((*Leader).AnyInfo), at the queue's timing",
+		digest: "134c9baf2fd665b5a33118e10ac7d5fcc970cc96c228db75a24ff171135c6001",
+		read:   heardLeaderRead,
 	},
 	{
 		file: domainLogGo, name: "(*DomainLog).stateInfo",
@@ -5243,18 +5240,40 @@ var mirrored = []mirror{
 	{
 		file: jsapiSettingsGo, name: "settings",
 		against: bootWindows,
-		decides: "what a stream is set to is asked of its leader, and a member that names none has its word taken once " +
+		decides: "what a stream is set to is asked of its leader or a member (byAnyone), its words taken in the timing's " +
+			"Lookup or, for one just made, its ReadBack",
+		digest: "d66df8c9394c33bf03eca65ea19f392bf4fe7fffa2a5d2def8fa611b5fae2542",
+		read:   heardLeaderRead,
+	},
+	{
+		file: jsapiSettingsGo, name: "byAnyone",
+		against: bootWindows,
+		decides: "a question about a stream is asked of its leader, and a member that names none has its word taken once " +
 			"the leader had its time to answer after it: a member's word can only end a question sooner",
-		digest: "edcfa5c5a62adda20e0315c14284752ee9826956dcfe78bb760b019daf2b983c",
-		read:   everyLogAtOnceRead,
+		digest: "85295cc85b7879f3decb3d15da961f67110ddd460718191f0282ff28ee99cae6",
+		read:   heardLeaderRead,
+	},
+	{
+		file: jsapiSettingsGo, name: "(*Leader).AnyInfo",
+		against: bootWindows,
+		decides: "a stream's info by anybody's word (byAnyone) is a read through ReadWith, bounded by the timing's Lookup",
+		digest:  "48def9954e611bb0e0c857919cd044d89cec4340e0a155d12da5fd3795326efb",
+		read:    heardLeaderRead,
 	},
 	{
 		file: jsapiSettingsGo, name: "ChangeSettings",
 		against: bootWindows,
-		decides: "a stream's settings are read from its leader first (lookup), under the timing's Lookup, and then " +
+		decides: "a stream's settings are changed as change does, asked for again as Timing.Place asks, inside its Budget",
+		digest:  "d8add241acf333d2bb4b03aa6852877b1c05c132f33d34da73b1d65d1b7cd916",
+		read:    heardLeaderRead,
+	},
+	{
+		file: jsapiSettingsGo, name: "change",
+		against: bootWindows,
+		decides: "a stream's settings are read from its leader first (LookupStreamWith), under the timing's Lookup, and then " +
 			"changed under its Budget, every further read inside that",
-		digest: "879687ab1a6e623c5f72c5cf6bec538ed69c285890678efbc2b6acba66750ef3",
-		read:   everyLogAtOnceRead,
+		digest: "0c8c9a39170a4c52e5dd9aa3238d6f9cc6f9eb2befc1c16b4c5e65bbc7309466",
+		read:   heardLeaderRead,
 	},
 	{
 		file: natsObjGo, name: "createBucket",
@@ -5271,8 +5290,8 @@ var mirrored = []mirror{
 			"and 185 on a seat pod, inside the 100 and 190 counted. One whose lookup nobody answered for its whole 30 s, " +
 			"whose create then found the name taken, and whose bucket has no ceiling would do both; it is not counted, " +
 			"since every create of the engine's gives the bucket a ceiling",
-		digest: "c6c852bfb127795ad11b20e6fc4accfc7ae9c0a06ebff93754560ad92f594b04",
-		read:   everyLogAtOnceRead,
+		digest: "622e1b119ece82b9b693f70ee54aaa3b821f42f50f51a9cce6bc4bce1b58ac25",
+		read:   heardLeaderRead,
 	},
 	{
 		file: "internal/seataccess/seataccess.go", name: "Lanes",
