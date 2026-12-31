@@ -277,7 +277,7 @@ type SecretInfo struct {
 	// document resolves through.
 	Name string
 
-	// KeyID is the keyring key the value is sealed under.
+	// KeyID is the company's own key that the value is sealed under.
 	KeyID string
 
 	// UpdatedAt is when the value was last written.

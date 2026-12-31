@@ -903,7 +903,7 @@ func bootstrapRefusal(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.Eng
 		return crewletaiv1alpha1.ReasonKeyringInvalid,
 			fmt.Sprintf("Secret %s/%s is not a keyring the engine can use: %s. The operator never rewrites a keyring, since the "+
 				"engine's sealed data opens only with its keys: repair the Secret, setting the annotation %s to the id of the key "+
-				"that seals new writes.", keyring.Namespace, keyring.Name, err, KeyringActiveKeyAnnotation), true
+				"that the company's pods show each other.", keyring.Namespace, keyring.Name, err, KeyringActiveKeyAnnotation), true
 	}
 	return "", "", false
 }

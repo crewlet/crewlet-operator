@@ -89,10 +89,13 @@ const (
 	//     cross the link;
 	//   - 5: the look for what the node's earlier processes left on the
 	//     broker's streams (leftConsumersBound);
+	//   - 300: the company's own keys, read across the link in a window of
+	//     their own (clusterSequenceBudget), which every request among them
+	//     ends by;
 	//   - 90: the fleet's record of where the company's files are
 	//     (agreeObjects): a read of it, then, where nobody has written it
 	//     yet, a create of at most eight rounds of a settled update and a
-	//     leader read (createKey), and another read where a node came
+	//     read of its key (createKey), and another read where a node came
 	//     first, each at the request term, 5 s (jsapi.RequestTerm). It runs
 	//     on the boot's own context, under no window, and a leaf reaches
 	//     the coordination buckets across its link, so each update also
@@ -115,7 +118,7 @@ const (
 	// s3ObjectsSeconds). Nothing on a seat pod's boot waits on what the
 	// company configures or grows with what it holds: the engine lists the
 	// company's secrets after /health answers 200.
-	seatPodBootSeconds = 60 + 61 + 300 + 60 + 60 + 61 + 300 + 5 + 90 + 61 + 30 + 25
+	seatPodBootSeconds = 60 + 61 + 300 + 60 + 60 + 61 + 300 + 5 + 300 + 90 + 61 + 30 + 25
 	// seatPodRecordSeconds is what the leaf's link adds to the writing of the
 	// record of where the company's files are (90 s above). Each of
 	// createKey's eight writes is given three crossings of the record, one

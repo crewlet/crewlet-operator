@@ -1808,15 +1808,16 @@ func (run *configRun) engineRetry(err error) time.Duration {
 // without a seal: a whole document, which reads nothing from it and replaces
 // it, and which converge sends under the Enforce policy. It is reported as
 // what blocks the document, in the engine's words, with what restores the
-// revision or replaces it: a key the revision is sealed under is one of the
-// keyring Secret's, which the operator renders into every pod and never
-// rewrites, so a key gone from it is put back there, from the backup kept with
-// the data volumes, and a key the fleet sealed under that the data pod lacks
-// is one it takes when it restarts with the Secret; a seal the engine's build
-// does not read is most likely a newer build's, which the data pods run
-// again, since no write replaces a document somebody sealed; and a revision
-// without a seal no key opens, and a whole document replaces it: the rendered
-// one under Enforce (unsealedRemedy).
+// revision or replaces it: one of the company's own keys that the engine lacks
+// is one that nothing in its keyring opens, and its log names the key that
+// would. The keyring is a Secret's, which the operator renders into every pod
+// and never rewrites, so a key gone from it is put back there, from the backup
+// kept with the data volumes, and one it gained after the data pod started is
+// one the pod takes when it restarts; a seal the engine's build does not read
+// is most likely a newer build's, which the data pods run again, since no
+// write replaces a document somebody sealed; and a revision without a seal no
+// key opens, and a whole document replaces it: the rendered one under Enforce
+// (unsealedRemedy).
 func (run *configRun) revisionUnreadable(err error) bool {
 	var apiErr *engine.APIError
 	if !errors.Is(err, engine.ErrRevisionUnreadable) || !errors.As(err, &apiErr) {
@@ -1855,13 +1856,13 @@ func (run *configRun) revisionUnreadable(err error) bool {
 			keyringSecretName(run.company), class)
 	case "unreadable_fleet_revision":
 		remedy = fmt.Sprintf("Every pod of the company has its keyring from Secret %s: a data pod that has not "+
-			"restarted since the Secret gained the key the fleet sealed %s under takes it when it restarts, and a key "+
+			"restarted since the Secret gained the key that the warning names takes it when it restarts, and a key "+
 			"gone from the Secret is put back in it from the backup kept with the data volumes.",
-			keyringSecretName(run.company), revision)
+			keyringSecretName(run.company))
 	default:
-		remedy = fmt.Sprintf("The keyring is Secret %s, which the operator never rewrites: put the key %s is sealed "+
-			"under back in it from the backup kept with the data volumes, and the data pods restart with it.",
-			keyringSecretName(run.company), revision)
+		remedy = fmt.Sprintf("The keyring is Secret %s, which the operator never rewrites: put the key that the "+
+			"warning names back in it from the backup kept with the data volumes, and the data pods restart with it.",
+			keyringSecretName(run.company))
 	}
 	run.blockAndTell(crewletaiv1alpha1.ReasonRevisionUnreadable, "ReadConfig",
 		ended(fmt.Sprintf("%s: %s", said, err))+" "+remedy)

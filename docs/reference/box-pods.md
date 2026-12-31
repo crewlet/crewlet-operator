@@ -304,7 +304,7 @@ may refuse more.
 | label `app.kubernetes.io/managed-by` | pod | `crewlet` |
 | label `app.kubernetes.io/component` | pod | `box` |
 | label `crewlet.ai/box-owner` | pod | a label-safe digest of the engine node that drives the box |
-| label `crewlet.ai/box-for` | pod | `run`, `check`, `question` for an answer of Ask Crewlet's, or `try` for a try of port 25 alone |
+| label `crewlet.ai/box-for` | pod | `run`, `check`, `question` for an answer of Ask Crewlet's, or `try` for a look at what the first two reach |
 | annotation `crewlet.ai/box-owner` | pod | the node's own name |
 | annotation `crewlet.ai/box-turn` | pod | the run's turn, for a run |
 | annotation `crewlet.ai/box-check` | pod | the check attempt, for a check |

@@ -79,7 +79,7 @@ with your last change yet.
 | | False | `PreflightFailed` | That image refused the configuration; the message has what it said. The pods keep what they run until the class's `spec.engine.settings` or `spec.email`, the configuration or the image changes. An image that refuses the role `mail` is of an engine from before email ([Offering Email to Companies](offering-email.md#what-it-needs)). |
 | | False | `DowngradeRefused` | The image asked for is an older version than the data was last written by; the engine migrates forward only. The pod keeps the newer image; every other change still applies. |
 | | False | `VersionOverrideNotAllowed` | `spec.runtime.version` is set and the class's `engine.allowVersionOverride` is not. |
-| | False | `KeyringInvalid` | The `<company>-keyring` Secret is not a keyring the engine can open. The operator never rewrites it: repair it from a backup, keeping the key ids, and set `crewlet.ai/active-key-id` to the key that seals new writes. The pod is held as it is. |
+| | False | `KeyringInvalid` | The `<company>-keyring` Secret is not a keyring the engine can open. The operator never rewrites it: repair it from a backup, keeping the key ids, and set `crewlet.ai/active-key-id` to the active one. The pod is held as it is. |
 | | False | `KeyringUnavailable` | The class keeps keyrings in Vault (`spec.keyring.source: Vault`) and Vault refused or did not answer the operator's request for the company's wrapped keyring. The message names the role and mount: check that Vault is reachable from the operator, that `operatorRole` exists for the company and binds the operator's service account with audience `vault`, and that its policy allows `datakey/wrapped` on the transit key. The operator asks again after 5 seconds, twice as late each time up to 5 minutes; the pod is held as it is. |
 | | False | `KeyringNamesRefused` | The class keeps keyrings in Vault, and a role or transit key name of its `spec.keyring.vault`, expanded for this Company, is longer than the 255 characters Crewlet takes. The message names the field: shorten the template, or the Company's name or namespace. Nothing is asked of Vault; the pod is held as it is. |
 | | False | `KeyringMissing` | The `<company>-keyring` Secret is gone while the company's data StatefulSet or volume claims exist. A new keyring could not open the data, so none is generated. Restore the Secret from a backup, with its `crewlet.ai/active-key-id` annotation; or, to discard the data, delete the data volume claims, after which a new keyring is generated. The pod is held as it is. |
@@ -325,7 +325,7 @@ kubectl logs acme-data-0 -n acme | grep -E 'api_bound|engine_recovered|api_liste
 - **The pod restarts, its events saying `Startup probe failed`, and the
   previous log has no `engine_recovered` line**: the recovery of what the
   volume holds took longer than the startup probe allows, and every restart
-  starts it again. The window is 2,108 seconds plus six seconds per GiB of
+  starts it again. The window is 2,228 seconds plus six seconds per GiB of
   the volume; a disk that reads slower than that needs a longer one. Set the
   class's `data.startupSeconds` (up to a day), which rolls the data pods once,
   and let the next boot finish. A broker that does not answer is not this case:
@@ -341,14 +341,13 @@ kubectl logs acme-data-0 -n acme | grep -E 'api_bound|engine_recovered|api_liste
   starting.
   A tool server that never answers is its MCPServer's to fix
   ([A tool server does not start](#a-tool-server-does-not-start)).
-- **The pod restarts after its log has `engine_recovered`, and the previous
-  log ends on `the secret store holds a value this node cannot open`**,
-  naming the secret: a key was removed from `<company>-keyring` before what
-  it sealed was sealed again under another. No engine of the company starts
-  while its secret store holds a value its keyring cannot open, so its seat
-  pods restart the same way, and no restart changes the answer. Put the key
-  back in the Secret, keeping its id; the data pod rolls onto it and starts,
-  and the seat pods follow it
+- **The pod restarts, and the previous log ends on
+  `no key in this node's file opens one of the fleet's`**, naming the key it
+  needs: that key was removed from `<company>-keyring` before the data pod had
+  started with the new one beside it. No engine starts without opening the
+  company's own keys, so its seat pods restart the same way, and no restart
+  changes the answer. Put the key back in the Secret, keeping its id; the
+  data pod rolls onto it and starts, and the seat pods follow it
   ([The engine's own Secrets](credentials.md#the-engines-own-secrets)).
 - **The pod restarts, and the previous log refuses a setting of its
   `crewlet.yaml` by name**: `"external_url" isn't a setting. Check the
@@ -428,8 +427,8 @@ every data pod is ready on it, so this follows an edit of `<company>-keyring`
 that removed the key the seat pods presented: the data pods rolled onto a
 keyring without it, and each seat pod is refused until it rolls onto the new
 keyring after them. A key added and made active in one edit does not cause
-it. The data pods do not boot at all while the secret store holds a value
-sealed under the removed key
+it. The data pods do not boot at all where the key was removed before they
+had started with the new one beside it
 ([The engine's own Secrets](credentials.md#the-engines-own-secrets)).
 
 In a cluster with a service mesh, a seat pod that makes no link may have its
@@ -647,28 +646,29 @@ something a person set up. Or keep the seat: restore its Seat as a Human seat.
 fleet's revision of the company document. The engine refuses every read of the
 document with `409`, and every write built from it too; it keeps running what
 it applied, and shows no document until it can open that revision. No wait
-changes that. A revision that is sealed, under a key the keyring lacks or in a
-form the engine's build does not read, is somebody's document, which no write
+changes that. A revision that is sealed, under a key the engine lacks or in a
+form its build does not read, is somebody's document, which no write
 replaces, since that would discard it unread: nothing the operator sends opens
 it, so the operator writes nothing and does not ask again every ten seconds.
 It looks again when the data pods restart, and every five minutes besides. The
 message names the revision, quotes the engine's account and its remedy, and
 says which of five it is:
 
-- `unreadable_revision`: the revision is sealed under a key the data pod's
-  keyring does not hold. The keyring is the Secret `<company>-keyring`, which
-  the operator generates once and never rewrites, so a key gone from it was
-  taken out by somebody else, or the Secret was restored from an older backup
-  than the volumes. Put the key back in that Secret from the backup kept
-  with the volumes, with its `crewlet.ai/active-key-id` annotation as it was:
-  the data pods restart with it, and their restart runs the reconcile again.
-- `unreadable_fleet_revision`: the revision the fleet's activation pointer
-  names is sealed under a key the data pod's keyring was never given.
-  Every pod of the company has its keyring from `<company>-keyring`, so the
-  data pod lacks a key the Secret gained after it started, and takes it when
-  it restarts (the pods roll on their own once the operator sees the
-  change), or a pod that held the key sealed a revision under it and the key
-  has since gone from the Secret: put it back as above.
+- `unreadable_revision`: the revision is sealed under one of the company's own
+  keys that nothing in the data pod's keyring opens. The data pod's log says
+  in its warning `fleet_key_shut` which key would. The keyring is the Secret
+  `<company>-keyring`, which the operator generates once and never rewrites,
+  so a key gone from it was taken out by somebody else, or the Secret was
+  restored from an older backup than the volumes. Put the key back in that
+  Secret from the backup kept with the volumes, with its
+  `crewlet.ai/active-key-id` annotation as it was: the data pods restart with
+  it, and their restart runs the reconcile again.
+- `unreadable_fleet_revision`: the same of the revision the fleet's activation
+  pointer names. Every pod of the company has its keyring from
+  `<company>-keyring`, so the data pod lacks a key the Secret gained after it
+  started, and takes it when it restarts (the pods roll on their own once the
+  operator sees the change), or a key that another pod started with has since
+  gone from the Secret: put it back as above.
 - `unknown_seal_revision`: the revision, the data pod's own copy or the one
   the fleet's activation pointer names, is sealed in a form the engine's
   build does not read, most likely by a newer build of Crewlet than the data
@@ -715,7 +715,7 @@ To see which keys the keyring holds without printing them:
 ```bash
 kubectl get secret acme-keyring -n acme -o go-template='{{range $k, $v := .data}}{{$k}}{{"\n"}}{{end}}'
 kubectl get events -n acme --field-selector involvedObject.name=acme,reason=RevisionUnreadable
-kubectl logs acme-data-0 -n acme | grep config_revision_unreadable | tail
+kubectl logs acme-data-0 -n acme | grep -e config_revision_unreadable -e fleet_key_shut | tail
 ```
 
 ## The document is too large

@@ -57,8 +57,8 @@ A revision the engine stores without a seal, which no engine reads, is
 replaced the same way, without a comparison: nobody can read it, and a whole
 document is what replaces it. The operator reports `ConfigApplied=True Applied`
 naming the revision it replaced, with a Warning `RevisionUnreadable` event. A
-revision the engine cannot open because it is sealed, under a key its keyring
-lacks or in a form its build does not read, is never written over; see
+revision the engine cannot open because it is sealed, under a key it lacks
+or in a form its build does not read, is never written over; see
 [The engine cannot open its company document](troubleshooting.md#the-engine-cannot-open-its-company-document).
 
 ## Observe
