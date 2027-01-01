@@ -1543,7 +1543,7 @@ func TestHealthReadsThePosture(t *testing.T) {
 
 // TestFleetReadsNodesAndSeatLeases pins the read of /fleet as the engine
 // writes it: each node's roles, broker, labels and apply record, which node
-// holds each seat since when, and the handles of the seats no node may run.
+// holds each seat since when, and the seats no node takes, each with why.
 // The data node's record names the revision it would start on apart from the
 // one it runs, as the engine's does while its write of the first is being
 // retried; the seat node's names none, as a scratch store's never does.
@@ -1573,7 +1573,11 @@ func TestFleetReadsNodesAndSeatLeases(t *testing.T) {
      "owner": "nimbus-seats-general-0:11aa", "epoch": 1, "expires_in": 40, "acquired_at": ""}
   ],
   "duties": [{"duty": "maintenance", "node": "nimbus-data-0", "expires_in": 41}],
-  "unplaceable": [{"handle": "cy", "placement": {"Node": "", "Labels": {"crewlet.ai/seat": "cy"}}}],
+  "unplaceable": [
+    {"handle": "cy", "placement": {"Node": "", "Labels": {"crewlet.ai/seat": "cy"}}},
+    {"handle": "ed", "placement": {}, "waits_for": "nimbus-data-1",
+     "missing": [{"node": "nimbus-data-0", "lacks": [{"kind": "program", "name": "claude"}, {"kind": "cell", "name": "kubernetes"}]}]}
+  ],
   "unmanned_roles": [],
   "this_node": "nimbus-seats-general-0",
   "target_epoch": 7,
@@ -1615,8 +1619,21 @@ func TestFleetReadsNodesAndSeatLeases(t *testing.T) {
 	if _, ok := got.Holder("dee", ""); ok {
 		t.Error("Holder(dee) without its id found a lease named by an id")
 	}
-	if _, ok := got.Holder("cy", ""); ok || !slices.Equal(got.Unplaceable, []string{"cy"}) {
-		t.Errorf("cy: held %t, unplaceable %v; want held by nobody and unplaceable", ok, got.Unplaceable)
+	if _, ok := got.Holder("cy", ""); ok {
+		t.Error("cy is held, and the fleet lists no lease of it")
+	}
+	for handle, want := range map[string]engine.UnplaceableSeat{
+		"cy": {Handle: "cy"},
+		"ed": {Handle: "ed", WaitsFor: "nimbus-data-1", Missing: []engine.NodeLacks{{Node: "nimbus-data-0", Lacks: []engine.MachineThing{
+			{Kind: engine.MachineProgram, Name: "claude"}, {Kind: engine.MachineCell, Name: "kubernetes"},
+		}}}},
+	} {
+		if seat, ok := got.Unplaced(handle); !ok || !reflect.DeepEqual(seat, want) {
+			t.Errorf("Unplaced(%s) = %+v, %t, want %+v", handle, seat, ok, want)
+		}
+	}
+	if seat, ok := got.Unplaced("ana"); ok {
+		t.Errorf("Unplaced(ana) = %+v, want none: a node holds it", seat)
 	}
 	// The answering node's own record, failed: it attempted r7 and runs r6,
 	// the revision before it, still, and starts on nothing.

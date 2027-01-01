@@ -257,7 +257,7 @@ conditions. `kubectl get engineclasses` shows it.
 | | False | `SecretNotFound` | The Secret, or its key, does not exist. |
 | | Unknown | `CredentialsWaiting` | The engine does not run the revision that connects the seat yet, or could not be asked; the message says which. |
 | `Ready` (agent Seat) | True | `LeaseHeld` | An engine pod holds the seat and runs it; `status.placement.node` names the pod. The message says so when the pod is not one of the seat's StatefulSet yet: the engine moves it there once it runs the revision that places it. It names the provider and the harness the seat's executor runs on, the pod its box is on, the providers a launch falls back to, and any in its chain that never run it. |
-| | False | `Unplaced` | No engine pod holds the seat; its messages wait. The message says why: the seat is not in the revision the engine runs yet (see `Applied`); its pool runs no pod (see the Company's `SeatsPlaced`, and [A seat runs nowhere](#a-seat-runs-nowhere)); or a pod that may run it is up and the engine has not claimed it yet, which takes seconds. |
+| | False | `Unplaced` | No engine pod holds the seat; its messages wait. The message says why: the seat is not in the revision the engine runs yet (see `Applied`); its pool runs no pod (see the Company's `SeatsPlaced`, and [A seat runs nowhere](#a-seat-runs-nowhere)); its pool's pods are without something its runs need, most often its harness; or a pod that may run it is up and the engine has not claimed it yet, which takes seconds. |
 | | False | `PoolNotFound` | No engine pod holds the seat, and none can: its pool is not one the Company declares, so no pod carries the label it is pinned to (see `ResolvedRefs`). |
 | | False | `Suspended` | The Company is suspended. |
 | | Unknown | `EngineUnavailable` | The operator could not read the engine's fleet; the message says why, and the Company's `ConfigApplied` usually does too. `status.placement.node` is what the engine said last. |
@@ -463,7 +463,8 @@ A Seat with `Ready=False Unplaced` is held by no engine pod, and its messages
 wait for one. Its `status.placement` says which pool and StatefulSet should
 run it; the engine's own view is its `GET /fleet`, with the API token
 (`nodes` lists every engine pod with its labels, `seats` the holder of every
-seat, `unplaceable` the seats no running pod may take):
+seat, `unplaceable` the seats no running pod takes, each with what the pods are
+without):
 
 ```bash
 kubectl get seat triage -n acme -o jsonpath='{.status.placement}{"\n"}'
@@ -474,6 +475,14 @@ kubectl get statefulset acme-seats-general-159f80d7 -n acme
   PerSeat seat's pod restarting, or seat pods not started because the data
   pod is not ready ([Seat pods do not run](#seat-pods-do-not-run)). The seat
   runs once a pod does.
+- **The message says there is no program**, such as `claude`, on the pods: the
+  engine gives a seat to no pod without its harness. Add the harness to the
+  image the class names
+  ([The image needs the harness](harnesses.md#the-image-needs-the-harness)):
+  the seat runs once a pod has started on that image.
+- **The message says no `kubernetes` run starts** on the pods: the engine
+  cannot start box pods from them. Each pod's page under **Settings › Nodes**
+  in the dashboard says why.
 - **The pods run, and the message says the engine has not claimed it yet**: a
   pod that has just started claims no seat before a data pod reports its copy
   of the company current, then a few every five seconds; a seat whose seat

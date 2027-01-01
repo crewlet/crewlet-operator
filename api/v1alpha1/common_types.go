@@ -1115,7 +1115,8 @@ const (
 
 	// ReasonUnplaced is Ready=False on an agent Seat that no engine node
 	// holds: its pool has no pod running the engine, the seat is not in the
-	// revision the engine runs, or the engine has not placed it yet. Its
+	// revision the engine runs, its pool's pods are without something its runs
+	// need, such as its harness, or the engine has not placed it yet. Its
 	// messages wait for a node.
 	ReasonUnplaced = "Unplaced"
 
