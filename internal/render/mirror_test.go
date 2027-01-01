@@ -1692,12 +1692,17 @@ const (
 	//     lacking reads a log's rows before its stats, and asks no more for that.
 	//   - Beside a trim floor that is damaged the join asks who opened that log's generations, as it
 	//     does where a node's row can't be read (crewlet/crewlet#4509). Before, a node ended there.
-	//   - fleetGenerationOf takes a peer with such a row for where it last stood, which that row says,
-	//     and asks nobody more.
+	//   - fleetGenerationOf takes a peer with such a row for where it last stood, which that row says.
 	//   - start holds the rows of such a log against nothing, and leaves that to the heartbeat, which
 	//     the applier waits for and no start does.
 	// So no boot window moves.
 	damagedRowRead = "v0.1.1-0.20270101194137-2aedd37377d7"
+	// damagedOpenerRead is crewlet/crewlet#4655's engine, read on its branch (d5a885802e), where
+	// fleetGenerationOf also asks a log who opened its generations beside a peer whose database can't say
+	// where its rows are, as it does beside one whose row can't be read: the log's stats and that one
+	// read, for every log at once. A lone data pod has such a peer only in the row of a pod now gone,
+	// and dataPodJoinSeconds says why that is not counted. So no boot window moves.
+	damagedOpenerRead = "v0.1.1-0.20270101195400-d5a885802e7a"
 	// lateTrimRowRead is crewlet/crewlet#4537's engine, read on main (4939f134c0), where the
 	// trim writes a domain's floor only over the row it read:
 	//   - A floor is read by the one leader read of its key that it was ((*FleetStore).Floor),
@@ -3956,12 +3961,12 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a log's generation is judged from the floors the join read, and the log itself read only where a row " +
 			"or a floor stands past this node's rows, its stats once and whether it may go past each other node ahead, or " +
-			"where a node's row can't be read or the log's trim floor is damaged, its stats once and who opened its " +
-			"generations. A node whose database can't say where its rows are counts where it last stood, by the row " +
-			"already read. A lone data node has no other, its own row is ahead only of a database older than its " +
-			"broker's store, and beside either of the two it would not have started before",
-		digest: "e642b8ce35d35edc761fffc00bec02556603587e1f4533477ed521f60216ce74",
-		read:   damagedRowRead,
+			"where a node's row can't be read or can't say where that node's rows are, or the log's trim floor is " +
+			"damaged, its stats once and who opened its generations. A node whose row can't say that counts where it " +
+			"last stood as well, by the row already read. A lone data node has no other but one now gone, and its own " +
+			"row is ahead only of a database older than its broker's store",
+		digest: "89cf482151275cb7ca37b0fd0be42237388174385beed21f8e4ca932cd17bdc1",
+		read:   damagedOpenerRead,
 	},
 	{
 		file: "internal/engine/fleetbroker.go", name: "(*Engine).serveFleetBroker",
