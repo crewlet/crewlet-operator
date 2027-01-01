@@ -10,8 +10,6 @@ artifacts:
     pending_bytes: 134217728
   render:
     browser_url: http://chromium.tools.svc:9222
-coordination:
-  type: embedded-kv
 logging:
   format: json
   level: debug
