@@ -802,7 +802,7 @@ never a value.
 | False | `Suspended` | The Company is suspended. |
 | True | `LeaseHeld` | An engine pod holds the seat's lease, as the engine's `GET /fleet` reports. The message names the pod, and says so when it is not a pod of the seat's StatefulSet yet, while the engine moves it; and it names the provider and the harness the seat's executor runs on, the pod its box is on, and the providers a launch falls back to. The engine names a lease by the seat's handle, or by its id (`status.seatID`) when the engine pod that answered does not run the seat yet; the operator finds it either way. |
 | False | `PoolNotFound` | No pod holds the seat and none can: the Company does not declare its pool. |
-| False | `Unplaced` | No pod holds the seat: it is not in the revision the engine runs, its pool runs no pod, or the engine has not claimed it yet. The message says which. |
+| False | `Unplaced` | No pod holds the seat: it is not in the revision the engine runs, its pool runs no pod, its pods are without something its runs need, such as its harness, or the engine has not claimed it yet. The message says which. |
 | Unknown | `EngineUnavailable` | The engine's fleet could not be read. |
 
 What the message says of the seat's executor is decided from the spec each

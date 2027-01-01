@@ -277,14 +277,11 @@ func (c *Client) fleet(ctx context.Context, path string) (Fleet, error) {
 			Epoch      int64  `json:"epoch"`
 			AcquiredAt string `json:"acquired_at"`
 		} `json:"seats"`
-		// Only the handle of an unplaceable seat is read: the engine
-		// renders its placement for a person, and the operator knows
-		// where it placed the seat.
-		Unplaceable []struct {
-			Handle string `json:"handle"`
-		} `json:"unplaceable"`
-		UnmannedRoles []string `json:"unmanned_roles"`
-		TargetEpoch   int64    `json:"target_epoch"`
+		// An unplaceable seat's placement is left: the engine renders it for
+		// a person, and the operator knows where it placed the seat.
+		Unplaceable   []UnplaceableSeat `json:"unplaceable"`
+		UnmannedRoles []string          `json:"unmanned_roles"`
+		TargetEpoch   int64             `json:"target_epoch"`
 		Activation    *struct {
 			RevisionID string `json:"revision_id"`
 			Epoch      int64  `json:"epoch"`
@@ -293,8 +290,8 @@ func (c *Client) fleet(ctx context.Context, path string) (Fleet, error) {
 	if err := c.call(ctx, request{method: http.MethodGet, path: path}, http.StatusOK, &answer); err != nil {
 		return Fleet{}, err
 	}
-	f := Fleet{ThisNode: answer.ThisNode, UnmannedRoles: answer.UnmannedRoles, TargetEpoch: answer.TargetEpoch,
-		MoreAlarms: answer.MoreAlarms}
+	f := Fleet{ThisNode: answer.ThisNode, Unplaceable: answer.Unplaceable, UnmannedRoles: answer.UnmannedRoles,
+		TargetEpoch: answer.TargetEpoch, MoreAlarms: answer.MoreAlarms}
 	if a := answer.Activation; a != nil && a.RevisionID != "" {
 		f.Activation = &Activation{RevisionID: a.RevisionID, Epoch: a.Epoch}
 	}
@@ -330,9 +327,6 @@ func (c *Client) fleet(ctx context.Context, path string) (Fleet, error) {
 			lease.AcquiredAt = at
 		}
 		f.Seats = append(f.Seats, lease)
-	}
-	for _, u := range answer.Unplaceable {
-		f.Unplaceable = append(f.Unplaceable, u.Handle)
 	}
 	return f, nil
 }

@@ -1543,7 +1543,7 @@ func TestHealthReadsThePosture(t *testing.T) {
 
 // TestFleetReadsNodesAndSeatLeases pins the read of /fleet as the engine
 // writes it: each node's roles, broker, labels and apply record, which node
-// holds each seat since when, and the handles of the seats no node may run.
+// holds each seat since when, and the seats no node takes.
 // The data node's record names the revision it would start on apart from the
 // one it runs, as the engine's does while its write of the first is being
 // retried; the seat node's names none, as a scratch store's never does.
@@ -1615,8 +1615,9 @@ func TestFleetReadsNodesAndSeatLeases(t *testing.T) {
 	if _, ok := got.Holder("dee", ""); ok {
 		t.Error("Holder(dee) without its id found a lease named by an id")
 	}
-	if _, ok := got.Holder("cy", ""); ok || !slices.Equal(got.Unplaceable, []string{"cy"}) {
-		t.Errorf("cy: held %t, unplaceable %v; want held by nobody and unplaceable", ok, got.Unplaceable)
+	_, held := got.Holder("cy", "")
+	if _, unplaced := got.Unplaced("cy"); held || !unplaced {
+		t.Errorf("cy: held %t, unplaced %t; want held by nobody and unplaced", held, unplaced)
 	}
 	// The answering node's own record, failed: it attempted r7 and runs r6,
 	// the revision before it, still, and starts on nothing.
@@ -1629,6 +1630,39 @@ func TestFleetReadsNodesAndSeatLeases(t *testing.T) {
 	want := engine.Activation{RevisionID: "r7", Epoch: 7}
 	if a := got.Activation; a == nil || *a != want {
 		t.Errorf("Activation = %+v, want %+v", a, want)
+	}
+}
+
+// TestFleetSaysWhyNoNodeTakesASeat pins what the engine says of each seat that
+// no node takes: nothing where none carries the label of its placement, the
+// nodes that could run it and take nobody, or what each node is without and
+// whom the seat waits for.
+func TestFleetSaysWhyNoNodeTakesASeat(t *testing.T) {
+	f := newFakeEngine(t)
+	f.handle("GET /fleet", answer(http.StatusOK, `{"seats": [{"handle": "ana", "node": "pool-a-0", "epoch": 4, "expires_in": 41}],
+  "unplaceable": [
+    {"handle": "cy", "placement": {"Node": "", "Labels": {"crewlet.ai/seat": "cy"}}},
+    {"handle": "di", "placement": {}, "closed": ["pool-a-1"]},
+    {"handle": "ed", "placement": {}, "waits_for": "pool-a-2",
+     "missing": [{"node": "pool-a-3", "lacks": [{"kind": "program", "name": "codex"}, {"kind": "cell", "name": "kubernetes"}]}]}
+  ]}`))
+	got, err := f.client().Fleet(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for handle, want := range map[string]engine.UnplaceableSeat{
+		"cy": {Handle: "cy"},
+		"di": {Handle: "di", Closed: []string{"pool-a-1"}},
+		"ed": {Handle: "ed", WaitsFor: "pool-a-2", Missing: []engine.NodeLacks{{Node: "pool-a-3", Lacks: []engine.MachineThing{
+			{Kind: engine.MachineProgram, Name: "codex"}, {Kind: engine.MachineCell, Name: "kubernetes"},
+		}}}},
+	} {
+		if seat, ok := got.Unplaced(handle); !ok || !reflect.DeepEqual(seat, want) {
+			t.Errorf("Unplaced(%s) = %+v, %t, want %+v", handle, seat, ok, want)
+		}
+	}
+	if seat, ok := got.Unplaced("ana"); ok {
+		t.Errorf("Unplaced(ana) = %+v, want none: a node holds it", seat)
 	}
 }
 
