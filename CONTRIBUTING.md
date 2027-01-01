@@ -415,12 +415,12 @@ long a pass takes rests on its consumer's create and on each wait for its next w
 (`settledBucket.passUnder` and `settledBucket.passOf` in
 `internal/coord/kv/leaderpass.go`; `(*Leader).IndexAndNewest`,
 `(*Leader).Newest`, `(*Leader).over`, `(*Leader).pass`,
-`deliveries`, `word`, `beat`, `waited` and `passBeat` in
+`API.makeConsumer`, `deliveries`, `word`, `unlessSpoken`, `beat`, `waited` and `passBeat` in
 `internal/jsapi/newest.go`; `openInbox` in `internal/jsapi/every.go`;
 `OwnTerm` and `AskTerm` in
 `internal/jsprovision/jsprovision.go`; `PassIdle` and `PassQuiet` in `passes.go`; and
-`settledBucket.passQuiet` and `settledBucket.quiet` in
-`internal/coord/kv/settle.go` with the key classes `quiet` and `leaderFor`
+`settledBucket.passQuiet` in
+`internal/coord/kv/settle.go` with the key classes it, `passOf` and `leaderFor`
 read there: `holding.of`, `holding.most`, the classes and each bucket's
 holding). So a request added below that listing fails it too.
 One bound is read against the operator's client of the engine's API: the
