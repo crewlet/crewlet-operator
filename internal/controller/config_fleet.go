@@ -246,7 +246,7 @@ func missingWords(missing []engine.NodeLacks) string {
 	on := map[string][]string{} // the nodes that each of said is true of
 	for _, node := range missing {
 		for _, thing := range node.Lacks {
-			words := ""
+			var words string
 			switch thing.Kind {
 			case engine.MachineProgram, engine.MachineBoxProgram:
 				// One of them for a person: both are what the image has on its PATH.
