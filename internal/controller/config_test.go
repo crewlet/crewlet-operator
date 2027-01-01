@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -57,6 +58,9 @@ type testEngines struct {
 	// writes to its engine (a dry run is no write), before the engine sees
 	// it: what the cluster holds at that moment is what a spec asserts.
 	applies map[types.NamespacedName]func(document []byte)
+	// volumes are the Companies whose engine has somewhere to keep its
+	// agents' boxes (boxVolume), and so takes an agent that runs Direct.
+	volumes map[types.NamespacedName]bool
 	// refused are the Companies whose operate routes the operator reaches
 	// with a credential the engine does not hold the digest of.
 	refused map[types.NamespacedName]bool
@@ -71,6 +75,57 @@ func (t *testEngines) refuseOperate(key types.NamespacedName) {
 		t.refused = map[types.NamespacedName]bool{}
 	}
 	t.refused[key] = true
+}
+
+// mountVolume gives the Company's engine somewhere to keep its agents' boxes.
+func (t *testEngines) mountVolume(key types.NamespacedName) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.volumes == nil {
+		t.volumes = map[types.NamespacedName]bool{}
+	}
+	t.volumes[key] = true
+}
+
+// boxVolume stands in for the volume that a pod mounts at render.SandboxDir for
+// its agents' boxes: the engine is told of dir in its place, and the reconciler
+// reads back the path that it wrote. An engine takes an agent only where the
+// agent's runs start, and not every machine lets a test make SandboxDir.
+type boxVolume struct {
+	base http.RoundTripper
+	dir  string
+}
+
+func (v *boxVolume) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Body != nil {
+		body, err := swapped(req.Body, render.SandboxDir, v.dir)
+		if err != nil {
+			return nil, err
+		}
+		req = req.Clone(req.Context())
+		req.ContentLength = int64(len(body))
+		req.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(body)), nil }
+		req.Body = io.NopCloser(bytes.NewReader(body))
+	}
+	resp, err := v.base.RoundTrip(req)
+	if err != nil {
+		return nil, err
+	}
+	body, err := swapped(resp.Body, v.dir, render.SandboxDir)
+	if err != nil {
+		return nil, err
+	}
+	resp.Body, resp.ContentLength = io.NopCloser(bytes.NewReader(body)), int64(len(body))
+	return resp, nil
+}
+
+// swapped reads and closes body, and returns it with to for each from.
+func swapped(body io.ReadCloser, from, to string) ([]byte, error) {
+	read, err := io.ReadAll(body)
+	if err := errors.Join(err, body.Close()); err != nil {
+		return nil, err
+	}
+	return bytes.ReplaceAll(read, []byte(from), []byte(to)), nil
 }
 
 // watchApplies calls hook with each document the reconciler writes to the
@@ -122,12 +177,14 @@ func (t *testEngines) Engine(_ context.Context, c *crewletaiv1alpha1.Company, _ 
 	if !ok {
 		return nil, fmt.Errorf("no engine runs for Company %s/%s", c.Namespace, c.Name)
 	}
-	if hook, ok := t.applies[client.ObjectKeyFromObject(c)]; ok {
-		hc := engine.NewHTTPClient()
-		hc.Transport = &applyWatch{base: hc.Transport, hook: hook}
-		return engine.New(e.URL, e.OperatorToken, engine.WithHTTPClient(hc)), nil
+	hc := engine.NewHTTPClient()
+	if t.volumes[client.ObjectKeyFromObject(c)] {
+		hc.Transport = &boxVolume{base: hc.Transport, dir: filepath.Join(e.Dir, "boxes")}
 	}
-	return e.Client(), nil
+	if hook, ok := t.applies[client.ObjectKeyFromObject(c)]; ok {
+		hc.Transport = &applyWatch{base: hc.Transport, hook: hook}
+	}
+	return engine.New(e.URL, e.OperatorToken, engine.WithHTTPClient(hc)), nil
 }
 
 func (t *testEngines) Operate(_ context.Context, c *crewletaiv1alpha1.Company, _ *crewletaiv1alpha1.EngineClass) (*engine.Client, error) {
@@ -1708,8 +1765,10 @@ var _ = Describe("Company config", Ordered, func() {
 		const name = "placed"
 		node := name + "-data-0"
 		// The engine as the company's data pod runs it: named after the pod,
-		// labelled for the seats placed on the data pods.
+		// labelled for the seats placed on the data pods, with a volume for
+		// their boxes.
 		startEngine(name, enginetest.WithNode(node, map[string]string{render.PoolLabel: crewletaiv1alpha1.DataPool}))
+		engines.mountVolume(types.NamespacedName{Namespace: namespace, Name: name})
 		secret(name+"-llm", map[string]string{llmKey: "k"})
 
 		pools := class.DeepCopy()

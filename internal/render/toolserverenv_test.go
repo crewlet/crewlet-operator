@@ -178,7 +178,7 @@ func TestContractAToolServerGetsTheAllowlistAndItsEnvAlone(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := client.ApplyConfig(t.Context(), engine.ApplyRequest{Document: doc.YAML, CreateOnly: true, Summary: "a tool server's environment"}); err != nil {
+	if _, err := client.ApplyConfig(t.Context(), engine.ApplyRequest{Document: besideTheTest(e, doc.YAML), CreateOnly: true, Summary: "a tool server's environment"}); err != nil {
 		t.Fatalf("applying the company document: %v", err)
 	}
 
@@ -308,7 +308,7 @@ func TestContractAnOptionalKeyIsLeftOut(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := client.ApplyConfig(t.Context(), engine.ApplyRequest{Document: doc.YAML, CreateOnly: true, Summary: "optional keys"}); err != nil {
+	if _, err := client.ApplyConfig(t.Context(), engine.ApplyRequest{Document: besideTheTest(e, doc.YAML), CreateOnly: true, Summary: "optional keys"}); err != nil {
 		t.Fatalf("applying the company document: %v", err)
 	}
 
