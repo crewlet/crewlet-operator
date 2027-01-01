@@ -547,6 +547,43 @@ requests to `http://<company>-data-0.<company>-data.<namespace>.svc:8080` fail:
   revision somebody activated before the request landed, and is not the
   operator's.
 
+## The operator refuses an answer for its size
+
+The operator reads an answer of the engine's API up to a fixed size, and
+nothing of one past it. The error names the limit, as in *the engine's 200
+answer: it is larger than 4194304 bytes, the most this client reads of one*,
+and stands where any failure of that request does: `ConfigApplied=False
+EngineUnavailable` for the company document, and the same on `SecretsSynced`
+for the secret store's listing. The operator asks again as it does for an
+engine that cannot answer.
+
+| What | At most |
+|---|---|
+| An answer's headers | 64 KiB |
+| An answer | 4 MiB |
+| An answer that carries the company document | 8 MiB |
+| JSON values in an answer | 262,144 |
+| Entries of one list or object in an answer | 16,384 |
+| `${NAME}` references in the company document | 65,536 |
+| Levels an answer nests | 1,000 |
+| An answer of the tools that pause and resume a seat | 64 KiB |
+| Requests one call of those tools takes | 8 |
+| Invitations, over all their pages | 16,384, within 30 seconds |
+
+The limits leave room for a company of 4,096 seats, and none is a setting. A
+rendered document the operator could not read back is not sent, and
+`ConfigApplied=False Invalid` names the limit
+([The document is too large](#the-document-is-too-large)). A company that
+reaches one is worth reporting
+([Collecting what to report](#collecting-what-to-report)). What answers at the
+engine's address may also be something else: check that a proxy or another
+Service has not taken it.
+
+Beside the fleet's revision, the operator reads up to 16 others that engine
+pods still run or start on, and follows up to 65,536 secret-store names of
+theirs. While a pod is on one past that, every value stays in the store, and
+`SecretsSynced` names the pod.
+
 ## Nobody can sign in
 
 A new company has nobody in it, and the engine signs nobody in until a person
@@ -736,6 +773,12 @@ it measured:
   third larger; and the most one value holds; or
 - the bytes the operator sent, where the document is past what the engine
   reads of one request.
+
+A message that starts *The operator did not send the rendered document* is one
+the operator could not read back from the engine, and names the limit it is
+past ([The operator refuses an answer for its
+size](#the-operator-refuses-an-answer-for-its-size)). What follows holds for it
+too.
 
 No object is at fault, so no part reports `Invalid`: a part whose change
 waits on the document reports `Blocked`. The engine keeps running the

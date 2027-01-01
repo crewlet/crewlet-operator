@@ -483,7 +483,7 @@ func (e *storeEngine) serveServing(w http.ResponseWriter, path string, active st
 			answerRaw(w, http.StatusConflict, unopened(e.revisions[i].id))
 			return true
 		}
-		payload, err := yaml.YAMLToJSON(e.revisions[i].document)
+		payload, err := e.revisions[i].served()
 		if err != nil {
 			answerJSON(w, http.StatusInternalServerError, refusal("internal", err.Error()))
 			return true
@@ -577,11 +577,19 @@ func refusal(code, detail string) map[string]any {
 	return map[string]any{"error": code, "detail": detail}
 }
 
-// readActive answers a read of the fleet's document, active: the document and
-// its ETag.
+// served is r's document as the engine serves it: JSON.
+func (r storeRevision) served() ([]byte, error) { return yaml.YAMLToJSON(r.document) }
+
+// readActive answers a read of the fleet's document, active: the document as
+// JSON and its ETag.
 func (e *storeEngine) readActive(w http.ResponseWriter, active storeRevision) {
+	document, err := active.served()
+	if err != nil {
+		answerRaw(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	w.Header().Set("ETag", `"`+active.id+`"`)
-	_, _ = w.Write(active.document)
+	_, _ = w.Write(document)
 }
 
 // active is the revision the engine runs, the zero revision for none. The

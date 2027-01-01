@@ -1255,7 +1255,7 @@ var _ = Describe("Company config", Ordered, func() {
 		applied(c, crewletaiv1alpha1.ReasonApplied)
 		Eventually(reasonOf(bundle, crewletaiv1alpha1.ConditionApplied)).WithTimeout(settle).Should(Equal(crewletaiv1alpha1.ReasonInRevision))
 		good := runsRendered(e, c)
-		Expect(string(good.Document)).To(ContainSubstring("handle: " + coder.Name))
+		Expect(string(good.Document)).To(ContainSubstring(`"handle":"` + coder.Name + `"`))
 		Expect(reasonOf(coder, crewletaiv1alpha1.ConditionReady)(Default)).
 			To(BeElementOf(crewletaiv1alpha1.ReasonLeaseHeld, crewletaiv1alpha1.ReasonUnplaced))
 		Expect(log.of(coder.Name)).To(BeEmpty(), "a seat whose executor runs is announced nowhere")
@@ -1264,7 +1264,7 @@ var _ = Describe("Company config", Ordered, func() {
 		updateLive(c, func(c *crewletaiv1alpha1.Company) { c.Spec.Sandbox = crewletaiv1alpha1.SandboxSettings{} })
 		applied(c, crewletaiv1alpha1.ReasonApplied)
 		active := runsRendered(e, c)
-		Expect(string(active.Document)).To(ContainSubstring("default_run_in: direct"))
+		Expect(string(active.Document)).To(ContainSubstring(`"default_run_in":"direct"`))
 	})
 
 	It("applies a Schedule into its seat's entry, reports what is wrong with one on it, and removes a deleted one", func() {
@@ -1293,7 +1293,7 @@ var _ = Describe("Company config", Ordered, func() {
 		Eventually(reasonOf(standup, crewletaiv1alpha1.ConditionApplied)).WithTimeout(settle).Should(Equal(crewletaiv1alpha1.ReasonInRevision))
 		Expect(reasonOf(standup, crewletaiv1alpha1.ConditionResolvedRefs)(Default)).To(Equal(crewletaiv1alpha1.ReasonResolved))
 		active := runsRendered(e, c)
-		Expect(string(active.Document)).To(ContainSubstring("name: " + standup.Name))
+		Expect(string(active.Document)).To(ContainSubstring(`"name":"` + standup.Name + `"`))
 		Expect(c.Status.Config.Objects.Schedules).To(Equal(new(int32(1))))
 
 		By("giving it a cron expression of five fields the engine refuses")
@@ -1393,7 +1393,7 @@ var _ = Describe("Company config", Ordered, func() {
 		applied(c, crewletaiv1alpha1.ReasonApplied)
 
 		By("editing the document as a person in the dashboard would")
-		editThroughEngine(e, "goal: Edited in the dashboard.")
+		editThroughEngine(e, "Edited in the dashboard.")
 		Eventually(reasonOf(c, crewletaiv1alpha1.ConditionConfigApplied)).WithTimeout(settle).Should(Equal(crewletaiv1alpha1.ReasonDriftCorrected))
 		runsRendered(e, c)
 		history := revisions(e)
@@ -1421,7 +1421,7 @@ var _ = Describe("Company config", Ordered, func() {
 		Eventually(reasonOf(seat(name+"-ana"), crewletaiv1alpha1.ConditionApplied)).WithTimeout(settle).Should(Equal(crewletaiv1alpha1.ReasonInRevision))
 
 		By("editing a Seat's part of it")
-		editThroughEngine(e, "goal: Edited in the dashboard.")
+		editThroughEngine(e, "Edited in the dashboard.")
 		applied(c, crewletaiv1alpha1.ReasonDrifted)
 		Eventually(func(g Gomega) string {
 			return conditionOf(seat(name+"-ana"), crewletaiv1alpha1.ConditionApplied)(g).Message
@@ -1486,7 +1486,7 @@ var _ = Describe("Company config", Ordered, func() {
 		Eventually(func(g Gomega) {
 			active, err := e.Client().ActiveConfig(ctx)
 			g.Expect(err).NotTo(HaveOccurred())
-			g.Expect(string(active.Document)).NotTo(ContainSubstring("handle: " + bo.Name))
+			g.Expect(string(active.Document)).NotTo(ContainSubstring(`"handle":"` + bo.Name + `"`))
 		}).WithTimeout(settle).Should(Succeed())
 		runsRendered(e, c)
 		Eventually(func() map[string]engine.SecretInfo { return storeListing(e) }).WithTimeout(settle).Should(SatisfyAll(
@@ -1585,9 +1585,9 @@ var _ = Describe("Company config", Ordered, func() {
 		Expect(lost.Status.Placement.Workload).To(BeEmpty(), "no StatefulSet runs a pool the company does not declare")
 		applied(c, crewletaiv1alpha1.ReasonApplied)
 		active := runsRendered(e, c)
-		Expect(string(active.Document)).To(ContainSubstring(render.UndeclaredPoolLabel+": nowhere"),
+		Expect(string(active.Document)).To(ContainSubstring(`"`+render.UndeclaredPoolLabel+`":"nowhere"`),
 			"the seat is pinned to a label the pods of a pool declared later do not carry")
-		Expect(string(active.Document)).NotTo(ContainSubstring(render.PoolLabel + ": nowhere"))
+		Expect(string(active.Document)).NotTo(ContainSubstring(`"` + render.PoolLabel + `":"nowhere"`))
 		Expect(c.Status.Config.Placement.Pools).NotTo(ContainElement(nowhere), "no StatefulSet is kept for a pool the company does not declare")
 		Expect(log.of(lost.Name)).To(ConsistOf(HavePrefix("Warning " + crewletaiv1alpha1.ReasonPoolNotFound)))
 	})
@@ -2260,7 +2260,7 @@ func editThroughEngine(e *enginetest.Engine, goal string) {
 	accessClient := engine.New(e.URL, e.AccessToken)
 	active, err := accessClient.ActiveConfig(ctx)
 	Expect(err).NotTo(HaveOccurred())
-	edited := regexp.MustCompile(`goal: .*`).ReplaceAll(active.Document, []byte(goal))
+	edited := regexp.MustCompile(`"goal":"[^"]*"`).ReplaceAll(active.Document, []byte(`"goal":"`+goal+`"`))
 	Expect(edited).NotTo(Equal(active.Document))
 	_, err = accessClient.ApplyConfig(ctx, engine.ApplyRequest{Document: edited, Summary: "a person's edit", IfMatch: active.RevisionID})
 	Expect(err).NotTo(HaveOccurred())

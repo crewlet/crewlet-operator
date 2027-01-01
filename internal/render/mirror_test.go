@@ -653,8 +653,8 @@ const (
 	// request term, the budget, the reach and the record, are read here for
 	// the first time.
 	writeCrossingRead = "v0.1.1-0.20261112182003-c4d05adf3677"
-	// engineClientGo is the operator's client of the engine's API.
-	engineClientGo = "internal/engine/client.go"
+	// engineLimitsGo is what the operator's client reads of an engine's answer.
+	engineLimitsGo = "internal/engine/limits.go"
 	// rowCrossingRead is crewlet/crewlet#1154's engine, read at the head of its
 	// branch (4a303b5367) before that change merged, where the one row it moved
 	// was read again against the windows. A run's record in the coordination
@@ -2238,7 +2238,7 @@ var bootWindows = []string{
 // the largest company document the engine stores, since the activation's
 // body carries the document to every node sealed in one value. The client
 // reads that document whole in an answer it holds to a size of its own
-// (maxResponseBytes), which no engine test reaches: none stores a document
+// (maxDocumentBytes), which no engine test reaches: none stores a document
 // near it.
 var mirrored = []mirror{
 	{
@@ -5133,10 +5133,10 @@ var mirrored = []mirror{
 	},
 	{
 		file: coordValuesGo, name: "MaxValueBytes",
-		against: []string{engineClientGo},
+		against: []string{engineLimitsGo},
 		decides: "the largest company document the engine stores is one whose activation's body, the document " +
 			"sealed a third larger, fits one value of 6,290,346 bytes: about 4.5 MiB, which the client reads whole " +
-			"in an answer it holds to 16 MiB (maxResponseBytes)",
+			"in an answer it holds to 8 MiB (maxDocumentBytes)",
 		digest: "3aff3dfc715912e11cf0f57edd6eca91dd936146958b905ff77130f40560918e",
 		read:   runStandingRead,
 	},

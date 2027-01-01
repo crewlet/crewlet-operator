@@ -170,6 +170,51 @@ units:
 	}
 }
 
+// TestDiffLeavesOutABlockNobodySet pins what Diff makes of a block served as an
+// empty mapping: no difference where the engine serves one so that nobody set,
+// and one where an empty mapping says something.
+func TestDiffLeavesOutABlockNobodySet(t *testing.T) {
+	const rendered = `name: Acme
+providers:
+  llm:
+    main: {model: m}
+roles:
+- {name: Ana, handle: ana, kind: agent}
+`
+	for _, c := range []struct {
+		name, active string
+		want         []string
+	}{
+		{
+			name: "every block nobody set",
+			active: `{"name":"Acme","integrations":{},"tracker":{},"knowledge":{},"chat":{},"turn_engine":{},"scheduling":{},` +
+				`"providers":{"llm":{"main":{"model":"m","auth":{}}}},"roles":[{"name":"Ana","handle":"ana","kind":"agent"}]}`,
+		},
+		{
+			name: "blocks somebody set",
+			active: `{"name":"Acme","tracker":{"backend":"none"},"inbox":{},` +
+				`"providers":{"llm":{"main":{"model":"m","auth":{"mode":"login"}}},"sandbox":{"local":{}}},` +
+				`"roles":[{"name":"Ana","handle":"ana","kind":"agent","placement":{}}]}`,
+			want: []string{"inbox", "providers.llm.main.auth", "providers.sandbox", "roles[0].placement", "tracker"},
+		},
+		{
+			name:   "a block somebody emptied",
+			active: `{"name":"Acme","providers":{},"roles":[{"name":"Ana","handle":"ana","kind":"agent"}]}`,
+			want:   []string{"providers"},
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := Diff([]byte(rendered), []byte(c.active))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(paths(got), c.want) {
+				t.Errorf("Diff() = %q, want %q", paths(got), c.want)
+			}
+		})
+	}
+}
+
 // TestDiffLeavesOutASettingTheEngineRedacts pins what Diff makes of a tool
 // server's setting, which the render writes out where the engine holds
 // credentials and serves every literal redacted: the redacted setting is no
@@ -348,7 +393,7 @@ func TestDiffFindsAnEditMadeThroughTheEngine(t *testing.T) {
 	client := e.Client()
 	first := applyAndRead(t, client, engine.ApplyRequest{Document: doc.YAML, Summary: contractSummary, CreateOnly: true})
 
-	edited := bytes.Replace(first.Document, []byte("goal: Keep CI green and deploys boring."), []byte("goal: Ship faster."), 1)
+	edited := bytes.Replace(first.Document, []byte(`"goal":"Keep CI green and deploys boring."`), []byte(`"goal":"Ship faster."`), 1)
 	if bytes.Equal(edited, first.Document) {
 		t.Fatalf("the served document has no goal to edit:\n%s", first.Document)
 	}

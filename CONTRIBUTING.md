@@ -428,8 +428,8 @@ most one value of the coordination store holds (`MaxValueBytes` in
 `internal/coord/values.go`), which bounds the largest company document the
 engine stores, since the activation's body carries the document to every
 node sealed in one value; the client reads that document whole in an answer
-it holds to a size of its own (`maxResponseBytes` in
-`internal/engine/client.go`).
+it holds to a size of its own (`maxDocumentBytes` in
+`internal/engine/limits.go`).
 Which steps a boot runs, and in what order, is `engine.New`'s, which is not
 read, since it changes with most of the engine's work. The digest (`enginetest.Fingerprint`) is taken over the
 function, or over the one spec that declares a constant, as `go/printer`

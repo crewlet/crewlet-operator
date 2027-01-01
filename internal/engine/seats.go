@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"runtime/debug"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -235,7 +236,7 @@ func (c *Client) callTool(ctx context.Context, tool string, args map[string]any)
 		return "", fmt.Errorf("engine URL %q: want an http or https URL", c.baseURL)
 	}
 	hc := *c.http
-	hc.Transport = bearer{token: c.token, next: transportOf(c.http)}
+	hc.Transport = &bearer{token: c.token, next: transportOf(c.http)}
 	transport := &mcp.StreamableClientTransport{
 		Endpoint: endpoint.String(), HTTPClient: &hc,
 		// Request and answer only: the operator listens for nothing the
@@ -271,19 +272,35 @@ func (c *Client) callTool(ctx context.Context, tool string, args map[string]any)
 }
 
 // bearer authenticates every request of an MCP session with the client's
-// token, as roundTrip does each of the client's own.
+// token, as roundTrip does each of the client's own, and holds the session to
+// maxToolRequests and every answer to maxToolAnswerBytes.
 type bearer struct {
 	token string
 	next  http.RoundTripper
+	// sent is how many requests the session has sent.
+	sent atomic.Int32
 }
 
-func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
+func (b *bearer) RoundTrip(r *http.Request) (*http.Response, error) {
+	if b.sent.Add(1) > maxToolRequests {
+		if r.Body != nil {
+			_ = r.Body.Close()
+		}
+		return nil, pastLimit("the session of one tool call takes more than %d requests, the most this client sends in one", maxToolRequests)
+	}
 	r = r.Clone(r.Context())
 	r.Header.Set("User-Agent", "crewlet-operator")
 	if b.token != "" {
 		r.Header.Set("Authorization", "Bearer "+b.token)
 	}
-	return b.next.RoundTrip(r)
+	resp, err := b.next.RoundTrip(r)
+	if err != nil {
+		return nil, err
+	}
+	if err := readToolAnswer(resp); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // transportOf is hc's transport, or net/http's default one, which is what an

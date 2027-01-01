@@ -28,7 +28,7 @@ func TestWithCompanyStartsReady(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(active.Document), "name: Acme") {
+	if !strings.Contains(string(active.Document), `"name":"Acme"`) {
 		t.Fatalf("the active document is not the seed:\n%s", active.Document)
 	}
 }
