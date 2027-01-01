@@ -1730,6 +1730,11 @@ const (
 	//     its file says, inside the buckets' own ceiling.
 	//   - normalize has one default less to set.
 	oneStoreRead = "v0.1.1-0.20270101140829-fbafb1946dc3"
+	// linkOverAPIRead is crewlet/crewlet#4623's engine, read on main (49ac689834), where a leaf
+	// can also reach the fleet at the address that the dashboard is opened at. awaitLinked polls
+	// as it did, and its error now says what each of those addresses last answered. No boot
+	// window moves.
+	linkOverAPIRead = "v0.1.1-0.20270101174105-49ac68983444"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -4368,8 +4373,8 @@ var mirrored = []mirror{
 		file: embeddedGo, name: "(*embeddedServer).awaitLinked",
 		against: bootWindows,
 		decides: "a leaf asks for the fleet's JetStream over its link in one account, through awaitAnswer",
-		digest:  "904e69a512c6b23dc59d125212556cd089d646d41041a3bbbb5e0aa27ae79d4a",
-		read:    failedEngineRead,
+		digest:  "fd8321f4098f50b05258e037d8d3109b4cf3153ad1dcf3556552422353dd4939",
+		read:    linkOverAPIRead,
 	},
 	{
 		file: embeddedGo, name: "(*embeddedServer).awaitAnswer",
