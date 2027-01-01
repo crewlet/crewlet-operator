@@ -229,6 +229,10 @@ const (
 	// newest record those rows name, and who is evicted there. Before Crewlet
 	// asked this, each of the three ended every start, so a window that cuts one
 	// short takes nothing a pod had.
+	// Nor are the first two beside a row that reads and says that its node can't
+	// tell how far its rows have a log. In a company with one data pod that is a
+	// pod now gone, and the log is in this pod's own broker, which has just
+	// answered for it.
 	dataPodJoinSeconds = 3*(5+30+2*5) + 5 + 5 + 30*dataPodStateLogs + 41
 	// dataPodBootSeconds is every bound the engine puts on a data pod's
 	// boot but its object store's, each step waiting after the one before

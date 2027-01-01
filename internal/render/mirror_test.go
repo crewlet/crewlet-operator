@@ -1692,12 +1692,17 @@ const (
 	//     lacking reads a log's rows before its stats, and asks no more for that.
 	//   - Beside a trim floor that is damaged the join asks who opened that log's generations, as it
 	//     does where a node's row can't be read (crewlet/crewlet#4509). Before, a node ended there.
-	//   - fleetGenerationOf takes a peer with such a row for where it last stood, which that row says,
-	//     and asks nobody more.
+	//   - fleetGenerationOf takes a peer with such a row for where it last stood, which that row says.
 	//   - start holds the rows of such a log against nothing, and leaves that to the heartbeat, which
 	//     the applier waits for and no start does.
 	// So no boot window moves.
 	damagedRowRead = "v0.1.1-0.20270101194137-2aedd37377d7"
+	// damagedOpenerRead is crewlet/crewlet#4655's engine, read on main (09a169b05f), where
+	// fleetGenerationOf also asks a log who opened its generations beside a peer whose database can't say
+	// where its rows are, as it does beside one whose row can't be read: the log's stats and that one
+	// read, for every log at once. A lone data pod has such a peer only in the row of a pod now gone,
+	// and dataPodJoinSeconds says why that is not counted. So no boot window moves.
+	damagedOpenerRead = "v0.1.1-0.20270101204608-09a169b05f36"
 	// lateTrimRowRead is crewlet/crewlet#4537's engine, read on main (4939f134c0), where the
 	// trim writes a domain's floor only over the row it read:
 	//   - A floor is read by the one leader read of its key that it was ((*FleetStore).Floor),
@@ -1747,6 +1752,11 @@ const (
 	// the pass did not deliver it. As many reads are out at a time as before, each in the bound it
 	// had, and the first that fails still ends them. So no boot window moves.
 	ledgerAtOnceRead = "v0.1.1-0.20270101195238-f168ab36164b"
+	// lineBreakRead is crewlet/crewlet#4628's engine, read on main (01f00bb207), where one rule says
+	// what breaks a line (unseen.BreaksLine). It takes the place of the one for a tool server's
+	// description and an email system's name, and of another for a seat's title, each of which
+	// refused the same characters. So the API's patterns for the three hold as they were.
+	lineBreakRead = "v0.1.1-0.20270101202257-01f00bb20701"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2728,11 +2738,12 @@ var mirrored = []mirror{
 		read:   privateHostRead,
 	},
 	{
-		file: mcpConfigGo, name: "breaksALine",
-		against: []string{mcpServerTypesGo},
-		decides: "a description is one line: no control character, line separator or paragraph separator",
-		digest:  "cb440c2ff26ea87b89269c7b122dbbc73cc6afeb0d4969fd0546140ca2d4ece4",
-		read:    entryRulesRead,
+		file: "internal/unseen/unseen.go", name: "BreaksLine",
+		against: []string{mcpServerTypesGo, "api/v1alpha1/email_types.go", seatTypesGo},
+		decides: "a tool server's description, an email system's name and a seat's title are one line: no control " +
+			"character, line separator or paragraph separator",
+		digest: "704fd23ad94477720d581accd034b0ee28e28e35365c2f5ba424d52afcd0c8ae",
+		read:   lineBreakRead,
 	},
 	{
 		file: fileRulesGo, name: "(*Company).validateHeaderSpellings",
@@ -3950,12 +3961,12 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a log's generation is judged from the floors the join read, and the log itself read only where a row " +
 			"or a floor stands past this node's rows, its stats once and whether it may go past each other node ahead, or " +
-			"where a node's row can't be read or the log's trim floor is damaged, its stats once and who opened its " +
-			"generations. A node whose database can't say where its rows are counts where it last stood, by the row " +
-			"already read. A lone data node has no other, its own row is ahead only of a database older than its " +
-			"broker's store, and beside either of the two it would not have started before",
-		digest: "e642b8ce35d35edc761fffc00bec02556603587e1f4533477ed521f60216ce74",
-		read:   damagedRowRead,
+			"where a node's row can't be read or can't say where that node's rows are, or the log's trim floor is " +
+			"damaged, its stats once and who opened its generations. A node whose row can't say that counts where it " +
+			"last stood as well, by the row already read. A lone data node has no other but one now gone, and its own " +
+			"row is ahead only of a database older than its broker's store",
+		digest: "89cf482151275cb7ca37b0fd0be42237388174385beed21f8e4ca932cd17bdc1",
+		read:   damagedOpenerRead,
 	},
 	{
 		file: "internal/engine/fleetbroker.go", name: "(*Engine).serveFleetBroker",
