@@ -1678,15 +1678,7 @@ const (
 	//   - Settings are changed by what the leader said right before, as they were (change).
 	// So no boot window moves.
 	heardLeaderRead = "v0.1.1-0.20261231213221-299440b0330d"
-	// damagedFloorRead is crewlet/crewlet#4509's engine, read on main (b41f4587ad), where a node
-	// starts beside a trim floor that is damaged:
-	//   - The join asks who opened that log's generations, as it does where a node's row can't be
-	//     read ((*stateLog).fleetGenerationOf). Before, a node ended there and started nothing.
-	//   - It takes such a floor for one that says nothing ((*stateLog).replayable), which asks
-	//     nobody. Where it finds the node behind, it asks for a snapshot as it did ((*Engine).join).
-	// So no boot window moves.
-	damagedFloorRead = "v0.1.1-0.20261231171147-b41f4587ad8e"
-	// damagedRowRead is crewlet/crewlet#4561's engine, read on its branch (8c252b9b46), where a node
+	// damagedRowRead is crewlet/crewlet#4561's engine, read on its branch (8ea54a047e), where a node
 	// starts beside a row it can't read of how far its rows have a log, which ended the start before:
 	//   - startStateLog reads what the node had read of each log before the join, no more after it.
 	//     That is one more read, of the node's own position row, under the ceiling its logs are made
@@ -1697,10 +1689,15 @@ const (
 	//     the node hasn't heard of (crewlet/crewlet#4461). Only the running loop asks, never a start.
 	//   - join and lacking, which was part of replayable before, ask more only beside such a row.
 	//     dataPodJoinSeconds says why that is not counted.
+	//     lacking reads the rows before the log's end, each once: the order changed, and not how often.
+	//   - Beside a trim floor that is damaged the join asks who opened that log's generations, as it
+	//     does where a node's row can't be read (crewlet/crewlet#4509). Before, a node ended there.
+	//   - fleetGenerationOf takes a peer with such a row for where it last stood, which that row says,
+	//     and asks nobody more.
 	//   - start holds the rows of such a log against nothing, and leaves that to the heartbeat, which
 	//     the applier waits for and no start does.
 	// So no boot window moves.
-	damagedRowRead = "v0.1.1-0.20270101003733-8c252b9b4661"
+	damagedRowRead = "v0.1.1-0.20270101171247-8ea54a047e0f"
 	// lateTrimRowRead is crewlet/crewlet#4537's engine, read on main (4939f134c0), where the
 	// trim writes a domain's floor only over the row it read:
 	//   - A floor is read by the one leader read of its key that it was ((*FleetStore).Floor),
@@ -3948,10 +3945,11 @@ var mirrored = []mirror{
 		decides: "a log's generation is judged from the floors the join read, and the log itself read only where a row " +
 			"or a floor stands past this node's rows, its stats once and whether it may go past each other node ahead, or " +
 			"where a node's row can't be read or the log's trim floor is damaged, its stats once and who opened its " +
-			"generations. A lone data node has no other, its own row is ahead only of a database older than its " +
+			"generations. A node whose database can't say where its rows are counts where it last stood, by the row " +
+			"already read. A lone data node has no other, its own row is ahead only of a database older than its " +
 			"broker's store, and beside either of the two it would not have started before",
-		digest: "1e470ba59bb39d3cc3f4946d72f1dca497ead74d7917fcf83c1b0a9111567dc0",
-		read:   damagedFloorRead,
+		digest: "e642b8ce35d35edc761fffc00bec02556603587e1f4533477ed521f60216ce74",
+		read:   damagedRowRead,
 	},
 	{
 		file: "internal/engine/fleetbroker.go", name: "(*Engine).serveFleetBroker",
@@ -4094,8 +4092,8 @@ var mirrored = []mirror{
 			"readmission of another node whose row can't be read, from every log's trim floor at once, and from each log's " +
 			"stats, by a member's word at a start whose log has no leader, and its floor, a damaged one as one that says " +
 			"nothing, and what the trim removed are judged from that one read. Only of a log whose checkpoint can't be read " +
-			"does it ask the stats once more, and for the newest record that the rows name (rowsOf)",
-		digest: "a789b5ff586cfdedd51d8317a8f28091a992ab7cf2f0eaa644b27ef4cd1247b6",
+			"does it also ask for the newest record that the rows name (rowsOf)",
+		digest: "2c869b6d55e4593e2b5da486b9593f6ce30828798a84627249a10b5e8e540d1f",
 		read:   damagedRowRead,
 	},
 	{
