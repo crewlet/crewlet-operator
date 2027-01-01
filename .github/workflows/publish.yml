@@ -2,13 +2,24 @@ name: publish
 
 # Publishes one build of a commit of main: the multi-arch manager image,
 # signed and attested; the engine image the commit was tested against,
-# signed; and the Helm chart as an OCI artifact, signed. Nothing is
+# signed; and the Helm chart as an OCI artifact, signed. Nothing of these is
 # published unless the commit passes `make check` and every image passes the
-# image scan by the digest it is published at. See RELEASING.md.
+# image scan by the digest it is published at. Or, called with `box: true`,
+# the box base image alone (box/Dockerfile), signed and attested once it has
+# passed the same scan. See RELEASING.md.
+#
+# TWO HALVES, AND A CALL RUNS ONE: the box is mostly Debian's and npm's, so a
+# finding in it says nothing of the operator, and main-build.yml calls the two
+# side by side so that one never holds the other up. They share this file
+# because a signature names the file that made it: the box is verified with the
+# identity every other image is. `make check` reads nothing in the box, so the
+# box's half does not run it: the image's own checks (box/Dockerfile) and the
+# scan are what hold it.
 #
 # Called, never run alone: release.yml calls it for a `v*` tag once the
-# tagged commit is known to be on main, and main-build.yml for every push to
-# main. The names follow the ref (the names job): a tag publishes its
+# tagged commit is known to be on main, main-build.yml for every push to main,
+# and box-rebuild.yml, for the box alone, every day on main's newest commit.
+# The names follow the ref (the names job): a tag publishes its
 # version, main publishes `main` and `sha-<12 hex>`. The signatures name this
 # file at the caller's ref, `publish.yml@refs/tags/v…` or
 # `publish.yml@refs/heads/main`, so a verifier accepts releases, builds of
@@ -16,6 +27,11 @@ name: publish
 
 on:
   workflow_call:
+    inputs:
+      box:
+        description: Publish the box base image alone, rather than everything else.
+        type: boolean
+        default: false
     outputs:
       image-digest:
         description: The manager image's manifest list digest, as scanned and signed.
@@ -35,17 +51,21 @@ env:
   # Where a build keeps the engine it was tested against; see the engine
   # job.
   ENGINE_IMAGE: ghcr.io/crewlet/crewlet-operator/engine
+  BOX_IMAGE: ghcr.io/crewlet/crewlet-operator/box
   CHART_REPOSITORY: oci://ghcr.io/crewlet/charts
 
 jobs:
   # What this build is published as, decided once from the ref, so the
-  # image, the engine and the chart cannot disagree. A release tag (v1.2.3)
-  # publishes the image as v1.2.3, v1.2 and latest; a pre-release tag
+  # image, the engine, the box and the chart cannot disagree. A release tag
+  # (v1.2.3) publishes the image as v1.2.3, v1.2 and latest; a pre-release tag
   # (v1.2.3-rc.1) as itself alone. main publishes the image as `main`, which
   # moves, and `sha-<12 hex>`, which an installation pins; the chart as
   # 0.0.0-main.sha-<12 hex>, a pre-release below every release, so helm never
   # takes it for one; its pre-release identifier carries `sha-` because one of
-  # bare digits may not start with 0 (SemVer 2, item 9).
+  # bare digits may not start with 0 (SemVer 2, item 9). The engine and the box
+  # take the version, or the sha- tag; a box a schedule rebuilds takes the day
+  # as well (sha-<12 hex>-<yyyymmdd>, UTC), so it leaves the tag of the push's
+  # own build where it is, and cannot be taken for that build.
   names:
     name: names
     runs-on: ubuntu-latest
@@ -53,6 +73,7 @@ jobs:
     outputs:
       image-tags: ${{ steps.names.outputs.image-tags }}
       engine-tag: ${{ steps.names.outputs.engine-tag }}
+      box-tag: ${{ steps.names.outputs.box-tag }}
       chart-version: ${{ steps.names.outputs.chart-version }}
       app-version: ${{ steps.names.outputs.app-version }}
     steps:
@@ -83,15 +104,20 @@ jobs:
               exit 1
               ;;
           esac
+          box_tag="$engine_tag"
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            box_tag+="-$(date -u +%Y%m%d)"
+          fi
           {
             echo "image-tags<<EOF"
             printf 'type=raw,value=%s\n' "${tags[@]}"
             echo "EOF"
             echo "engine-tag=${engine_tag}"
+            echo "box-tag=${box_tag}"
             echo "chart-version=${chart_version}"
             echo "app-version=${app_version}"
           } >> "$GITHUB_OUTPUT"
-          echo "Publishing ${tags[*]}; engine ${engine_tag}; chart ${chart_version} (appVersion ${app_version})"
+          echo "Publishing ${tags[*]}; engine ${engine_tag}; box ${box_tag}; chart ${chart_version} (appVersion ${app_version})"
 
   # The engine this build is tested against, kept. Every suite runs
   # crewlet's main image (ADR-0002), a tag that moves with every build of
@@ -106,6 +132,7 @@ jobs:
   # this workflow's signature once the gate has passed.
   engine:
     name: engine (keep crewlet's main image)
+    if: ${{ !inputs.box }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -192,6 +219,7 @@ jobs:
   # by a build whose gate or scan fails claims nothing.
   image:
     name: image (build, push by digest)
+    if: ${{ !inputs.box }}
     needs: names
     runs-on: ubuntu-latest
     permissions:
@@ -449,3 +477,142 @@ jobs:
           digest="$(sed -n 's/^Digest: //p' push.log)"
           test -n "$digest"
           scripts/retry.sh cosign sign --yes "${CHART_REPOSITORY#oci://}/crewlet-operator@${digest}"
+
+  # THE OTHER HALF: the box base image. Built once and pushed by digest with no
+  # tag, as the manager image is, so nothing names it until its scan has passed
+  # and box-publish has signed it.
+  box:
+    name: box (build, push by digest)
+    if: ${{ inputs.box }}
+    needs: names
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Push to GHCR with the run's own token.
+      packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The box installs Debian's packages and runs its own checks on each
+      # platform, so arm64's build is emulated. The emulator runs privileged
+      # beside a token that can push, so its image is pinned, where the action
+      # would take the newest.
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          image: docker.io/tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0 # qemu-v10.2.3
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # No build cache: each build takes Debian's fixes of the day.
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: box
+          platforms: linux/amd64,linux/arm64
+          outputs: type=image,name=${{ env.BOX_IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ needs.names.outputs.box-tag }}
+          sbom: true
+
+  # The scan job's settings, on the box, but for the findings of npm's that
+  # box/.trivyignore.yaml accepts. A job of its own, so they are accepted in no
+  # other image.
+  box-scan:
+    name: box scan (${{ matrix.platform }})
+    needs: box
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      matrix:
+        platform: [linux/amd64, linux/arm64]
+    steps:
+      # For the accepted findings.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: scan the box
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_PLATFORM: ${{ matrix.platform }}
+        with:
+          image-ref: ${{ env.BOX_IMAGE }}@${{ needs.box.outputs.digest }}
+          trivyignores: box/.trivyignore.yaml
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          cache: false
+
+  # Signs, attests, checks and tags the box, in the publish job's order and for
+  # its reasons.
+  box-publish:
+    name: box publish (sign, attest, tag)
+    needs: [names, box, box-scan]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # What the publish job holds, for the same steps.
+      packages: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.3
+      - name: sign the box
+        env:
+          BOX_DIGEST: ${{ needs.box.outputs.digest }}
+        run: cosign sign --yes "${BOX_IMAGE}@${BOX_DIGEST}"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.BOX_IMAGE }}
+          subject-digest: ${{ needs.box.outputs.digest }}
+          push-to-registry: true
+      - name: verify the box's signature and provenance as a user would
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BOX_DIGEST: ${{ needs.box.outputs.digest }}
+        run: |
+          set -euo pipefail
+          image="${BOX_IMAGE}@${BOX_DIGEST}"
+          workflow="${GITHUB_REPOSITORY}/.github/workflows/publish.yml"
+          scripts/retry.sh scripts/check-signed.sh "$image"
+          scripts/retry.sh cosign verify "$image" \
+            --certificate-identity "https://github.com/${workflow}@${GITHUB_REF}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null
+          scripts/retry.sh gh attestation verify "oci://${image}" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$workflow" --source-ref "$GITHUB_REF"
+      - name: tag the box
+        env:
+          BOX_DIGEST: ${{ needs.box.outputs.digest }}
+          BOX_TAG: ${{ needs.names.outputs.box-tag }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create --tag "${BOX_IMAGE}:${BOX_TAG}" "${BOX_IMAGE}@${BOX_DIGEST}"
+          scripts/check-tag.sh "${BOX_IMAGE}:${BOX_TAG}" "$BOX_DIGEST"

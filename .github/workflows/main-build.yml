@@ -3,7 +3,9 @@ name: main build
 # Publishes every push to main as publish.yml builds a release: the manager
 # image tagged `main` and `sha-<12 hex>`, the engine it was tested against
 # tagged `sha-<12 hex>`, and the chart at 0.0.0-main.sha-<12 hex>, each signed
-# once the commit passes `make check` and every image passes the image scan.
+# once the commit passes `make check` and every image passes the image scan;
+# and, beside them, the box base image tagged `sha-<12 hex>`, signed once it
+# passes that scan.
 # Tested and scanned as a release is, with no compatibility promise and no
 # release notes (RELEASING.md, "Builds of main"). The signatures name
 # publish.yml at refs/heads/main, never at a tag, so a verifier that accepts
@@ -33,3 +35,17 @@ jobs:
       attestations: write
       artifact-metadata: write
     uses: ./.github/workflows/publish.yml
+
+  # Beside the rest and not before it: a finding in the box, which npm or
+  # Debian may take days to fix, must not hold back a fix of the operator's.
+  box:
+    name: box
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    uses: ./.github/workflows/publish.yml
+    with:
+      box: true

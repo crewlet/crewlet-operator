@@ -4,6 +4,7 @@
 #   go.mod                    the operator's Go dependencies
 #   api/go.mod                the API module's Go dependencies
 #   Dockerfile                the builder and runtime base images
+#   box/Dockerfile            the box base image's Debian and Node.js
 #   images/codex              the Codex image's npm packages
 #   images/copilot            the Copilot CLI image's npm packages
 #   images/kimi-code          the Kimi Code image's npm packages
@@ -61,6 +62,19 @@ updates:
       interval: weekly
     commit-message:
       prefix: "build(deps)"
+
+  # The box base image's Debian and Node.js. Node.js stays on its LTS release
+  # line: the next major is no LTS release for its first months, so the line is
+  # moved by hand once it is (CONTRIBUTING.md, "Latest versions").
+  - package-ecosystem: docker
+    directory: "/box"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "build(deps)"
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
 
   # Codex moves with Dependabot, and its bump waits for a person rather than
   # merging itself (dependabot-merge.yml): the measuring is done by Crewlet's

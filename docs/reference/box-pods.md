@@ -377,6 +377,57 @@ times), which the engine works in the box with over exec, beside the
 container's `/proc`, and the harnesses its seats run, and runs as user
 10001. Nothing of Crewlet goes in it.
 
+### The box base image
+
+The operator publishes an image with all of that but the harnesses, for
+linux/amd64 and linux/arm64, and it is the one to name unless you need another:
+`ghcr.io/crewlet/crewlet-operator/box`. It is Debian, as the engine image is,
+with every fix Debian has published when it is built, plus Node.js LTS and npm,
+`git`, `tar`, `gzip` and `find`. It runs as user 10001 with `HOME=/home/user`.
+It has no Chromium, which [a seat's browser](#a-seats-browser) needs.
+
+Each build of the operator publishes one under its own tag, `vX.Y.Z` for a
+release and `sha-<sha>` for a build of `main`, and a daily rebuild of `main`'s
+newest commit publishes one as `sha-<sha>-<yyyymmdd>`, so Debian's fixes reach
+the image within a day. Each is scanned and signed as the engine copy is
+([The box base image](../../RELEASING.md#the-box-base-image) in RELEASING.md
+has the commands that verify it). Take the operator build's own, or a newer
+rebuild, by the digest a class has to name:
+
+```bash
+docker buildx imagetools inspect ghcr.io/crewlet/crewlet-operator/box:<tag> --format '{{.Manifest.Digest}}'
+```
+
+It has no harness, so each box needs one before its run starts. Either way, pin
+the harness with a lock (`package.json` and `package-lock.json`), which `npm ci`
+installs exactly:
+
+- **Install it as the box starts**, with a step of the Company's
+  `spec.sandbox.setup`, or of a Seat's, that writes the two files into the
+  box's home, runs `npm ci --ignore-scripts` there and puts the harness on the
+  login `PATH` through `~/.profile`. The image stays the published one, and
+  every new box downloads the harness, so the boxes need a way out to the npm
+  registry or a mirror. The box Ask Crewlet answers in runs no setup step and
+  reaches nothing, so the provider it runs on needs its harness baked in.
+- **Bake it into an image of your own**, built `FROM` this one, which you
+  host where the nodes can pull it and rebuild when the base moves:
+
+```dockerfile
+FROM ghcr.io/crewlet/crewlet-operator/box@sha256:<digest>
+USER root
+WORKDIR /opt/harness
+COPY package.json package-lock.json ./
+# Linked into /usr/local/bin, which a login shell searches.
+RUN HOME=/tmp/npm npm ci --ignore-scripts && rm -rf /tmp/npm \
+    && ln -s /opt/harness/node_modules/.bin/<harness> /usr/local/bin/<harness>
+USER 10001:10001
+WORKDIR /home/user
+```
+
+A harness that is no npm package goes the same two ways, with its own download
+in place of `npm ci`. [Running Seats on a Harness](../guides/harnesses.md) has
+the release Crewlet drives of each.
+
 ### How the engine drives a box
 
 The Kubernetes API carries a box's life and every command in it. The pod's

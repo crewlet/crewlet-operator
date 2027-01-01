@@ -1,0 +1,106 @@
+# The findings accepted in the box base image, for its scan alone (RELEASING.md,
+# "The image scan"): publish.yml's and ci.yml's box scans name this file, and
+# no other image's scan reads it.
+#
+# ALL ARE IN THE tar 7 THAT npm BUNDLES. Most are fixed in tar 8 alone, which no
+# npm release bundles yet (npm/pacote#561), and putting tar 8 into a released
+# npm is reported to break npm ci (npm/cli#10404). A box extracts with it the
+# packages whose code it then runs, as a user that is not root, on a read-only
+# root, in a sandbox: a package that breaks the extraction gains nothing its
+# code would not have. Each statement is read from the advisory and from the
+# npm the image carries, and those of the links were tried on it: a link entry
+# is left out, but a link path in the header of an ordinary file reaches tar,
+# where it stops or stalls npm.
+#
+# Each entry holds at npm's own copy alone and ends on a date, past which the
+# scan fails again. Before then, take the npm that bundles a fixed tar, through
+# the Node.js release that carries it, and delete this file.
+vulnerabilities:
+  - id: CVE-2026-140244
+    paths: &npm-tar [usr/local/lib/node_modules/npm/node_modules/tar/package.json]
+    expired_at: 2027-01-23
+    statement: &links "npm extracts no link of a package: pacote's filter leaves out every link entry"
+  - id: CVE-2026-140245
+    paths: *npm-tar
+    expired_at: 2027-01-23
+    statement: *links
+  - id: CVE-2026-140246
+    paths: *npm-tar
+    expired_at: 2027-01-23
+    statement: *links
+  - id: CVE-2026-140247
+    paths: *npm-tar
+    expired_at: 2027-01-23
+    statement: *links
+  - id: CVE-2026-140248
+    paths: *npm-tar
+    expired_at: 2027-01-23
+    statement: *links
+  - id: CVE-2026-140249
+    paths: *npm-tar
+    expired_at: 2027-01-23
+    statement: *links
+  - id: CVE-2026-140250
+    paths: *npm-tar
+    expired_at: 2027-01-23
+    statement: *links
+  - id: CVE-2026-140118
+    paths: *npm-tar
+    expired_at: 2027-01-23
+    statement: &crash "a package can stop or stall the npm that extracts it, and nothing else"
+  - id: CVE-2026-140119
+    paths: *npm-tar
+    expired_at: 2027-01-23
+    statement: *crash
+  - id: CVE-2026-140229
+    paths: *npm-tar
+    expired_at: 2027-01-23
+    statement: *crash
+  - id: CVE-2026-140230
+    paths: *npm-tar
+    expired_at: 2027-01-23
+    statement: *crash
+  - id: CVE-2026-140231
+    paths: *npm-tar
+    expired_at: 2027-01-23
+    statement: *crash
+  - id: CVE-2026-140234
+    paths: *npm-tar
+    expired_at: 2027-01-23
+    statement: *crash
+  - id: CVE-2026-140239
+    paths: *npm-tar
+    expired_at: 2027-01-23
+    statement: *crash
+  - id: CVE-2026-140240
+    paths: *npm-tar
+    expired_at: 2027-01-23
+    statement: *crash
+  - id: CVE-2026-140242
+    paths: *npm-tar
+    expired_at: 2027-01-23
+    statement: *crash
+  - id: CVE-2026-140251
+    paths: *npm-tar
+    expired_at: 2027-01-23
+    statement: *crash
+  - id: CVE-2026-140252
+    paths: *npm-tar
+    expired_at: 2027-01-23
+    statement: *crash
+  - id: CVE-2026-140235
+    paths: *npm-tar
+    expired_at: 2027-01-23
+    statement: &forged "a package's file can take another name inside the package's own directory, which the package decides anyway"
+  - id: CVE-2026-140236
+    paths: *npm-tar
+    expired_at: 2027-01-23
+    statement: *forged
+  - id: CVE-2026-140238
+    paths: *npm-tar
+    expired_at: 2027-01-23
+    statement: &absent "needs Windows, or a Node.js with no zstd of its own; the box is Linux on a Node.js that has it"
+  - id: CVE-2026-140241
+    paths: *npm-tar
+    expired_at: 2027-01-23
+    statement: *absent
