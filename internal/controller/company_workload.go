@@ -224,8 +224,11 @@ const (
 	// and who opened its generations, 30 s each and every log at once, and
 	// whether that pod was readmitted, 5 s for every log together. Such a row
 	// is damaged or a newer engine's. Beside a log's damaged trim floor it asks
-	// that log the first two. Before Crewlet asked this, either ended every
-	// start, so a window that cuts one short takes nothing a pod had.
+	// that log the first two. Beside a row of its own database it can't read, of
+	// how far its rows have a log, it asks that log for its stats again, for the
+	// newest record those rows name, and who is evicted there. Before Crewlet
+	// asked this, each of the three ended every start, so a window that cuts one
+	// short takes nothing a pod had.
 	dataPodJoinSeconds = 3*(5+30+2*5) + 5 + 5 + 30*dataPodStateLogs + 41
 	// dataPodBootSeconds is every bound the engine puts on a data pod's
 	// boot but its object store's, each step waiting after the one before

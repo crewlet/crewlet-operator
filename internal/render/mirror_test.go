@@ -1623,12 +1623,6 @@ const (
 	//   - bootSecrets fails on a value under a key that the company lost, and no more on
 	//     one that the node's own keyring doesn't open: such a node is refused before.
 	keysInUseRead = "v0.1.1-0.20261231032216-308d502e5141"
-	// keysLookedForRead is crewlet/crewlet#4461's engine, read on main (5dfc32c36f), where
-	// a log that meets a record under a key that the node hasn't heard of has it read the
-	// company's keys again. startStateLog makes that look, under a SequenceBudget of its
-	// own, and start hands it to each log's runner. Only the running loop asks for it,
-	// never a start, so no bound moves.
-	keysLookedForRead = "v0.1.1-0.20261231043212-5dfc32c36fa6"
 	// wholeCopiesRead is crewlet/crewlet#4305's engine, read on main (7b4911e631), where a member
 	// of a broker cluster keeps the blocks of each stream's copy as it was when all copies
 	// were last whole, and removes them as its volume fills:
@@ -1692,6 +1686,19 @@ const (
 	//     nobody. Where it finds the node behind, it asks for a snapshot as it did ((*Engine).join).
 	// So no boot window moves.
 	damagedFloorRead = "v0.1.1-0.20261231171147-b41f4587ad8e"
+	// damagedRowRead is crewlet/crewlet#4561's engine, read on its branch (8c252b9b46), where a node
+	// starts beside a row it can't read of how far its rows have a log, which ended the start before:
+	//   - startStateLog reads what the node had read of each log before the join, no more after it:
+	//     under the ceiling its logs are made in, where it was under the one its consumers are. The
+	//     windows count both whole. After a snapshot it reads its own rows again, under the second.
+	//   - It also makes the look for a company's keys that a log asks for on a record under one
+	//     the node hasn't heard of (crewlet/crewlet#4461). Only the running loop asks, never a start.
+	//   - join and replayable ask more only beside such a row. dataPodJoinSeconds says why that is
+	//     not counted.
+	//   - start holds the rows of such a log against nothing, and leaves that to the heartbeat, which
+	//     the applier waits for and no start does.
+	// So no boot window moves.
+	damagedRowRead = "v0.1.1-0.20270101003733-8c252b9b4661"
 	// lateTrimRowRead is crewlet/crewlet#4537's engine, read on main (4939f134c0), where the
 	// trim writes a domain's floor only over the row it read:
 	//   - A floor is read by the one leader read of its key that it was ((*FleetStore).Floor),
@@ -4045,21 +4052,22 @@ var mirrored = []mirror{
 	{
 		file: stateLogGo, name: "(*Engine).join",
 		against: bootWindows,
-		decides: "a node's join reads whether its rows can replay, and asks for a donor only when they cannot and " +
-			"hold nothing a log lost, holding every offer against the logs before the first transfer, and keeps its " +
-			"rows, asking nothing more, where no donor that answered is shown to hold them. The usage days a " +
-			"snapshot lacks it keeps in its own file before it installs that",
-		digest: "fd8515b5ffb5a56ed770daef029b042b4b2e2903805ee5797d76535da3b00846",
-		read:   damagedFloorRead,
+		decides: "a node's join reads whether its rows can replay, and asks for a donor only when they cannot " +
+			"and hold nothing a log lost, or may have lost where nothing tells how far they go, holding every offer " +
+			"against the logs before the first transfer, and keeps its rows, asking nothing more, where no donor that " +
+			"answered is shown to hold them. The usage days a snapshot lacks it keeps in its own file before it " +
+			"installs that",
+		digest: "d06cabbb929b1f6786064a27a26d3479fb73d949f36579592b690d50f283533c",
+		read:   damagedRowRead,
 	},
 	{
 		file: stateLogGo, name: "(*Engine).startStateLog",
 		against: bootWindows,
 		decides: "the state logs read their ceilings, are provisioned under one sequence ceiling, which the node's " +
-			"record of the fields its build reads shares, joined once the node's own database has said what it keeps " +
-			"of the others' rows, and started under another, which the read of how far the node had read each log shares",
-		digest: "b66fdfb39e3db197310c6dde9209398f74a12b1993fb3cc584263f8fb9228f45",
-		read:   keysLookedForRead,
+			"record of the fields its build reads and the read of how far the node had read each log share, joined once " +
+			"the node's own database has said what it keeps of the others' rows, and started under another",
+		digest: "16df7f3f516fd03fdcf979906fa82f451f37a904c5c197fa3ec0c341d33b4b0d",
+		read:   damagedRowRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).provisionAll",
@@ -4075,9 +4083,10 @@ var mirrored = []mirror{
 			"another node whose row can't be read, and reads every log's trim floor at once, then reads each log's stats, " +
 			"by a member's word at a start whose log has no leader, and judges its floor, a damaged one as one that says " +
 			"nothing, and what the trim removed, from that one read, and, where a log cannot replay, asks every log at " +
-			"once what the node's rows hold that it lost (undecided)",
-		digest: "aa7c18748ba92a752cd6913d5067d32f09ee30f0959c462d1c472d19baedc27f",
-		read:   heardLeaderRead,
+			"once what the node's rows hold that it lost (undecided). Only of a log whose checkpoint can't be read does it " +
+			"ask the stats once more, and for the newest record that the rows name (rowsOf)",
+		digest: "9f524075894f877d40edba6f4fc441623697b6941afcd71ed4b85678548a6dbd",
+		read:   damagedRowRead,
 	},
 	{
 		file: "internal/engine/adoptundecided.go", name: "askEveryLog",
@@ -4101,9 +4110,10 @@ var mirrored = []mirror{
 			"the read of what the trim removed and the keeping of what the log lost, attaches its consumer, and, only where " +
 			"a leader gave the stats, judges whether the log lost what the node had read and verifies its checkpoint; else " +
 			"it writes down in the node's own database what it couldn't read of that (asksUnheard), and the applier waits " +
-			"for the heartbeat that judges both, which no start waits for",
-		digest: "3bf99d690bd072d018bdfdf450738ce21e87cb92dacf6d96a571115a3314e1f8",
-		read:   heardLeaderRead,
+			"for the heartbeat that judges both, which no start waits for. Of a log whose checkpoint can't be read it asks " +
+			"and writes down neither",
+		digest: "61aa117e90c344d7aa03fa9d16f49b88380eeaa64e844b45211f70bdd4186b24",
+		read:   damagedRowRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).startLog",
