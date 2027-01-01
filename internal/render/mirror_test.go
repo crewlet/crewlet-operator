@@ -1688,9 +1688,11 @@ const (
 	damagedFloorRead = "v0.1.1-0.20261231171147-b41f4587ad8e"
 	// damagedRowRead is crewlet/crewlet#4561's engine, read on its branch (8c252b9b46), where a node
 	// starts beside a row it can't read of how far its rows have a log, which ended the start before:
-	//   - startStateLog reads what the node had read of each log before the join, no more after it:
-	//     under the ceiling its logs are made in, where it was under the one its consumers are. The
-	//     windows count both whole. After a snapshot it reads its own rows again, under the second.
+	//   - startStateLog reads what the node had read of each log before the join, no more after it.
+	//     That is one more read, of the node's own position row, under the ceiling its logs are made
+	//     in, and one fewer under its consumers'. Each ends at 120 s, whatever is asked inside, and
+	//     dataPodBootSeconds counts 120 s for each, so its figure holds the read where it is now.
+	//     After a snapshot it looks at its own rows again under the second, and asks the broker nothing.
 	//   - It also makes the look for a company's keys that a log asks for on a record under one
 	//     the node hasn't heard of (crewlet/crewlet#4461). Only the running loop asks, never a start.
 	//   - join and replayable ask more only beside such a row. dataPodJoinSeconds says why that is
@@ -4064,8 +4066,9 @@ var mirrored = []mirror{
 		file: stateLogGo, name: "(*Engine).startStateLog",
 		against: bootWindows,
 		decides: "the state logs read their ceilings, are provisioned under one sequence ceiling, which the node's " +
-			"record of the fields its build reads and the read of how far the node had read each log share, joined once " +
-			"the node's own database has said what it keeps of the others' rows, and started under another",
+			"record of the fields its build reads and, after them, one read of how far the node had read each log " +
+			"share (120 s in a data pod), joined once the node's own database has said what it keeps of the others' " +
+			"rows, and started under another",
 		digest: "16df7f3f516fd03fdcf979906fa82f451f37a904c5c197fa3ec0c341d33b4b0d",
 		read:   damagedRowRead,
 	},

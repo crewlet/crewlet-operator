@@ -278,8 +278,10 @@ const (
 	//   - 10: the fleet broker's registration;
 	//   - 35: the state logs' ceilings, read together under LookupBudget,
 	//     then the broker's limit at 5 s;
-	//   - 120: the state logs' streams, and the node's record of the fields
-	//     its build reads on each (soloSequenceBudget);
+	//   - 120: the state logs' streams, the node's record of the fields its
+	//     build reads on each, and after them its own position row, which
+	//     says how far it had read each, all in one window
+	//     (soloSequenceBudget);
 	//   - 70: the queue for harness memory no data node could store, made
 	//     once the logs have their room: its bucket looked up (LookupBudget,
 	//     30 s), created (soloBudget, 30 s), read back where the create went
