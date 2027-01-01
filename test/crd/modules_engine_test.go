@@ -14,7 +14,7 @@ import (
 // and the longest repository and its neighbour.
 var storeAddresses = []string{
 	"none",
-	"ghcr.io/crewlet/integrations/store",
+	"ghcr.io/crewlet/hublet/store",
 	"registry.example.com:5000/platform/modules:2026-12",
 	"registry.example.com/" + strings.Repeat("a", 255),
 	"registry.example.com/" + strings.Repeat("a", 256),
