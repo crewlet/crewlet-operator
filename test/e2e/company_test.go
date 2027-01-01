@@ -115,7 +115,7 @@ var _ = Describe("Company", Ordered, func() {
 			Spec: v1.EngineClassSpec{
 				// Never: the node runs the image the suite loaded, or fails
 				// to start it, and never pulls whatever main is by then.
-				Engine: v1.EngineSettings{Image: crewletImage, ImagePullPolicy: corev1.PullNever},
+				Engine: v1.EngineSettings{Image: engineImage, ImagePullPolicy: corev1.PullNever},
 				Data: v1.DataPodSettings{
 					Resources: &corev1.ResourceRequirements{Requests: corev1.ResourceList{
 						corev1.ResourceCPU:    resource.MustParse("50m"),
@@ -545,9 +545,9 @@ func seat(name, displayName, goal string) *v1.Seat {
 const providerName = "gateway"
 
 // applyProvider writes a company's model provider, Claude Code on a metered
-// key, and the Secret holding the key. The provider is never called: the
-// engine validates and applies a document without running its model's harness,
-// which the engine image the suite runs does not carry.
+// key, and the Secret holding the key. The provider is never called: in the
+// image the suite runs a stand-in that never starts has its harness's place
+// (engine.Dockerfile).
 func applyProvider(namespace, company string) {
 	GinkgoHelper()
 	const keyField = "apiKey"

@@ -117,7 +117,7 @@ var _ = Describe("Seat pools", Ordered, func() {
 			Spec: v1.EngineClassSpec{
 				// Never: the node runs the image the suite loaded, or fails
 				// to start it, and never pulls whatever main is by then.
-				Engine: v1.EngineSettings{Image: crewletImage, ImagePullPolicy: corev1.PullNever},
+				Engine: v1.EngineSettings{Image: engineImage, ImagePullPolicy: corev1.PullNever},
 				Data: v1.DataPodSettings{
 					Resources: small,
 					Storage:   v1.DataStorage{Size: new(resource.MustParse("14Gi"))},

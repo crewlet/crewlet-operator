@@ -121,8 +121,10 @@ Three more suites are not part of `make check`:
   built from; another image Docker already has is run as it is. So an
   engine built from a Crewlet checkout runs too: in it, `make image` (it
   needs goreleaser and Docker, and labels the image `crewlet:dev` with its
-  commit), and here `make test-e2e CREWLET_IMG=crewlet:dev`. The suite loads
-  the engine image, and the manager image, into kind as an archive of this platform alone
+  commit), and here `make test-e2e CREWLET_IMG=crewlet:dev`. The suite runs it
+  with a stand-in for its seats' harness (`make e2e-engine-image`), which
+  Crewlet's image does not carry. It loads
+  that image, and the manager image, into kind as an archive of this platform alone
   (`test/utils`, with `docker save --platform`, which is Docker 28's),
   because `kind load docker-image` imports every platform of a pulled image
   and fails, on Docker's containerd image store, on the platforms that were
@@ -146,9 +148,9 @@ Three more suites are not part of `make check`:
   their guards and leaves its namespace. It prints every refusal
   and figure it judges. `test/e2e/home-floor.sh` then times a kept home's
   claim on that class: bound, seeded at the kept-box bound, mounted again
-  and released, five rounds, printed as a table. The engine image runs by its registry digest, which
+  and released, five rounds, printed as a table. A box runs the engine image by its registry digest, which
   `boxPods.image` requires, so `CREWLET_IMG` must be an image a registry
-  serves. The engine image carries no harness, so each run ends at once in
+  serves. It carries no harness, so each run ends at once in
   its box and no model is called. `BOX_ADMISSION` names a kustomization of a
   platform's own admission for box pods, applied before the company, and
   `BOX_ADMISSION_CASES` more box pods it must refuse; the script's header
