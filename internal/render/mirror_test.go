@@ -482,6 +482,7 @@ const (
 	filesRecordKVGo   = "internal/coord/kv/objectbackends.go"
 	recordClassGo     = "internal/coord/kv/modelrecords.go"
 	leftConsumersGo   = "internal/engine/leftconsumers.go"
+	lastHolderGo      = "internal/engine/lastholder.go"
 	walkGo            = "internal/coord/kv/walk.go"
 	positionsGo       = "internal/coord/kv/positions.go"
 	fleetGo           = "internal/coord/kv/fleet.go"
@@ -1053,14 +1054,6 @@ const (
 	// iam.WindowClockErr, moved with its value unchanged. What a seed decides
 	// is unchanged.
 	founderClockHomeRead = "v0.1.1-0.20261212171354-b8f56bc960dd"
-	// storeClockRead is crewlet/crewlet#2557's engine, read at the head of
-	// its branch (9d3bd4a969): an instant the coordination store stamps is
-	// judged on its own bucket's clock. The positions register's walk hands
-	// each entry on with the instant the broker stored it, now typed as the
-	// positions bucket's (coord.Stored), and the fleet store opens one bucket
-	// more, its spends, inside the same boot window, reserving nothing. No
-	// request is added, so no window moves.
-	storeClockRead = "v0.1.1-0.20261211230501-9d3bd4a96956"
 	// lostDeliveryRead is crewlet/crewlet#3602's engine, read at its merge
 	// (6d1ea4a57e), where a seat's node finds a message that was lost on its way to
 	// it. attach still looks up, creates and reads back the consumer, then looks it up
@@ -1568,15 +1561,6 @@ const (
 	//   - The join asks every log at once which generation it is on (fleetGenerations).
 	// So no window moves.
 	everyLogAtOnceRead = "v0.1.1-0.20261229205455-56a44269bd28"
-	// leaseNumberRead is crewlet/crewlet#4307's engine, read on main (8326f2e03d),
-	// where a lease's number is the time in milliseconds, or one above the last:
-	//   - attachCoordination hands the stores of the epochs and of the leases the clock
-	//     that the numbers are made of, which asks nobody. It opens the same buckets
-	//     and floors the same epochs, each asked for as before;
-	//   - New, whose steps are as they were, hands that clock the fleet's time, which
-	//     the engine's heartbeat measures, and waits for no measurement.
-	// So no boot window moves.
-	leaseNumberRead = "v0.1.1-0.20261230033623-8326f2e03d26"
 	// keysRenewedRead is crewlet/crewlet#4474's engine, read on main (04da75bdfa), which
 	// renews the fleet's own keys by itself. answerForNode hands over which of them
 	// the node has, read from memory at each write of its entry. The renewal starts once
@@ -1735,6 +1719,17 @@ const (
 	//     is one that no boot reads.
 	// So no boot window moves.
 	clusterRestoreRead = "v0.1.1-0.20270101041909-e82f89535233"
+	// oneStoreRead is crewlet/crewlet#4608's engine, read on main (fbafb1946d), where a node by
+	// itself keeps its leases as a fleet does, and a file says nothing of it:
+	//   - A start gives back what the node's last process still holds, where that one ended
+	//     without doing so: a step of its own in New, once the backends are open, which ends
+	//     within fifteen seconds (lastHolderWait). So a data pod's floor goes to 2243 s, and a
+	//     seat pod's window to 1703 s.
+	//   - attachCoordination opens the lease store on every node, which every pod had it do.
+	//     A data pod, whose broker is its own, also has the lease bucket go by the time that
+	//     its file says, inside the buckets' own ceiling.
+	//   - normalize has one default less to set.
+	oneStoreRead = "v0.1.1-0.20270101140829-fbafb1946dc3"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3327,8 +3322,8 @@ var mirrored = []mirror{
 		against: addressCopies,
 		decides: "every string of a Tier A is judged and used with the white space around it removed, an " +
 			"api.auth.allowed_origins entry included",
-		digest: "5a9cb62c15c8dcbadadd8f8723365499b907bf074ea072a57b2b9e67c4574a9e",
-		read:   addressShapeRead,
+		digest: "a480dc172c0c2b1953dfb3b69f6c021eb00b0b9e2114cb93e76bf208055a8d82",
+		read:   oneStoreRead,
 	},
 	{
 		file: apiConfigGo, name: "(*API).validateExternalURL",
@@ -3725,8 +3720,30 @@ var mirrored = []mirror{
 			"them ends by; the lease buckets' holds on the lease connection, gated on the data path; the fleet " +
 			"buckets and every lease read on the coordination connection; and the clock that the leases' numbers " +
 			"are made of, the fleet's once the heartbeat has measured it",
-		digest: "49e52591bc280baa2eee03d9a364c14d51b5cec54556fd664ba76179727c3671",
-		read:   leaseNumberRead,
+		digest: "ecd9d90f349668a4281a77f5829c7c7f00b451d48ebe91775d345ddde85dd4d5",
+		read:   oneStoreRead,
+	},
+	{
+		file: lastHolderGo, name: "releaseLastHolder",
+		against: bootWindows,
+		decides: "a start gives back what the node's last process still holds, where that one is gone for certain or " +
+			"the broker is the node's own, before it takes a lease, and goes on where that fails",
+		digest: "702e63f687330ef02fb2eb0ce8d2a2b7b2deeed14bb43ac7fc92c839ea3c7295",
+		read:   oneStoreRead,
+	},
+	{
+		file: lastHolderGo, name: "releaseHeldBy",
+		against: bootWindows,
+		decides: "the listing of those leases and the release of each are within lastHolderWait in all",
+		digest:  "cae79ca76bf3b1c2e149a47c97e85757fb41dd982cdf524f5e2cfda15a1a5aa9",
+		read:    oneStoreRead,
+	},
+	{
+		file: lastHolderGo, name: "lastHolderWait",
+		against: bootWindows,
+		decides: "giving those leases back ends within 15 s",
+		digest:  "9ce272889dcacf4e7efe16014e7df57bd409ecb739f9f1132775e7abcc81fc73",
+		read:    oneStoreRead,
 	},
 	{
 		file: leftConsumersGo, name: "clearLeftConsumers",
@@ -5218,10 +5235,10 @@ var mirrored = []mirror{
 	{
 		file: backendsGo, name: "coordinationStoresOf",
 		against: bootWindows,
-		decides: "every coordination store a node opens, the fleet's, the epochs' and the leases', is told the reach " +
+		decides: "every coordination store a node opens, the fleet's and the leases', is told the reach " +
 			"coordinationReach gives",
-		digest: "fb4bc226fce1963f4598317c97f79ea1e5b545ccfc28db133612582af590c903",
-		read:   storeClockRead,
+		digest: "30dd309291da0bb0666f43f740ffb49b566190c9a3b97e6b662f3576d61d66ff",
+		read:   oneStoreRead,
 	},
 	{
 		file: backendsGo, name: "coordinationReach",
@@ -5907,7 +5924,7 @@ var bootSteps = []struct {
 		// (filesFollowedRead) or followKeys (keysInUseRead), whose contexts are for what follows the files'
 		// record and the company's keys beside the start.
 		steps: []string{
-			"OpenBackends", "holdEstate", "backends.Store.TakeUsageStart", "sizedByTheMachine", "nodememory.Declared",
+			"OpenBackends", "releaseLastHolder", "holdEstate", "backends.Store.TakeUsageStart", "sizedByTheMachine", "nodememory.Declared",
 			"e.custody.Start", "refusedDuring", "e.followKeys", "e.startDataView", "e.startAuthEvents", "e.armHistory", "e.armSteer",
 			"e.armLiveRelay", "e.armPresence", "e.serveEstate", "e.takeCustody", "e.serveFleetBroker",
 			"e.answerForNode", "e.startObjects", "e.startCore", "e.startRoutedDirectory",

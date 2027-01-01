@@ -38,8 +38,8 @@ A Company is looked at again when:
   own StatefulSet holds it although one of them is ready, and while one pod of
   a StatefulSet holds none of its seats beside one that holds several, or took
   one in the last minute. The engine claims a few seats every five seconds and
-  gives a pod others' seats one after another, and a seat whose pod was killed
-  waits out its 45-second lease first.
+  gives a pod others' seats one after another, and a seat whose seat pod was
+  killed waits out its 45-second lease first.
 
 > **Changes are coalesced.** A platform that provisions a company writes its
 > objects one request at a time, and each revision is a permanent entry in the

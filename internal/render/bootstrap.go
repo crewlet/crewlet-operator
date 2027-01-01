@@ -444,7 +444,6 @@ type bootstrapDoc struct {
 	API          *apiDoc          `json:"api,omitempty"`
 	Store        storeDoc         `json:"store"`
 	Stream       streamDoc        `json:"stream"`
-	Coordination coordinationDoc  `json:"coordination"`
 	Secrets      keyringDoc       `json:"secrets"`
 	Retention    retentionDoc     `json:"retention,omitzero"`
 	Backup       backupDoc        `json:"backup,omitzero"`
@@ -736,10 +735,6 @@ func streamShare(volume resource.Quantity) int64 {
 	return min(volume.Value()/streamShareDenominator*streamShareNumerator, storeMaxBytesCeiling)
 }
 
-type coordinationDoc struct {
-	Type string `json:"type"`
-}
-
 type keyringDoc struct {
 	ActiveKeyID string         `json:"active_key_id"`
 	Keys        []secretKeyDoc `json:"keys,omitempty"`
@@ -873,9 +868,8 @@ const keyringKeyBytes = 32
 // other credential is a person's, which Crewlet's own identity directory holds.
 //
 // The document is shaped for a fleet from the first start, so that seat pods
-// can join without migrating anything: coordination is the replicated
-// embedded-kv (Crewlet refuses `local` once a second node exists), the stream
-// is persisted on the data volume, and the pod carries the data pool's
+// can join without migrating anything: the stream is persisted on the data
+// volume, which keeps the leases too, and the pod carries the data pool's
 // placement label. It also opens the leaf listener the seat pods join through
 // (LeafPort) when LeafOpen says so: the class, not the Company, decides it, so
 // a company that adds its first pool restarts nothing.
@@ -1004,7 +998,6 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 			StoreMaxBytes: streamShare(in.VolumeSize),
 			Replicas:      streamReplicas,
 		},
-		Coordination: coordinationDoc{Type: "embedded-kv"},
 		Secrets:      keyring,
 		Retention:    retentionDoc{BackupOwner: in.Class.Spec.Retention.BackupOwner},
 		Backup:       backupOf(in.Company, in.Class, in.Backups),
@@ -1157,10 +1150,9 @@ func SeatPodBootstrap(in *SeatPodInput) (*BootstrapDocument, error) {
 			Replicas: streamReplicas,
 			Leaf:     &leafDoc{URLs: urls},
 		},
-		Coordination: coordinationDoc{Type: "embedded-kv"},
-		Secrets:      keyring,
-		Retention:    retentionDoc{BackupOwner: in.Class.Spec.Retention.BackupOwner},
-		Logging:      jsonLogs,
+		Secrets:   keyring,
+		Retention: retentionDoc{BackupOwner: in.Class.Spec.Retention.BackupOwner},
+		Logging:   jsonLogs,
 	}
 	return encodeBootstrap(&doc, seatPodSettings(in.Class), env, files)
 }

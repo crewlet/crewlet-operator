@@ -298,9 +298,9 @@ as many of their turn segments at once as the class's
 `data.maxConcurrentTurns` says (`node.max_concurrent`, left to the engine's
 default of 32 when it says nothing).
 Its `crewlet.yaml` is shaped for a company that adds seat pods, so that
-adding them moves nothing on the data pod's disk: coordination is Crewlet's
-replicated `embedded-kv`, and the event stream is persisted on the data
-volume under `/var/lib/crewlet`.
+adding them moves nothing on the data pod's disk: the event stream, which
+keeps the seats' leases too, is persisted on the data volume under
+`/var/lib/crewlet`.
 
 It names its writer, `node.managed_by: crewlet-operator`, as a seat pod's
 does. The engine then [changes nothing in its own
@@ -498,8 +498,7 @@ pods share one `crewlet.yaml`, kept like the data pod's in a Secret,
 |---|---|
 | `node` | `id: ${CREWLET_NODE_ID}`, the pod's name; the pool's placement label, `crewlet.ai/pool: <pool>` for a Shared pool and `crewlet.ai/seat: ${CREWLET_SEAT}` for a PerSeat pool, whose pods are each given their seat's handle in `CREWLET_SEAT`; `managed_by: crewlet-operator`, as in the data pod's; and `max_concurrent`, the pool's `maxConcurrentTurns` or the class's `seatPools.defaults.maxConcurrentTurns`, left to the engine's default of 32 when neither says. No `boxes`: nothing shares the pod's container with the engine, so the container's own limits, the class's `seatPools.defaults.resources`, are what its Direct runs are given. |
 | `store` | `scratch: true`: the store at `/var/lib/crewlet/store/crewlet.db` is deleted at every start. It is a cache of the pod's seats' memory and its working rows, rebuilt from the event stream when the pod claims a seat; the pod's tracker and audit records go to a data pod. `objects` is the data pod's block, value for value: every node checks the object store it names against the one the company recorded and refuses to start on another. |
-| `stream` | `type: embedded` with `leaf.urls`, one `nats-leaf://` URL on port 7422 for every data pod, by its name in the data StatefulSet's headless Service: the pod's broker joins the data pods' as a leaf, with JetStream off, holding nothing and voting in nothing, through any member that answers. `replicas` is the data pod's, since a leaf that is first to use a stream creates it on the members with its own count. |
-| `coordination` | `embedded-kv`: its buckets over the same link, and its leases over a second leaf link to the same port, the lease link. |
+| `stream` | `type: embedded` with `leaf.urls`, one `nats-leaf://` URL on port 7422 for every data pod, by its name in the data StatefulSet's headless Service: the pod's broker joins the data pods' as a leaf, with JetStream off, holding nothing and voting in nothing, through any member that answers. Its leases take a second leaf link to the same port, the lease link. `replicas` is the data pod's, since a leaf that is first to use a stream creates it on the members with its own count. |
 | `secrets` | The company's keyring, as the data pod has it: the pod opens the company document and the secret store itself. |
 | `retention` | The class's `backupOwner`, as the data pod has it. |
 

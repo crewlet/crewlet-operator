@@ -258,6 +258,8 @@ const (
 	//   - 90: the record of where the company's files are, as on a seat pod
 	//     (seatPodBootSeconds), but with nothing for its record's crossings,
 	//     since its writes cross no link;
+	//   - 15: giving back the leases of the pod's last engine, where that
+	//     one ended without doing so (lastHolderWait);
 	//   - 50: four registrations of what the node answers, and one of what
 	//     it hears from the others (flushBudget each);
 	//   - 25: the read of what the process before it owed the fleet, a third
@@ -321,7 +323,7 @@ const (
 	// waits for none of it: the engine takes the snapshot of the company's
 	// secrets, builds the company and restores its harnesses' logins after
 	// /health answers 200.
-	dataPodBootSeconds = 60 + 30 + 60 + 120 + 60 + 60 + 120 + 5 + 120 + 90 + 50 + 25 + 20 + 100 +
+	dataPodBootSeconds = 60 + 30 + 60 + 120 + 60 + 60 + 120 + 5 + 120 + 90 + 15 + 50 + 25 + 20 + 100 +
 		10 + 35 + 120 + 70 + dataPodJoinSeconds + 5 + 191 + 1
 	// dataPodNATSObjectsSeconds is the object store's step where the
 	// company's files are in the bucket on its event stream: the broker's

@@ -727,13 +727,12 @@ type operateOption struct {
 	sources         []string
 }
 
-// tierA is the engine's bootstrap: the embedded broker with its own store, the
-// local store and coordination of a single node, an encrypted secret store,
-// and the API on the loopback interface with two tokens. Every credential is a
-// ${VAR} the engine resolves from the environment Start gives it, so none is
-// written to disk. writers, when there are any, are api.auth.company_writers,
-// and grant, when set, is the operate block, which holds its credential's
-// digest alone.
+// tierA is the engine's bootstrap: the embedded broker with its own store, a
+// single node's local store, an encrypted secret store, and the API on the
+// loopback interface with two tokens. Every credential is a ${VAR} the engine
+// resolves from the environment Start gives it, so none is written to disk.
+// writers, when there are any, are api.auth.company_writers, and grant, when
+// set, is the operate block, which holds its credential's digest alone.
 //
 // Crewlet asks a node that serves the API three things beyond its port, and
 // refuses to start without them. api.external_url is where a browser reaches
@@ -783,8 +782,6 @@ stream:
   store_max_bytes: %d
 store:
   path: ./data/company.db
-coordination:
-  type: local
 api:
   host: 127.0.0.1
   port: %[4]d

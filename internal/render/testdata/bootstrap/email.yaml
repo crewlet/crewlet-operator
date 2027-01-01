@@ -18,8 +18,6 @@ api:
   public:
     external_url: http://nimbus-engine.tenant-nimbus.svc:8081
     port: 8081
-coordination:
-  type: embedded-kv
 logging:
   format: json
 mail:

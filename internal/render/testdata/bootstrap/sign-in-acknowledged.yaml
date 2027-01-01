@@ -27,8 +27,6 @@ api:
   trusted_proxies:
   - 10.244.0.0/16
   - fd00:10:244::/56
-coordination:
-  type: embedded-kv
 logging:
   format: json
 node:

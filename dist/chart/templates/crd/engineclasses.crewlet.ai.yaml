@@ -1335,7 +1335,7 @@ spec:
                       that hung.
 
                       It is at least every bound Crewlet puts on a data pod's boot, laid end
-                      to end, which a window may not cut short: 2228 seconds, whatever
+                      to end, which a window may not cut short: 2243 seconds, whatever
                       objects.backend is, since an administrator of a company may move its
                       files to an S3 bucket, which every boot then probes. A value an older
                       floor admitted, which the API server keeps until the field is written
@@ -1362,7 +1362,7 @@ spec:
                       Changing it changes the data pods' template, which restarts them.
                     format: int32
                     maximum: 86400
-                    minimum: 2228
+                    minimum: 2243
                     type: integer
                   storage:
                     description: storage is the data volume each data pod gets.
