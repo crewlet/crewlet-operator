@@ -1689,7 +1689,7 @@ const (
 	//     the node hasn't heard of (crewlet/crewlet#4461). Only the running loop asks, never a start.
 	//   - join and lacking, which was part of replayable before, ask more only beside such a row.
 	//     dataPodJoinSeconds says why that is not counted.
-	//     lacking reads the rows before the log's end, each once: the order changed, and not how often.
+	//     lacking reads a log's rows before its stats, and asks no more for that.
 	//   - Beside a trim floor that is damaged the join asks who opened that log's generations, as it
 	//     does where a node's row can't be read (crewlet/crewlet#4509). Before, a node ended there.
 	//   - fleetGenerationOf takes a peer with such a row for where it last stood, which that row says,
@@ -4092,7 +4092,7 @@ var mirrored = []mirror{
 			"readmission of another node whose row can't be read, from every log's trim floor at once, and from each log's " +
 			"stats, by a member's word at a start whose log has no leader, and its floor, a damaged one as one that says " +
 			"nothing, and what the trim removed are judged from that one read. Only of a log whose checkpoint can't be read " +
-			"does it also ask for the newest record that the rows name (rowsOf)",
+			"does it ask the stats once more, and twice for the newest record that the rows name (rowsOf)",
 		digest: "2c869b6d55e4593e2b5da486b9593f6ce30828798a84627249a10b5e8e540d1f",
 		read:   damagedRowRead,
 	},
