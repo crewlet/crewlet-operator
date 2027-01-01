@@ -56,9 +56,11 @@ never touch your own. A Seat's handle is the part before the @. A Seat's
 tools.
 
 **2. Write `spec.email`** as above, with `enabled: false`. The two checks run on
-two of the company's `LLMProvider`s or fleets. Crewlet refuses two that share a
-member, and they are best of two vendors, since what tricks one model often tricks
-others of the same maker.
+two of the company's `LLMProvider`s or fleets. `model` alone reads what leaves, so
+give it the more careful of the two. `secondModel` is asked only about an email that
+comes in and that the first objects to. Crewlet refuses two that share a member, and
+they are best of two vendors: a good email is refused only where both are wrong about
+it, and models of one vendor often make the same mistake.
 
 **3. Read the address** the platform gave the company's mail server:
 

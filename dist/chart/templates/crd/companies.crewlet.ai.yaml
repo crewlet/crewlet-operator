@@ -566,6 +566,7 @@ spec:
                           written: an LLMProvider, a platform provider or a fleet, named as a Seat's
                           chain names one. It drives ClaudeCode or Pi, which the engine can run with no
                           tool of its own; Crewlet refuses any other in the dry run before every apply.
+                          It alone reads what leaves, so name the more careful of your two models here.
                         properties:
                           kind:
                             default: LLMProvider
@@ -606,10 +607,12 @@ spec:
                           rule: '!self.matches(''[$][{][A-Za-z_][A-Za-z0-9_]*[}]'')'
                       secondModel:
                         description: |-
-                          secondModel is the model that has to agree before an email is refused, held
-                          to the same rule. It shares no provider with model, and is best another
-                          maker's, since what tricks one model often tricks others from the same
-                          maker. Crewlet's `second_model`.
+                          secondModel is the model that has to agree before an email that comes in is
+                          refused, held to the same rule. It is asked only where the first objects, and
+                          lets in what it finds nothing wrong with. It shares no provider with model, and
+                          is best another maker's: the two refuse a good email only where both are wrong
+                          about it, and models from one maker often make the same mistake. Crewlet's
+                          `second_model`.
                         properties:
                           kind:
                             default: LLMProvider
