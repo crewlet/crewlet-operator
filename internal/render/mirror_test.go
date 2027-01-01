@@ -1617,10 +1617,6 @@ const (
 	// It holds crewlet/crewlet#4422 too, where BuildOtelReceiver and the bridge's Build
 	// take a source of the fleet's keys and read it at each use, in memory: no bound moves.
 	oneModeRead = "v0.1.1-0.20261230132129-3ac28d4f570b"
-	// ownKeysRead is crewlet/crewlet#4439's engine, read on main (ea4d1eedfe), where
-	// positionsHolding declares one small class more, the keys that a fleet makes for
-	// itself, and no boot reads it. So no boot window moves.
-	ownKeysRead = "v0.1.1-0.20261230155130-ea4d1eedfe60"
 	// triedBoxRead is crewlet/crewlet#4341's engine, read on main (b3d4d0fef5), where
 	// the engine of a company with email tries from inside a box's pod what it reaches,
 	// before the run is in it, and now and then from a pod of its own, labelled try,
@@ -1731,6 +1727,14 @@ const (
 	//     (*Leader).lookup, each inside the bound it had.
 	// So no boot window moves.
 	olderBrokerRead = "v0.1.1-0.20270101004317-76beead84927"
+	// clusterRestoreRead is crewlet/crewlet#4443's engine, read on main (e82f895352), where a
+	// backup is restored onto a cluster of the engine's own members:
+	//   - positionsHolding declares one small class more, the record that such a restore is
+	//     over. A start reads it only where its broker is a member of a cluster, as no pod's is.
+	//   - The class before that, the keys that a fleet makes for itself (crewlet/crewlet#4439),
+	//     is one that no boot reads.
+	// So no boot window moves.
+	clusterRestoreRead = "v0.1.1-0.20270101041909-e82f89535233"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -4994,8 +4998,8 @@ var mirrored = []mirror{
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, as where the company's files are is, and a key none matches is a " +
 			"small value; the nodes away, which a boot reads inside takeOver's bound alone, are more",
-		digest: "04e0df8768033f7ec3125f05913f41b162f0089b1b13e0cee3a45231fc17c9c4",
-		read:   ownKeysRead,
+		digest: "7b7692739cb239a9ca2fe197d900835b96172b24c524d758246f8693e7dc693d",
+		read:   clusterRestoreRead,
 	},
 	{
 		file: settleGo, name: "runValue",
