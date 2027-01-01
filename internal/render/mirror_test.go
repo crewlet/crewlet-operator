@@ -1695,8 +1695,8 @@ const (
 	//     After a snapshot it looks at its own rows again under the second, and asks the broker nothing.
 	//   - It also makes the look for a company's keys that a log asks for on a record under one
 	//     the node hasn't heard of (crewlet/crewlet#4461). Only the running loop asks, never a start.
-	//   - join and replayable ask more only beside such a row. dataPodJoinSeconds says why that is
-	//     not counted.
+	//   - join and lacking, which was part of replayable before, ask more only beside such a row.
+	//     dataPodJoinSeconds says why that is not counted.
 	//   - start holds the rows of such a log against nothing, and leaves that to the heartbeat, which
 	//     the applier waits for and no start does.
 	// So no boot window moves.
@@ -4059,7 +4059,7 @@ var mirrored = []mirror{
 			"against the logs before the first transfer, and keeps its rows, asking nothing more, where no donor that " +
 			"answered is shown to hold them. The usage days a snapshot lacks it keeps in its own file before it " +
 			"installs that",
-		digest: "d06cabbb929b1f6786064a27a26d3479fb73d949f36579592b690d50f283533c",
+		digest: "7d83551cef1ff2668ebe81d12d4cdfa3ec169cad20652e7c6b9ff5b325d15bd4",
 		read:   damagedRowRead,
 	},
 	{
@@ -4069,7 +4069,7 @@ var mirrored = []mirror{
 			"record of the fields its build reads and, after them, one read of how far the node had read each log " +
 			"share (120 s in a data pod), joined once the node's own database has said what it keeps of the others' " +
 			"rows, and started under another",
-		digest: "16df7f3f516fd03fdcf979906fa82f451f37a904c5c197fa3ec0c341d33b4b0d",
+		digest: "bd460565bbf625e8f29d318c573d2b920419f74b641725375145a8c59468edef",
 		read:   damagedRowRead,
 	},
 	{
@@ -4082,13 +4082,20 @@ var mirrored = []mirror{
 	{
 		file: stateLogGo, name: "(*stateLog).replayable",
 		against: bootWindows,
-		decides: "the join lists the fleet's positions, goes by those that read, asks each log for a readmission of " +
-			"another node whose row can't be read, and reads every log's trim floor at once, then reads each log's stats, " +
-			"by a member's word at a start whose log has no leader, and judges its floor, a damaged one as one that says " +
-			"nothing, and what the trim removed, from that one read, and, where a log cannot replay, asks every log at " +
-			"once what the node's rows hold that it lost (undecided). Only of a log whose checkpoint can't be read does it " +
-			"ask the stats once more, and for the newest record that the rows name (rowsOf)",
-		digest: "9f524075894f877d40edba6f4fc441623697b6941afcd71ed4b85678548a6dbd",
+		decides: "the join asks what its logs need (lacking), and only where one of them can't replay asks every log at " +
+			"once what the node's rows hold that it lost (undecided)",
+		digest: "db37dc213cf99ae0a91619e883afed808d555c61fabd63fcdc47543b97dd0d0c",
+		read:   damagedRowRead,
+	},
+	{
+		file: stateLogGo, name: "(*stateLog).lacking",
+		against: bootWindows,
+		decides: "what the logs need is read from the fleet's positions, going by those that read, from each log for a " +
+			"readmission of another node whose row can't be read, from every log's trim floor at once, and from each log's " +
+			"stats, by a member's word at a start whose log has no leader, and its floor, a damaged one as one that says " +
+			"nothing, and what the trim removed are judged from that one read. Only of a log whose checkpoint can't be read " +
+			"does it ask the stats once more, and for the newest record that the rows name (rowsOf)",
+		digest: "a789b5ff586cfdedd51d8317a8f28091a992ab7cf2f0eaa644b27ef4cd1247b6",
 		read:   damagedRowRead,
 	},
 	{
@@ -4115,7 +4122,7 @@ var mirrored = []mirror{
 			"it writes down in the node's own database what it couldn't read of that (asksUnheard), and the applier waits " +
 			"for the heartbeat that judges both, which no start waits for. Of a log whose checkpoint can't be read it asks " +
 			"and writes down neither",
-		digest: "61aa117e90c344d7aa03fa9d16f49b88380eeaa64e844b45211f70bdd4186b24",
+		digest: "e73b2e8a7ad60e97f185d563e2ef373b9460807e64f7dea2cfdd8c4e38312d4a",
 		read:   damagedRowRead,
 	},
 	{
