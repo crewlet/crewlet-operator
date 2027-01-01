@@ -30,7 +30,8 @@
 # Environment (the make target sets the first five):
 #   KIND, KUBECTL, KUSTOMIZE, KIND_CLUSTER  the pinned tools and the cluster
 #   CREWLET_IMG          the engine image, from a registry: its digest is every
-#                        engine and box pod's image
+#                        box pod's image, and the engine's is built from it
+#                        (make e2e-engine-image)
 #   BOX_ADMISSION        optional: a kustomization of a platform's admission for
 #                        box pods, applied before the company is created
 #   BOX_ADMISSION_CASES  optional: a JSON file of more refused box pods for (c),
@@ -41,9 +42,10 @@
 #   BOX_TOLERATION       the taint boxes tolerate there, key=value:effect
 #                        (example.com/pool=boxes:NoSchedule)
 #
-# Needs docker, jq and make. The engine image carries no harness, so each run's
+# Needs docker, jq and make. A box's image carries no harness, so each run's
 # harness exits at once in its box and its turn fails: no model is ever called,
-# and each box is still made, driven and ended by the engine.
+# and each box is still made, driven and ended by the engine. The engine's own
+# image has a stand-in for it (engine.Dockerfile).
 
 # Checks name their conditions as functions that within runs.
 # shellcheck disable=SC2329
@@ -64,6 +66,7 @@ node_label="${BOX_NODE_LABEL:-example.com/sandbox=true}"
 toleration="${BOX_TOLERATION:-example.com/pool=boxes:NoSchedule}"
 
 manager_img=example.com/crewlet-operator:v0.0.1
+engine_img=example.com/crewlet:e2e
 manager_ns=crewlet-operator-system
 tenants="box-pods"
 company=acme
@@ -142,13 +145,18 @@ make --no-print-directory docker-build IMG="$manager_img" >"$work/build.log" 2>&
 "$kind" load docker-image --name "$cluster" "$manager_img" >"$work/load.log" 2>&1 ||
   { cat "$work/load.log"; fatal "the manager image did not load"; }
 
-# The engine and every box run the engine image by digest, which the box pods
-# policy requires; the node pulls it once, before the engine starts.
-make --no-print-directory crewlet-image CREWLET_IMG="$engine_ref" | tail -1
+# Every box runs Crewlet's image by digest, which the box pods policy requires;
+# the node pulls it once, before the engine starts. The engine runs the one
+# built from it, which the node is given.
+make --no-print-directory e2e-engine-image CREWLET_IMG="$engine_ref" E2E_ENGINE_IMG="$engine_img" >"$work/engine-build.log" 2>&1 ||
+  { tail -20 "$work/engine-build.log"; fatal "the engine image did not build"; }
+grep '^Crewlet engine image: ' "$work/engine-build.log"
 image="$(docker image inspect --format '{{index .RepoDigests 0}}' "$engine_ref" 2>/dev/null)"
 [[ "$image" == *@sha256:* ]] || fatal "$engine_ref has no registry digest: name an image a registry serves"
 docker exec "$node" crictl pull "$image" >/dev/null || fatal "the node did not pull $image"
-echo "engine and box image: $image"
+"$kind" load docker-image --name "$cluster" "$engine_img" >"$work/load.log" 2>&1 ||
+  { cat "$work/load.log"; fatal "the engine image did not load"; }
+echo "box image: $image; the engine's: $engine_img, built from it"
 
 k create namespace "$manager_ns" --dry-run=client -o yaml | k apply -f - >/dev/null
 k label --overwrite namespace "$manager_ns" pod-security.kubernetes.io/enforce=restricted >/dev/null
@@ -219,7 +227,7 @@ apiVersion: crewlet.ai/v1alpha1
 kind: EngineClass
 metadata: { name: box-pods }
 spec:
-  engine: { image: "$image", imagePullPolicy: IfNotPresent }
+  engine: { image: "$engine_img", imagePullPolicy: Never }
   data:
     resources: { requests: { cpu: 50m, memory: 128Mi } }
     storage: { size: 14Gi }

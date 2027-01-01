@@ -124,9 +124,9 @@ setup-test-e2e: kind ## Create the kind cluster for the e2e suite unless it exis
 
 # The suite shells out to kind, kubectl and make, so the pinned tools go first
 # on its PATH. kubectl's kuberc is off unless KUBECTL_KUBERC=true, so a local
-# kubectl configuration cannot change what the suite sees. The suite loads two
-# images into the cluster: the manager's, which it builds, and the engine's,
-# CREWLET_IMG, which it pulls (make crewlet-image).
+# kubectl configuration cannot change what the suite sees. The suite builds two
+# images and loads them into the cluster: the manager's, and the engine's, from
+# CREWLET_IMG (make e2e-engine-image).
 .PHONY: test-e2e
 test-e2e: setup-test-e2e manifests generate fmt vet kubectl ## Run the e2e suite against a kind cluster, then delete the cluster (left in place when the suite fails; make cleanup-test-e2e).
 	PATH="$(LOCALBIN):$$PATH" KIND="$(KIND)" KIND_CLUSTER=$(KIND_CLUSTER) CREWLET_IMG="$(CREWLET_IMG)" \
@@ -249,14 +249,14 @@ run: manifests generate fmt vet ## Run the manager from your host against the cu
 docker-build: ## Build the manager image for the local platform.
 	$(CONTAINER_TOOL) build -t ${IMG} .
 
-# The engine image the e2e suite runs, pulled for this machine's platform: the
-# one platform of it the suite loads into kind (test/utils), and so the only
-# one a pull needs. crewlet's main image is pulled every time, since the tag
-# moves with every build of crewlet's main. Another image the container tool
-# already has is used as it is: a copy named by digest never changes, and an
-# image built here (crewlet's `make image`) is in no registry to pull from. The crewlet commit it was built
-# from is printed from the image's own label, so the log names the engine the
-# suite ran.
+# The engine image the e2e suites build theirs from (e2e-engine-image), pulled
+# for this machine's platform: the one the suite loads into kind (test/utils),
+# and so the only one a pull needs. crewlet's main image is pulled every time,
+# since the tag moves with every build of crewlet's main. Another image the
+# container tool already has is used as it is: a copy named by digest never
+# changes, and an image built here (crewlet's `make image`) is in no registry
+# to pull from. The crewlet commit it was built from is printed from the image's
+# own label, so the log names the engine the suite ran.
 .PHONY: crewlet-image
 crewlet-image: ## Pull the Crewlet engine image CREWLET_IMG for this platform, unless it is another image already here, and print its Crewlet commit.
 	@set -e; \
@@ -269,6 +269,13 @@ crewlet-image: ## Pull the Crewlet engine image CREWLET_IMG for this platform, u
 	commit="$$("$(CONTAINER_TOOL)" image inspect \
 		--format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$(CREWLET_IMG)")"; \
 	echo "Crewlet engine image: $(CREWLET_IMG), built from Crewlet commit $${commit:-unknown (it has no org.opencontainers.image.revision label)}"
+
+# E2E_ENGINE_IMG is the engine image the e2e suites build from CREWLET_IMG. It is
+# never pushed.
+E2E_ENGINE_IMG ?= example.com/crewlet:e2e
+.PHONY: e2e-engine-image
+e2e-engine-image: crewlet-image ## Build the engine image the e2e suites run, E2E_ENGINE_IMG: CREWLET_IMG with a stand-in for their seats' harness.
+	"$(CONTAINER_TOOL)" build --build-arg ENGINE_IMAGE="$(CREWLET_IMG)" -t "$(E2E_ENGINE_IMG)" - <test/e2e/engine.Dockerfile
 
 .PHONY: docker-push
 docker-push: ## Push the manager image.

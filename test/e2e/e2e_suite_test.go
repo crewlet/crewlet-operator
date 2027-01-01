@@ -22,21 +22,21 @@ import (
 	"github.com/crewlet/crewlet-operator/test/utils"
 )
 
-// managerImage is the image the suite builds and loads into kind. It is
-// never pushed, so its registry only has to be one nothing pulls from.
-const managerImage = "example.com/crewlet-operator:v0.0.1"
+// The images the suite builds and loads into kind. Neither is ever pushed, so
+// its registry only has to be one nothing pulls from.
+const (
+	managerImage = "example.com/crewlet-operator:v0.0.1"
 
-var (
-	// crewletImage is the engine image the suite runs every Company on.
-	// `make test-e2e` passes it as CREWLET_IMG, crewlet's main as GHCR
-	// publishes it unless the caller names another, and the suite pulls it
-	// with `make crewlet-image`, which prints the crewlet commit it runs.
-	crewletImage string
-
-	// k8sClient talks to the kind cluster as the suite's own control plane
-	// would: typed objects from the API module, server-side applied.
-	k8sClient client.Client
+	// engineImage is the engine image the suite runs every Company on:
+	// `make e2e-engine-image` builds it from CREWLET_IMG, crewlet's main as GHCR
+	// publishes it unless the caller of `make test-e2e` names another, and
+	// prints the crewlet commit it runs.
+	engineImage = "example.com/crewlet:e2e"
 )
+
+// k8sClient talks to the kind cluster as the suite's own control plane
+// would: typed objects from the API module, server-side applied.
+var k8sClient client.Client
 
 // TestE2E deploys the operator to a kind cluster and checks it from the
 // outside. `make test-e2e` creates the cluster and puts the pinned kind and
@@ -55,7 +55,7 @@ func TestE2E(t *testing.T) {
 // running as much as the Manager specs do, and Ginkgo runs top-level
 // containers in a random order.
 var _ = BeforeSuite(func() {
-	crewletImage = os.Getenv("CREWLET_IMG")
+	crewletImage := os.Getenv("CREWLET_IMG")
 	Expect(crewletImage).NotTo(BeEmpty(),
 		"CREWLET_IMG names the engine image to pull and run: run the suite with make test-e2e, which sets it")
 
@@ -68,24 +68,21 @@ var _ = BeforeSuite(func() {
 	err = utils.LoadImageToKindClusterWithName(managerImage)
 	ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Failed to load the manager image into Kind")
 
-	By("pulling the Crewlet engine image")
-	cmd = exec.Command("make", "crewlet-image", fmt.Sprintf("CREWLET_IMG=%s", crewletImage))
-	pulled, err := utils.Run(cmd)
-	ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Failed to pull the Crewlet engine image")
+	By("pulling the Crewlet engine image, and building the suite's from it")
+	cmd = exec.Command("make", "e2e-engine-image", "CREWLET_IMG="+crewletImage, "E2E_ENGINE_IMG="+engineImage)
+	built, err := utils.Run(cmd)
+	ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Failed to build the engine image from Crewlet's")
 	// The line naming the engine's commit, in the suite's own output, so a
 	// failed run says which engine it failed on.
-	_, _ = fmt.Fprint(GinkgoWriter, pulled)
+	_, _ = fmt.Fprint(GinkgoWriter, built)
 
-	// Loaded rather than left for the node to pull: the node runs the image
-	// this suite pulled, of the commit printed above, and never pulls one,
-	// since every class here sets the pull policy Never. IfNotPresent, the
-	// default for a tag other than latest, would pull main again should the
-	// node's image garbage collection remove the loaded one, and run another
-	// commit than the one printed with no error; Never fails the pod
-	// instead (ErrImageNeverPull). So main moving on while the suite runs
-	// changes nothing.
+	// The node runs the image loaded here, of the commit printed above, and
+	// never pulls one: every class here sets the pull policy Never, which fails
+	// a pod whose image the node's garbage collection removed
+	// (ErrImageNeverPull). So main moving on while the suite runs changes
+	// nothing.
 	By("loading the Crewlet engine image on Kind")
-	err = utils.LoadImageToKindClusterWithName(crewletImage)
+	err = utils.LoadImageToKindClusterWithName(engineImage)
 	ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Failed to load the Crewlet engine image into Kind")
 
 	configureKubectlKubeRC()
