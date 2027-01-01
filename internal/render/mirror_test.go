@@ -1741,6 +1741,12 @@ const (
 	// as it did, and its error now says what each of those addresses last answered. No boot
 	// window moves.
 	linkOverAPIRead = "v0.1.1-0.20270101174105-49ac68983444"
+	// ledgerAtOnceRead is crewlet/crewlet#4640's engine, read on its branch (57ee25e02c), where
+	// the completion ledger reads its keys side by side as a listing does (atOnce). For that only
+	// the words of a listing's error move: atOnce names the key, and (*leaderReader).each says that
+	// the pass did not deliver it. As many reads are out at a time as before, each in the bound it
+	// had, and the first that fails still ends them. So no boot window moves.
+	ledgerAtOnceRead = "v0.1.1-0.20270101173606-57ee25e02c94"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -4584,16 +4590,16 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the keys a listing reads by themselves are read side by side (atOnce), and one after another where " +
 			"a read's reply is given a crossing of its own, which none is in process",
-		digest: "48d855280a583251909ac3c9c6e6254b6d44d1ca3f143cf79ac95838135d10e4",
-		read:   provenKeyRead,
+		digest: "63161985482eda3c7b4b9960b336b7425c6c1c66cd400a77af5cb07c3133dc7c",
+		read:   ledgerAtOnceRead,
 	},
 	{
 		file: walkGo, name: "atOnce",
 		against: bootWindows,
 		decides: "each of the keys read side by side is one read of its own ((*leaderReader).proven), and the first that " +
 			"fails ends them all",
-		digest: "cf62dc235d9a575b0c2acbd4ea3b9444e78450c2dcfea56fca185f9cab0cb4b8",
-		read:   provenKeyRead,
+		digest: "f77313272a900562eab7fa7894b78543639d0596acc5f889b8f11f4b9f09b13b",
+		read:   ledgerAtOnceRead,
 	},
 	{
 		file: fleetGo, name: "(*FleetStore).get",
