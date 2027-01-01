@@ -499,10 +499,11 @@ func Start(t T, opts ...Option) *Engine {
 		writeFile(t, company, o.company)
 		args = append(args, "-company", company)
 	}
+	path := harnessFirst(t, dir)
 	env := []string{
 		// Nothing of the caller's environment but PATH: a developer's own
 		// CREWLET_* or provider keys must not change what the engine runs.
-		"PATH=" + os.Getenv("PATH"),
+		"PATH=" + path,
 		"HOME=" + dir,
 		"ENGINETEST_OPERATOR_TOKEN=" + e.OperatorToken,
 		"ENGINETEST_ACCESS_TOKEN=" + e.AccessToken,
@@ -536,7 +537,7 @@ func Start(t T, opts ...Option) *Engine {
 	render := func(ports Ports) []byte { return tierA(ports.API, o.writers, o.node, grant) }
 	if custom := o.tierA; custom != nil {
 		e.OperatorToken, e.AccessToken = custom.operator, custom.access
-		env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir}, custom.env...)
+		env = append([]string{"PATH=" + path, "HOME=" + dir}, custom.env...)
 		render = func(ports Ports) []byte { return custom.render(ports, dir) }
 	}
 
@@ -569,6 +570,22 @@ func Start(t T, opts ...Option) *Engine {
 			t.Fatalf("starting the crewlet engine (%s): %v\n%s", bin, err, tail(e.LogPath))
 		}
 	}
+}
+
+// harnessFirst is the caller's PATH behind a program by the name of Claude Code's, the harness of
+// [MinimalCompany] and of every company here that names none: the machine that runs a suite may
+// have it or not, and no test hangs on that. It is found and never starts, so no seat reaches a
+// model through the one that the machine has.
+func harnessFirst(t T, dir string) string {
+	t.Helper()
+	bin := filepath.Join(dir, "bin")
+	if err := os.Mkdir(bin, 0o755); err != nil {
+		t.Fatalf("enginetest: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/no/interpreter\n"), 0o755); err != nil {
+		t.Fatalf("enginetest: %v", err)
+	}
+	return bin + string(os.PathListSeparator) + os.Getenv("PATH")
 }
 
 // refuseIssueReports fails a test whose engine ended with issue reports on,
