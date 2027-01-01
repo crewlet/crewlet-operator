@@ -1678,7 +1678,7 @@ const (
 	//   - Settings are changed by what the leader said right before, as they were (change).
 	// So no boot window moves.
 	heardLeaderRead = "v0.1.1-0.20261231213221-299440b0330d"
-	// damagedRowRead is crewlet/crewlet#4561's engine, read on its branch (8ea54a047e), where a node
+	// damagedRowRead is crewlet/crewlet#4561's engine, read on main (2aedd37377), where a node
 	// starts beside a row it can't read of how far its rows have a log, which ended the start before:
 	//   - startStateLog reads what the node had read of each log before the join, no more after it.
 	//     That is one more read, of the node's own position row, under the ceiling its logs are made
@@ -1697,7 +1697,7 @@ const (
 	//   - start holds the rows of such a log against nothing, and leaves that to the heartbeat, which
 	//     the applier waits for and no start does.
 	// So no boot window moves.
-	damagedRowRead = "v0.1.1-0.20270101171247-8ea54a047e0f"
+	damagedRowRead = "v0.1.1-0.20270101194137-2aedd37377d7"
 	// lateTrimRowRead is crewlet/crewlet#4537's engine, read on main (4939f134c0), where the
 	// trim writes a domain's floor only over the row it read:
 	//   - A floor is read by the one leader read of its key that it was ((*FleetStore).Floor),
@@ -1741,12 +1741,12 @@ const (
 	// as it did, and its error now says what each of those addresses last answered. No boot
 	// window moves.
 	linkOverAPIRead = "v0.1.1-0.20270101174105-49ac68983444"
-	// ledgerAtOnceRead is crewlet/crewlet#4640's engine, read on its branch (57ee25e02c), where
+	// ledgerAtOnceRead is crewlet/crewlet#4640's engine, read on main (f168ab3616), where
 	// the completion ledger reads its keys side by side as a listing does (atOnce). For that only
 	// the words of a listing's error move: atOnce names the key, and (*leaderReader).each says that
 	// the pass did not deliver it. As many reads are out at a time as before, each in the bound it
 	// had, and the first that fails still ends them. So no boot window moves.
-	ledgerAtOnceRead = "v0.1.1-0.20270101173606-57ee25e02c94"
+	ledgerAtOnceRead = "v0.1.1-0.20270101195238-f168ab36164b"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
