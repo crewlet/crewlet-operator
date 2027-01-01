@@ -1720,6 +1720,17 @@ const (
 	//   - The write asks for that version. Only the trim writes a floor, and no boot does.
 	// So no boot window moves.
 	lateTrimRowRead = "v0.1.1-0.20261231203650-4939f134c0d0"
+	// olderBrokerRead is crewlet/crewlet#4547's engine, read on main (76beead849), where a node hears of
+	// changes again after the broker came back from an older copy of its store:
+	//   - A watch has a consumer that only the stream's leader makes, as a pass has, and API.makeConsumer asks
+	//     for both: for a pass's once, inside the wait it had. A start waits for a watch's first answer no
+	//     longer than the engine's own budget for that, as before.
+	//   - How long a watch may be silent is no longer counted from its keys, so settledBucket.quiet is gone.
+	//     settledBucket.passOf asks of a key's class itself what it took from that, and answers as it did.
+	//   - word leaves what follows the leader's word to unlessSpoken, and LookupStreamWith its read to
+	//     (*Leader).lookup, each inside the bound it had.
+	// So no boot window moves.
+	olderBrokerRead = "v0.1.1-0.20270101004317-76beead84927"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2210,12 +2221,13 @@ var bootWindows = []string{
 // PassesMost, indexUnder, certify, (*leaderReader).each, atOnce). How long a
 // pass takes rests on its consumer's create and on each wait for its next
 // word (settledBucket.passUnder, settledBucket.passOf, OwnTerm, AskTerm,
-// PassIdle, settledBucket.passQuiet, settledBucket.quiet and the key classes
-// it reads, holding.of, holding.most and each bucket's holding, and jsapi's
-// (*Leader).Newest, openInbox, (*Leader).pass, deliveries, word, beat,
-// waited and PassQuiet). Its read of a key is one (*leaderReader).proven,
-// timed by leaderFor. So a request added below that listing, whose own code
-// need not change for it, sends somebody to the windows as well.
+// PassIdle, settledBucket.passQuiet and the key classes both read,
+// holding.of, holding.most and each bucket's holding, and jsapi's
+// (*Leader).Newest, openInbox, (*Leader).pass, API.makeConsumer, deliveries,
+// word, unlessSpoken, beat, waited and PassQuiet). Its read of a key is one
+// (*leaderReader).proven, timed by leaderFor. So a request added below that
+// listing, whose own code need not change for it, sends somebody to the
+// windows as well.
 //
 // One bound is read against the operator's client of the engine's API: the
 // most one value of the coordination store holds (MaxValueBytes), which bounds
@@ -3583,9 +3595,10 @@ var mirrored = []mirror{
 		decides: "a pass's consumer is waited for as long as its bucket's timing gives one its maker alone reads " +
 			"(OwnTerm), and each word from it for the quiet of its keys (settledBucket.passQuiet); its copy always " +
 			"shows that it reaches the index's last revision, by the bucket's newest message where that is read " +
-			"along",
-		digest: "c41f621a3bd8efa1aa4e5e7dfeb7bccc76e1a515242fd67f0bd42d1fe4319125",
-		read:   onePassRead,
+			"along: in process, and across a link where that message's class is read at the term, as every class of " +
+			"the positions is; over a larger one a heartbeat shows it",
+		digest: "bd23929b8ccb800fbc7237305b2ce8e9cea7e303bd08eb9264427478b64c48c4",
+		read:   olderBrokerRead,
 	},
 	{
 		file: jsapiNewestGo, name: "(*Leader).Newest",
@@ -3629,9 +3642,17 @@ var mirrored = []mirror{
 	{
 		file: jsapiNewestGo, name: "(*Leader).pass",
 		against: bootWindows,
-		decides: "a pass's consumer is asked for once and waited for within the pass's Term",
-		digest:  "e4da6836c97f04568e8ac5de06e8503c3840a285a338d4ac0192f81de269bd21",
-		read:    heardLeaderRead,
+		decides: "a pass's consumer is asked for once (API.makeConsumer) and waited for within the pass's Term",
+		digest:  "1ef387343833723cb0f0e0c127af107c8b0bb1de64ecca99e0a982916359e673",
+		read:    olderBrokerRead,
+	},
+	{
+		file: jsapiNewestGo, name: "API.makeConsumer",
+		against: bootWindows,
+		decides: "a consumer is asked for in one request, which is not repeated, and waited for no longer than the context it " +
+			"is handed lasts",
+		digest: "7c1145dd6e7e393e97bc983a61c0fc83a38537c5c47e01a86d71dfd2c36c4781",
+		read:   olderBrokerRead,
 	},
 	{
 		file: jsapiNewestGo, name: "deliveries",
@@ -3640,8 +3661,8 @@ var mirrored = []mirror{
 			"heartbeat has shown that the copy reaches the index's last revision: so a pass over one row, which nothing " +
 			"holds back, waits for two words at most, the row and the newest message or a heartbeat; one that looks for a " +
 			"single message, as no listing does, ends with it",
-		digest: "5cfff67d4332edc58329a86c08248d11569848730de6c6330a27362d44126970",
-		read:   heardLeaderRead,
+		digest: "74289dfb5d05d6d439a7026499bb2849fc0e7841c8a86c3e1e10a1cd545489d0",
+		read:   olderBrokerRead,
 	},
 	{
 		file: jsapiNewestGo, name: "word",
@@ -3649,8 +3670,17 @@ var mirrored = []mirror{
 		decides: "the next word of a pass is waited for no longer than its Quiet in all; where that is longer than PassIdle, " +
 			"as a listing of the positions' never is, the leader is asked for another word beside the wait, which can " +
 			"only end it sooner",
-		digest: "c2a6eecac426618d708198ce1ac0696fed542476e5f87e3bb7e5b70b793d2110",
-		read:   onePassRead,
+		digest: "249fd72b24ea18156db18e5e912d90698e52efc5fd322ccad128b3c92792c260",
+		read:   olderBrokerRead,
+	},
+	{
+		file: jsapiNewestGo, name: "unlessSpoken",
+		against: bootWindows,
+		decides: "once the leader's word is here that nothing more is on its way, the next word of a consumer is waited for one " +
+			"read term (ReadTerm) more; before, no longer than the context it is handed lasts, which for a pass is its " +
+			"Quiet",
+		digest: "f2f8c2402ed7503105664bb4bb072cd1ce73bcf1552673b9cb5d2db037e0e9d1",
+		read:   olderBrokerRead,
 	},
 	{
 		file: jsapiNewestGo, name: "beat",
@@ -4727,9 +4757,16 @@ var mirrored = []mirror{
 	{
 		file: jsapiListingGo, name: "LookupStreamWith",
 		against: bootWindows,
-		decides: "a stream's info asked for without a reader of it is a read through ReadWith, bounded by the timing's Lookup",
-		digest:  "6da5a315376c3f9f172eca49dac1e66ec06970f675fbd8780c70b3acdaf2f4d5",
-		read:    heardLeaderRead,
+		decides: "a stream's info asked for without a reader of it is one lookup of its leader, which is addressed without a request",
+		digest:  "8cd9a88a0609de2dafc0369459e4ae0ee1cf396c34de1581066b0cb702db2c05",
+		read:    olderBrokerRead,
+	},
+	{
+		file: jsapiListingGo, name: "(*Leader).lookup",
+		against: bootWindows,
+		decides: "a stream's info is a read through ReadWith, bounded by the timing's Lookup",
+		digest:  "2ef3c69126ab4af32d776ee14604f641ba8b36613c17839f091817b3630aad96",
+		read:    olderBrokerRead,
 	},
 	{
 		file: jsapiListingGo, name: "page",
@@ -4906,18 +4943,10 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a settled bucket's writes are paced by the reach its bucket was opened with (Reach.pace), beside " +
 			"its client's request term, its metadata requests and the consumers of its passes on its topology's " +
-			"timing, and held, and its reads, passes and watches timed, by the key classes declared where it is " +
-			"opened; one settled with none, or again with others, is refused",
+			"timing, and held, and its reads and passes timed, by the key classes declared where it is opened; one " +
+			"settled with none, or again with others, is refused",
 		digest: "cc982e7b8fd01a0315756a814aa36ba47210dcd11664405b612d996c1202bb0a",
-		read:   provenKeyRead,
-	},
-	{
-		file: settleGo, name: "settledBucket.quiet",
-		against: bootWindows,
-		decides: "a pass has its bucket's newest message read along, to show that the copy is whole, where that message's " +
-			"class is read at the term, as every class of the positions is; over a larger one a heartbeat shows it",
-		digest: "a6acf66b698ad785d9e0ba5d3b74c9a8183b439ad1105005a88436997b3a8d5f",
-		read:   onePassRead,
+		read:   olderBrokerRead,
 	},
 	{
 		file: settleGo, name: "settledBucket.passQuiet",
