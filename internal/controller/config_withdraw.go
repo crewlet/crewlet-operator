@@ -734,14 +734,7 @@ func (run *configRun) reloadFailed(
 // reactivationSummary is the summary of the revision that activates the
 // running document again to read the store changes owed.
 func reactivationSummary(owed storeChanges) string {
-	const shown = 4
-	list := func(names []string) string {
-		text := strings.Join(names[:min(len(names), shown)], ", ")
-		if len(names) > shown {
-			text += fmt.Sprintf(" and %d more", len(names)-shown)
-		}
-		return text
-	}
+	list := func(names []string) string { return firstOf(names, 4) }
 	var parts []string
 	if len(owed.withdrawn) > 0 {
 		parts = append(parts, "without "+list(owed.withdrawn)+", whose Secret or key no longer exists")
