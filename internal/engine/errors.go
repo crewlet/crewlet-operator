@@ -84,13 +84,13 @@ var (
 	ErrUnavailable = errors.New("the engine could not answer now")
 
 	// ErrRevisionUnreadable is a revision of the company document that the
-	// engine cannot open (409): sealed under a key the keyring no longer
-	// holds (unreadable_revision), or, met through the fleet's activation
-	// pointer, under a key this node was never given
-	// (unreadable_fleet_revision); sealed in a form this build of the engine
-	// does not read, most likely by a newer build, in either place
-	// (unknown_seal_revision); or stored without a seal, which no node reads
-	// (unsealed_revision, unsealed_fleet_revision). The engine answers it to
+	// engine cannot open (409): sealed under one of the company's own keys
+	// that nothing in this node's keyring opens (unreadable_revision, or, met
+	// through the fleet's activation pointer, unreadable_fleet_revision);
+	// sealed in a form this build of the engine does not read, most likely by
+	// a newer build, in either place (unknown_seal_revision); or stored
+	// without a seal, which no node reads (unsealed_revision,
+	// unsealed_fleet_revision). The engine answers it to
 	// a read of the document and to every write built from it, and sends no
 	// Retry-After: no wait opens the revision. A sealed one is somebody's
 	// document, which no write replaces, since that would discard it unread:
@@ -154,9 +154,9 @@ const (
 var codesForbidden = []string{"unauthorized", "token_refused", "seat_unavailable"}
 
 // codesRevisionUnreadable are the refusals of a revision the engine cannot
-// open, one per cause and origin because the remedies share nothing: a key
-// put back in the keyring (unreadable_revision), a key the fleet seals under
-// given to this node (unreadable_fleet_revision), the build that sealed it
+// open, one per cause and origin: a key put back in the keyring, or taken
+// from it by the node's next start (unreadable_revision,
+// unreadable_fleet_revision), the build that sealed it
 // (unknown_seal_revision, one code for either origin, since that remedy is
 // the same for both), or a whole document replacing it (codesUnsealed).
 var codesRevisionUnreadable = append([]string{

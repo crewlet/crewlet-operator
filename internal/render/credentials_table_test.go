@@ -154,6 +154,9 @@ var credentialPositions = []credentialPosition{
 	{Tier: tierCompany, Path: "integrations.*.settings.*", Sources: []credentialSource{
 		{Field: "Integration.spec.module.settings[].secretKeyRef", Reference: perSetting},
 	}},
+	{Tier: tierCompany, Path: "email.relay.password", Sources: []credentialSource{
+		{Field: "Company.spec.email.relay.passwordSecretRef", Reference: oneKey},
+	}},
 	{Tier: tierCompany, Path: "integrations.ssh.provisioning.certificate_authority", Unsupported: notOfferedSSH},
 	{Tier: tierCompany, Path: "integrations.ssh.provisioning.next_certificate_authority", Unsupported: notOfferedSSH},
 	{Tier: tierCompany, Path: "code.checks.env.*", Unsupported: notOfferedGitlet},
@@ -181,7 +184,7 @@ var credentialPositions = []credentialPosition{
 	}},
 	{Tier: tierBootstrap, Path: "secrets.keys[].material", Sources: []credentialSource{
 		{Reference: "Secret `<company>-keyring`, which the operator generates once (or a platform supplies): " +
-			"one key per keyring key, the annotation `crewlet.ai/active-key-id` naming the one that seals"},
+			"one key per keyring key, the annotation `crewlet.ai/active-key-id` naming the active one"},
 	}},
 	{Tier: tierBootstrap, Path: "store.objects.s3.secret_access_key", Sources: []credentialSource{
 		{

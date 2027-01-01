@@ -1,14 +1,22 @@
 package controller
 
 import (
+	"context"
 	"fmt"
 	"maps"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
+
+	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
 )
 
 // TestPlatformMailKeysRotateWithAnOverlap walks a key through a rotation as
@@ -123,6 +131,36 @@ func TestPlatformMailKeysThatLeaveTheRelayAreReplaced(t *testing.T) {
 	_, due, _ := timeline.step(map[string][]byte{activeKeyID: key}, now, time.Hour, mint)
 	if timeline.active != activeKeyID || !timeline.activeSince.Equal(now) || due != time.Hour {
 		t.Errorf("a key whose record lost its time is not kept and aged from now: %+v, due %v", timeline, due)
+	}
+}
+
+// TestAPolicyThatRefusesThePlatformMailKeysHoldsThePods: a policy webhook that
+// names no code refuses the keys' Secret as a missing right does, and the
+// Company says so. A Secret that appeared meanwhile is read again instead.
+//
+// Mutation: go by the reason of the refusal (apierrors.IsForbidden and
+// IsInvalid), and this fails.
+func TestAPolicyThatRefusesThePlatformMailKeysHoldsThePods(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		err  error
+		held bool
+	}{
+		{answered(http.StatusBadRequest, ""), true},
+		{answered(http.StatusForbidden, metav1.StatusReasonForbidden), true},
+		{answered(http.StatusConflict, metav1.StatusReasonAlreadyExists), false},
+	} {
+		r := &CompanyReconciler{Client: fakeClient().WithInterceptorFuncs(interceptor.Funcs{
+			Create: func(context.Context, client.WithWatch, client.Object, ...client.CreateOption) error { return c.err },
+		}).Build()}
+		held, err := r.writePlatformMailKeys(t.Context(), &crewletaiv1alpha1.Company{Namespace: testTenant, Name: companyName},
+			&crewletaiv1alpha1.EngineClass{}, types.NamespacedName{Namespace: "relay", Name: "keys"}, nil, nil, nil)
+		if (held != nil) != c.held || (err != nil) == c.held {
+			t.Errorf("%v: the pods are held for %+v, and the reconcile ends with %v; want them held: %t", c.err, held, err, c.held)
+		}
+		if held != nil && held.reason != crewletaiv1alpha1.ReasonPlatformMailKeysNotPublished {
+			t.Errorf("%v: the pods are held for %s", c.err, held.reason)
+		}
 	}
 }
 

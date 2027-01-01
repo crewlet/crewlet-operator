@@ -432,12 +432,14 @@ the data pod after changing it
 
 The operator generates two Secrets for every company and never rewrites them:
 
-- `<company>-keyring`: the keys that seal the engine's secret store. With
+- `<company>-keyring`: the keys that open the company's own, which the
+  engine makes and under which it seals everything it stores. With
   `deletionPolicy: Retain` it outlives the Company along with the data
   volume, since neither is readable without the other. A platform may
   supply it instead (an ExternalSecret, say): a Secret of that name that
   another controller owns is used as it is. Its annotation
-  `crewlet.ai/active-key-id` names the key that seals new writes.
+  `crewlet.ai/active-key-id` names the active one, which the company's pods
+  show each other as they join.
 - `<company>-api-tokens`: the operator's own token and the one for the
   company's consumers, which is also published, with the API's address, in
   the Secret `status.apiAccessSecretRef` names; a class whose `accessToken`
@@ -481,29 +483,40 @@ rotation does not undo what a leaked token did: it holds `admin`, so it could
 read and replace every value in the engine's secret store and add people and
 service accounts, and each needs its own clean-up
 ([If the access token leaked](people.md#if-the-access-token-leaked)). Never
-delete the keyring of a company that has data: the values sealed with it
-cannot be read without it.
+delete the keyring of a company that has data: nothing the engine stored can
+be read without it.
 
-Rotating the keyring is not supported in v1alpha1. Crewlet rotates a key by
-adding the new one, making it active, re-sealing both its secret store and
-its stored company configuration under it (`crewlet secrets rekey` and
-`crewlet config rekey`), and only then dropping the old one; the operator
-runs none of those steps, and a key removed before the re-seal leaves
-whatever it sealed unreadable. No engine boots while its secret store holds
-a value its keyring cannot open, so such a removal stops every data pod and
-seat pod of the company, each restarting until the key is back in
-`<company>-keyring`
+A key of the keyring is changed with two edits of `<company>-keyring`:
+
+1. Add the new key, under an id of its own, and make it the active one
+   (`crewlet.ai/active-key-id`). Under a class that
+   [keeps keyrings in Vault](../concepts/runtime.md#a-keyring-kept-in-vault)
+   it is another data key wrapped under the company's transit key. The pods
+   restart, and as the data pod starts it seals the company's own keys under
+   the new key too.
+2. Once the data pod has restarted and the Company is `RuntimeReady=True`
+   again, take the old key out.
+
+Nothing the company stored has to be sealed again, since it is under the
+company's own keys. Keep the old key for as long as a
+[backup](../concepts/runtime.md#backups) from before the first edit, which
+only that key opens. A key taken out before the first edit has reached a data
+pod stops every pod of the company, each restarting until the key is back in
+the Secret
 ([The data pod is not ready](troubleshooting.md#the-data-pod-is-not-ready)).
-Adding a key to the Secret is safe (the pod rolls onto a keyring that opens
-everything it did); removing one is not.
+Changing a key takes nothing back from whoever had the old one and a copy of
+the company's data: that opens the company's own keys, which stay. Where
+somebody may have both, follow the engine's steps under
+[Where somebody else may have a key](https://github.com/crewlet/crewlet/blob/main/docs/concepts/secret-store.md#where-somebody-else-may-have-a-key).
+The two edits above are the step there that changes the key in the file.
 
-Adding a key and making it active (`crewlet.ai/active-key-id`) in one edit
-is safe as well. A seat pod joins the company's event stream presenting a
-key derived from its keyring's active key, and a data pod admits only the
-keys of the keyring it started with, but the operator moves the seat pods
-onto a new keyring only once every data pod is ready on it: until then they
-present the key that was active, which the data pods still hold, and after
-it the new one, which every data pod already holds. An edit that removes the
+Doing both in the first edit cuts nobody off. A seat pod joins the company's
+event stream presenting a key derived from its keyring's active key, and a
+data pod admits only the keys of the keyring it started with, but the
+operator moves the seat pods onto a new keyring only once every data pod is
+ready on it: until then they present the key that was active, which the data
+pods still hold, and after it the new one, which every data pod already
+holds. An edit that removes the
 key the seat pods present, making another active, does cut them off for a
 while, when the data pods boot on it at all: the data pods roll onto a
 keyring without that key and refuse each seat pod until it, too, has rolled

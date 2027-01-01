@@ -106,9 +106,8 @@ Company reports as `Applied=False` with Crewlet's message.
   two Seats or two Units may share one. It reads a token that is both a
   seat's handle and a unit's key as the seat, so a Seat that manages a Unit
   whose name is another Seat's handle cannot be rendered (see below).
-- Each Seat's `spec.email` is its own: Crewlet finds a seat by its address,
-  compared lower-cased and with any plus tag dropped, and refuses two seats
-  that declare one.
+- Several Seats may share one `spec.email`: it is the address their commits
+  name as their author, and Crewlet finds no seat by it.
 
 ### Models
 
@@ -171,12 +170,23 @@ writes none.
 
 ### Email
 
-Agents' email, an address for every agent at a mail server inside the engine
-(its top-level `email` block), is not offered in v1alpha1, and the API refuses a
-`spec.engineConfig` entry named `email`, whether it turns email on or not. Other
-mail servers reach that one at port 25 of a public address, which nothing the
-operator makes for a company has. A Seat has no field for its own limits on
-email (Crewlet's `email_budget`) either.
+The Company's `spec.email` becomes Crewlet's top-level `email` block, which gives
+every agent an address at the engine's own mail server
+([Email for a Company's Agents](../guides/agents-email.md)). It is written only
+where the EngineClass offers email (`spec.email`) and the engine has it; a
+Company that sets it anywhere else holds its document (see [What blocks a
+document](#what-blocks-a-document)). Every key is written under Crewlet's name:
+`serverName` as `server_name`, `outgoingName` as `outgoing_name`,
+`postmasterRef` as `postmaster`, naming its Seat by handle, as each of
+`systems` names its `agent`, `signUps` as `signups`, and the relay's password as
+a reference to the engine's secret store. The two checks' models are written as
+a seat's chain writes one: a provider by its key, a fleet as `fleet:<name>`. A
+Seat's `spec.emailBudget` becomes its role's `email_budget`, and is left out for
+an engine without email, since such an engine refuses the key.
+
+Turning email on or off changes `enabled` in this document and nothing else: no
+object of the runtime and no pod reads the switch
+([ADR-0021](../../adr/0021-set-email-up-once-and-let-the-switch-open-it.md)).
 
 ### Schedules
 
@@ -282,14 +292,15 @@ The data pod holds the company's estate, serves the API on port 8080
 which every data pod opens, whatever its class routes), and, while the
 company has an artifact origin, artifacts on port 8082 (`api.artifacts`), runs
 the background workers and runs the seats placed in `data` (`node.roles:
-[data, ingress, seats, workers]`, `node.labels: {crewlet.ai/pool: data}`),
+[data, ingress, seats, workers]`, with `mail` beside them where the class [offers
+email](../guides/offering-email.md), and `node.labels: {crewlet.ai/pool: data}`),
 as many of their turn segments at once as the class's
 `data.maxConcurrentTurns` says (`node.max_concurrent`, left to the engine's
 default of 32 when it says nothing).
 Its `crewlet.yaml` is shaped for a company that adds seat pods, so that
-adding them moves nothing on the data pod's disk: coordination is Crewlet's
-replicated `embedded-kv`, and the event stream is persisted on the data
-volume under `/var/lib/crewlet`.
+adding them moves nothing on the data pod's disk: the event stream, which
+keeps the seats' leases too, is persisted on the data volume under
+`/var/lib/crewlet`.
 
 It names its writer, `node.managed_by: crewlet-operator`, as a seat pod's
 does. The engine then [changes nothing in its own
@@ -487,8 +498,7 @@ pods share one `crewlet.yaml`, kept like the data pod's in a Secret,
 |---|---|
 | `node` | `id: ${CREWLET_NODE_ID}`, the pod's name; the pool's placement label, `crewlet.ai/pool: <pool>` for a Shared pool and `crewlet.ai/seat: ${CREWLET_SEAT}` for a PerSeat pool, whose pods are each given their seat's handle in `CREWLET_SEAT`; `managed_by: crewlet-operator`, as in the data pod's; and `max_concurrent`, the pool's `maxConcurrentTurns` or the class's `seatPools.defaults.maxConcurrentTurns`, left to the engine's default of 32 when neither says. No `boxes`: nothing shares the pod's container with the engine, so the container's own limits, the class's `seatPools.defaults.resources`, are what its Direct runs are given. |
 | `store` | `scratch: true`: the store at `/var/lib/crewlet/store/crewlet.db` is deleted at every start. It is a cache of the pod's seats' memory and its working rows, rebuilt from the event stream when the pod claims a seat; the pod's tracker and audit records go to a data pod. `objects` is the data pod's block, value for value: every node checks the object store it names against the one the company recorded and refuses to start on another. |
-| `stream` | `type: embedded` with `leaf.urls`, one `nats-leaf://` URL on port 7422 for every data pod, by its name in the data StatefulSet's headless Service: the pod's broker joins the data pods' as a leaf, with JetStream off, holding nothing and voting in nothing, through any member that answers. `replicas` is the data pod's, since a leaf that is first to use a stream creates it on the members with its own count. |
-| `coordination` | `embedded-kv`: its buckets over the same link, and its leases over a second leaf link to the same port, the lease link. |
+| `stream` | `type: embedded` with `leaf.urls`, one `nats-leaf://` URL on port 7422 for every data pod, by its name in the data StatefulSet's headless Service: the pod's broker joins the data pods' as a leaf, with JetStream off, holding nothing and voting in nothing, through any member that answers. Its leases take a second leaf link to the same port, the lease link. `replicas` is the data pod's, since a leaf that is first to use a stream creates it on the members with its own count. |
 | `secrets` | The company's keyring, as the data pod has it: the pod opens the company document and the secret store itself. |
 | `retention` | The class's `backupOwner`, as the data pod has it. |
 
@@ -516,9 +526,10 @@ newest engine, the one the operator is built and tested against.
 One table in the operator names every key not every engine it runs reads, with
 the first engine release that reads it:
 
-| Key | First engine release | Older engines |
+| Key not every engine reads | First engine release | Older engines |
 |---|---|---|
 | `api.auth.tokens[].token_sha256` | v1.1.0 | Given the tokens themselves, under `api.auth.tokens[].token`. A class whose `accessToken` is `None` never falls back: its engine is not run ([A class that publishes no access token](runtime.md#a-class-that-publishes-no-access-token)). |
+| `email`: the role `mail` and the block `mail` in `crewlet.yaml`, and in the company document the block `email` and a role's `email_budget` | v1.2.0 | Given no role and no block, on a class that offers email too. A Company that sets `spec.email` holds its document (`EmailUnsupported`), and a Seat's `spec.emailBudget` is left out. |
 
 A data pod's file is rendered for the image its StatefulSet runs: the class's
 image, or the version a Company names in `spec.runtime.version`, and while a
@@ -556,7 +567,7 @@ that holds the reference:
 | `Seat` | `unitRef` names a Unit that does not exist: placed anywhere else, its unit's members and lead would change, and a running seat would retire | `RefNotFound` | Harm |
 | `Seat` | a `manages` entry, a `spec.mcp` entry, a `spec.mcpLimits` entry or a `sandbox.mcpServerRefs` entry names an object that does not exist: written by its name, the authority, the credentials or the limit would go to whichever object takes the name later | `RefNotFound` | Harm |
 | `Seat` | a `manages` entry names a Unit whose key, its `metadata.name`, is also a Seat's handle, which Crewlet would read as the Seat | `Conflict` | Harm |
-| `Seat` | another Seat has its handle, its email address (compared lower-cased, with any plus tag dropped), or one of its contact accounts | `Conflict` (on `Accepted`) | Engine |
+| `Seat` | another Seat has its handle or one of its contact accounts | `Conflict` (on `Accepted`) | Engine |
 | `Seat` | it is placed in a PerSeat pool, and the class does not set `seatPools.allowPerSeat` (reported on `Applied`) | `PerSeatNotAllowed` | Class |
 | `Seat` | it is placed in a PerSeat pool, and the company's seat pods, its own included, would number more than the class's `seatPools.maxPods` with the PerSeat seats admitted before it: those the running revision already runs in pods of their own, then the older ones; every seat after the first refused is refused too (reported on `Applied`) | `PoolCapacityExceeded` | Class |
 | `Seat` | it is placed in a seat pool, and a chain of it names an `LLMProvider` signed in with a credential bundle, or a fleet with such a member, which every seat pod would restore and refresh on its own, logging out every seat on that login, the data pod's included (reported on `Applied`) | `HarnessAuthNotPortable` | Harm |
@@ -565,6 +576,10 @@ that holds the reference:
 | `Company` | `spec.llm.order` names an `LLMProvider` that does not exist, or a platform provider while it does not set `spec.llm.usePlatformProviders`: Crewlet drops the key, so every seat with no chain of its own would run on whichever provider comes first instead | `RefNotFound` | Harm |
 | `Company` | `spec.llm.order` names a platform provider the class does not offer | `RefNotFound` | Class |
 | `Company` | a member of one of `spec.llm.fleets` names an `LLMProvider` that does not exist, or a platform provider while it does not set `spec.llm.usePlatformProviders`, or `spec.assistant.model` names a fleet it does not list: Crewlet refuses either | `RefNotFound` | Engine |
+| `Company` | it sets `spec.email`, on or off, and its class offers no email for agents | `EmailNotOffered` | Class |
+| `Company` | it sets `spec.email`, and the engine it runs is older than the first release with email | `EmailUnsupported` | Class |
+| `Company` | `spec.email.postmasterRef` or an entry of `spec.email.systems` names a Seat that does not exist, or a Human seat: only an agent has an address, and Crewlet refuses either | `RefNotFound`, `HumanSeat` | Engine |
+| `Company` | `spec.email.checks` names an `LLMProvider` that does not exist, a platform provider while the Company does not set `spec.llm.usePlatformProviders`, or a fleet it does not list: Crewlet refuses each | `RefNotFound` | Engine |
 | `Unit` | `parentRef` names a Unit that does not exist, or its chain of parents leads back to it: left out, its whole subtree would go | `RefNotFound`, `Cycle` | Harm |
 | `Unit` | `leadRef` names a Seat that does not exist: Crewlet would run the unit, and every unit below that inherits its lead, with no lead | `RefNotFound` | Harm |
 | `Unit` | a `spec.mcp` or `spec.mcpLimits` entry names an MCPServer that does not exist | `RefNotFound` | Harm |

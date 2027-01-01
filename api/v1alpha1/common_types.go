@@ -415,8 +415,9 @@ const (
 
 	// ReasonPreflightRunning is RuntimeReady=False while an engine image
 	// validates a Company's configuration before its pods start with it: with
-	// another image (engine.preflight Required), or with other engine settings
-	// (engine.settings). The pods are held as they are meanwhile.
+	// another image (engine.preflight Required), with other engine settings
+	// (engine.settings), or as mail servers and no longer as ones (spec.email).
+	// The pods are held as they are meanwhile.
 	ReasonPreflightRunning = "PreflightRunning"
 
 	// ReasonPreflightFailed is RuntimeReady=False when that image refused the
@@ -816,7 +817,7 @@ const (
 	// open the fleet's revision of the company document (409
 	// unreadable_revision or unsealed_revision, or crewlet#142's
 	// unreadable_fleet_revision, unknown_seal_revision or
-	// unsealed_fleet_revision): it is sealed under a key the keyring does not
+	// unsealed_fleet_revision): it is sealed under a key the engine does not
 	// hold, sealed in a form the engine's build does not read, or stored
 	// without a seal. The engine then refuses to show the document and to take
 	// any write built from it, and no wait changes that. A sealed revision is
@@ -1143,6 +1144,17 @@ const (
 	// PerSeat pool while its EngineClass does not set
 	// spec.seatPools.allowPerSeat.
 	ReasonPerSeatNotAllowed = "PerSeatNotAllowed"
+
+	// ReasonEmailNotOffered is ConfigApplied=False on a Company that sets
+	// spec.email while its class offers none (EngineClass.spec.email), so its
+	// pods have no port for it, no address and no closed port 25. Name a class
+	// that offers email, or remove spec.email.
+	ReasonEmailNotOffered = "EmailNotOffered"
+
+	// ReasonEmailUnsupported is ConfigApplied=False on a Company that sets
+	// spec.email while its engine is older than the first release that has it.
+	// Raise spec.runtime.version, or the class's engine image.
+	ReasonEmailUnsupported = "EmailUnsupported"
 
 	// ReasonPoolCapacityExceeded is Applied=False on each Seat placed in a
 	// PerSeat pool that the company's seat pods cannot admit within its

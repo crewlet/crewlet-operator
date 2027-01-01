@@ -274,10 +274,10 @@ var ErrNoOperateCredential = errors.New("a class that sets spec.operate needs th
 // other by this error alone.
 var ErrKeyringInvalid = errors.New("the keyring is not one the engine can use")
 
-// Keyring is the engine's secret-store keyring: the keys it can open, and
-// the one it seals new writes with. Crewlet decrypts with every key and
-// encrypts with the active one, which is what lets a key be rotated without
-// a restart.
+// Keyring is the keys in the engine's own file, which open the company's, and
+// the active one of them, which the company's pods show each other as they
+// join. The engine seals the company's keys under every one of them, so one is
+// changed for another with nothing else sealed again.
 type Keyring struct {
 	ActiveKeyID string
 	// Keys maps each key's id to its material: base64 of 32 random bytes,
@@ -444,7 +444,6 @@ type bootstrapDoc struct {
 	API          *apiDoc          `json:"api,omitempty"`
 	Store        storeDoc         `json:"store"`
 	Stream       streamDoc        `json:"stream"`
-	Coordination coordinationDoc  `json:"coordination"`
 	Secrets      keyringDoc       `json:"secrets"`
 	Retention    retentionDoc     `json:"retention,omitzero"`
 	Backup       backupDoc        `json:"backup,omitzero"`
@@ -452,6 +451,7 @@ type bootstrapDoc struct {
 	Modules      modulesDoc       `json:"modules,omitzero"`
 	Operate      *operateDoc      `json:"operate,omitempty"`
 	PlatformMail *platformMailDoc `json:"platform_mail,omitempty"`
+	Mail         *mailDoc         `json:"mail,omitempty"`
 	Logging      loggingDoc       `json:"logging"`
 }
 
@@ -735,10 +735,6 @@ func streamShare(volume resource.Quantity) int64 {
 	return min(volume.Value()/streamShareDenominator*streamShareNumerator, storeMaxBytesCeiling)
 }
 
-type coordinationDoc struct {
-	Type string `json:"type"`
-}
-
 type keyringDoc struct {
 	ActiveKeyID string         `json:"active_key_id"`
 	Keys        []secretKeyDoc `json:"keys,omitempty"`
@@ -872,9 +868,8 @@ const keyringKeyBytes = 32
 // other credential is a person's, which Crewlet's own identity directory holds.
 //
 // The document is shaped for a fleet from the first start, so that seat pods
-// can join without migrating anything: coordination is the replicated
-// embedded-kv (Crewlet refuses `local` once a second node exists), the stream
-// is persisted on the data volume, and the pod carries the data pool's
+// can join without migrating anything: the stream is persisted on the data
+// volume, which keeps the leases too, and the pod carries the data pool's
 // placement label. It also opens the leaf listener the seat pods join through
 // (LeafPort) when LeafOpen says so: the class, not the Company, decides it, so
 // a company that adds its first pool restarts nothing.
@@ -957,7 +952,7 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 			// the node's identity: everything the node registers under
 			// its id would be orphaned by an id that changed.
 			ID:            "${" + EnvNodeID + "}",
-			Roles:         []string{"data", "ingress", "seats", "workers"},
+			Roles:         dataRoles(in.Class, in.Engine),
 			Labels:        map[string]string{PoolLabel: v1alpha1.DataPool},
 			MaxConcurrent: in.Class.Spec.Data.MaxConcurrentTurns,
 			ManagedBy:     fileWriter,
@@ -1003,7 +998,6 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 			StoreMaxBytes: streamShare(in.VolumeSize),
 			Replicas:      streamReplicas,
 		},
-		Coordination: coordinationDoc{Type: "embedded-kv"},
 		Secrets:      keyring,
 		Retention:    retentionDoc{BackupOwner: in.Class.Spec.Retention.BackupOwner},
 		Backup:       backupOf(in.Company, in.Class, in.Backups),
@@ -1011,6 +1005,7 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 		Modules:      modulesDoc{Store: in.Class.Spec.Modules.Store},
 		Operate:      operate,
 		PlatformMail: mail,
+		Mail:         mailOf(in.Class, in.Engine),
 		Logging:      jsonLogs,
 	}
 	if LeafOpen(in.Company, in.Class) {
@@ -1136,7 +1131,7 @@ func SeatPodBootstrap(in *SeatPodInput) (*BootstrapDocument, error) {
 	doc := bootstrapDoc{
 		Node: nodeDoc{
 			ID:            "${" + EnvNodeID + "}",
-			Roles:         []string{"seats"},
+			Roles:         []string{roleSeats},
 			Labels:        labels,
 			MaxConcurrent: in.Pool.MaxConcurrentTurns,
 			ManagedBy:     fileWriter,
@@ -1155,10 +1150,9 @@ func SeatPodBootstrap(in *SeatPodInput) (*BootstrapDocument, error) {
 			Replicas: streamReplicas,
 			Leaf:     &leafDoc{URLs: urls},
 		},
-		Coordination: coordinationDoc{Type: "embedded-kv"},
-		Secrets:      keyring,
-		Retention:    retentionDoc{BackupOwner: in.Class.Spec.Retention.BackupOwner},
-		Logging:      jsonLogs,
+		Secrets:   keyring,
+		Retention: retentionDoc{BackupOwner: in.Class.Spec.Retention.BackupOwner},
+		Logging:   jsonLogs,
 	}
 	return encodeBootstrap(&doc, seatPodSettings(in.Class), env, files)
 }
@@ -1170,9 +1164,11 @@ func nodeIDEnv() corev1.EnvVar {
 	}}
 }
 
-// objectsOf is store.objects, which every node of a company must render
-// alike: Crewlet records the store the company's files are in and refuses to
-// start a node that names another.
+// objectsOf is store.objects, which every node of a company renders alike: the
+// store that a new company's files go into. Crewlet records it and refuses to
+// start a node that doesn't name the bucket recorded, until an administrator of
+// the company has told the whole fleet where the files are to be: from then on
+// it goes by that.
 func objectsOf(c *v1alpha1.Company, class *v1alpha1.EngineClass, creds *S3Credentials) objectsDoc {
 	doc := objectsDoc{Backend: objectBackend(class.Spec.Objects.Backend)}
 	if class.Spec.Objects.Backend != v1alpha1.ObjectBackendS3 {
@@ -1363,9 +1359,9 @@ func vaultKeyringOf(k Keyring, ids []string) (keyringDoc, []BootstrapFile, error
 }
 
 // ExpandTemplate replaces the variables of an EngineClass template (an S3
-// prefix, a host name, a TLS Secret's name) with a Company's namespace, name
-// and UID. The API server has already refused a template with any other
-// variable, so nothing else needs replacing.
+// prefix, a host name, a TLS Secret's name, an annotation of the mail server's
+// Service) with a Company's namespace, name and UID. The API server has already
+// refused a template with any other variable, so nothing else needs replacing.
 func ExpandTemplate(template string, c *v1alpha1.Company) string {
 	return strings.NewReplacer(
 		"{{namespace}}", c.Namespace,

@@ -177,6 +177,10 @@ type Engine struct {
 	// Dir is the engine's working directory: its Tier A, store and stream.
 	Dir string
 
+	// Path is the engine's PATH: what stands in for its agents' harness, then
+	// the caller's own.
+	Path string
+
 	// LogPath is the file the engine's stdout and stderr go to. Start prints
 	// its tail when the test fails. Each start writes it afresh, so after a
 	// Restart it holds the restarted engine's log.
@@ -491,6 +495,7 @@ func Start(t T, opts ...Option) *Engine {
 		OperatorToken: randomToken(t),
 		AccessToken:   randomToken(t),
 		Dir:           dir,
+		Path:          harnessFirst(t, dir),
 		LogPath:       filepath.Join(dir, "crewlet.log"),
 	}
 	args := []string{"engine", "-config", filepath.Join(dir, "crewlet.yaml")}
@@ -502,7 +507,7 @@ func Start(t T, opts ...Option) *Engine {
 	env := []string{
 		// Nothing of the caller's environment but PATH: a developer's own
 		// CREWLET_* or provider keys must not change what the engine runs.
-		"PATH=" + os.Getenv("PATH"),
+		"PATH=" + e.Path,
 		"HOME=" + dir,
 		"ENGINETEST_OPERATOR_TOKEN=" + e.OperatorToken,
 		"ENGINETEST_ACCESS_TOKEN=" + e.AccessToken,
@@ -536,7 +541,7 @@ func Start(t T, opts ...Option) *Engine {
 	render := func(ports Ports) []byte { return tierA(ports.API, o.writers, o.node, grant) }
 	if custom := o.tierA; custom != nil {
 		e.OperatorToken, e.AccessToken = custom.operator, custom.access
-		env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir}, custom.env...)
+		env = append([]string{"PATH=" + e.Path, "HOME=" + dir}, custom.env...)
 		render = func(ports Ports) []byte { return custom.render(ports, dir) }
 	}
 
@@ -569,6 +574,23 @@ func Start(t T, opts ...Option) *Engine {
 			t.Fatalf("starting the crewlet engine (%s): %v\n%s", bin, err, tail(e.LogPath))
 		}
 	}
+}
+
+// harnessFirst is the caller's PATH behind a program by the name of Claude Code's, the harness of
+// [MinimalCompany] and of every company here that names none: the machine that runs a suite may
+// have it or not, and no test hangs on that. It is found and never starts, so no seat reaches a
+// model through the one that the machine has.
+func harnessFirst(t T, dir string) string {
+	t.Helper()
+	bin := filepath.Join(dir, "bin")
+	if err := os.Mkdir(bin, 0o700); err != nil {
+		t.Fatalf("enginetest: %v", err)
+	}
+	//nolint:gosec // G306: a program, which nothing finds unless it may be run.
+	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/no/interpreter\n"), 0o700); err != nil {
+		t.Fatalf("enginetest: %v", err)
+	}
+	return bin + string(os.PathListSeparator) + os.Getenv("PATH")
 }
 
 // refuseIssueReports fails a test whose engine ended with issue reports on,
@@ -727,13 +749,12 @@ type operateOption struct {
 	sources         []string
 }
 
-// tierA is the engine's bootstrap: the embedded broker with its own store, the
-// local store and coordination of a single node, an encrypted secret store,
-// and the API on the loopback interface with two tokens. Every credential is a
-// ${VAR} the engine resolves from the environment Start gives it, so none is
-// written to disk. writers, when there are any, are api.auth.company_writers,
-// and grant, when set, is the operate block, which holds its credential's
-// digest alone.
+// tierA is the engine's bootstrap: the embedded broker with its own store, a
+// single node's local store, an encrypted secret store, and the API on the
+// loopback interface with two tokens. Every credential is a ${VAR} the engine
+// resolves from the environment Start gives it, so none is written to disk.
+// writers, when there are any, are api.auth.company_writers, and grant, when
+// set, is the operate block, which holds its credential's digest alone.
 //
 // Crewlet asks a node that serves the API three things beyond its port, and
 // refuses to start without them. api.external_url is where a browser reaches
@@ -783,8 +804,6 @@ stream:
   store_max_bytes: %d
 store:
   path: ./data/company.db
-coordination:
-  type: local
 api:
   host: 127.0.0.1
   port: %[4]d

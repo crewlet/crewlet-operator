@@ -37,6 +37,27 @@ func Manifests(path string) ([]string, error) {
 	return out, nil
 }
 
+// yamlFence is the body of a ```yaml block of a Markdown file.
+var yamlFence = regexp.MustCompile("(?s)```yaml\n(.*?)\n```\n")
+
+// Examples returns the body of every ```yaml block in the Markdown file at
+// path, in the order they appear: what the page shows a reader to write.
+func Examples(path string) ([]string, error) {
+	data, err := os.ReadFile(filepath.Clean(path))
+	if err != nil {
+		return nil, err
+	}
+	matches := yamlFence.FindAllSubmatch(data, -1)
+	if len(matches) == 0 {
+		return nil, fmt.Errorf("%s shows no ```yaml block", path)
+	}
+	out := make([]string, 0, len(matches))
+	for _, m := range matches {
+		out = append(out, string(m[1]))
+	}
+	return out, nil
+}
+
 // Table returns the body rows of the first Markdown table in the file at path
 // whose header row's first cell is header, each row as its cells with the
 // surrounding spaces trimmed. The header and the delimiter row are not

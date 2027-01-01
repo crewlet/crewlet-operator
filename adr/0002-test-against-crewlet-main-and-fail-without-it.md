@@ -31,7 +31,8 @@ workflow and labelled with the commit it was built from
 Every test of what the engine accepts or does runs the real engine, and the
 engine is Crewlet's `main` as that image publishes it, never a pin of it.
 The e2e suite runs the image (the Makefile's `CREWLET_IMG`, whose default is
-`CREWLET_MAIN_IMG`, pulled and loaded into kind by `make crewlet-image`).
+`CREWLET_MAIN_IMG`, pulled by `make crewlet-image`) with a stand-in added for
+the one program its seats need and the image does not carry, their harness.
 Every other suite runs the Crewlet binary `make crewlet` installs from the
 Crewlet module at the commit the image was built from, which
 `test/enginecommit` reads from the image's label in its registry; never at

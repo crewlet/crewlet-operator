@@ -4,6 +4,8 @@ package e2e
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -74,6 +76,9 @@ var (
 	accessSecret  = companyName + "-api-access"
 	engineService = companyName + "-engine"
 
+	// activeKeyAnnotation names the active one of the keyring Secret's keys.
+	activeKeyAnnotation = "crewlet.ai/active-key-id"
+
 	// engineURL is the engine API's in-cluster address.
 	engineURL = fmt.Sprintf("http://%s.%s.svc:8080", engineService, tenantNamespace)
 	// publicURL is the in-cluster address of the engine's public listener,
@@ -110,7 +115,7 @@ var _ = Describe("Company", Ordered, func() {
 			Spec: v1.EngineClassSpec{
 				// Never: the node runs the image the suite loaded, or fails
 				// to start it, and never pulls whatever main is by then.
-				Engine: v1.EngineSettings{Image: crewletImage, ImagePullPolicy: corev1.PullNever},
+				Engine: v1.EngineSettings{Image: engineImage, ImagePullPolicy: corev1.PullNever},
 				Data: v1.DataPodSettings{
 					Resources: &corev1.ResourceRequirements{Requests: corev1.ResourceList{
 						corev1.ResourceCPU:    resource.MustParse("50m"),
@@ -405,6 +410,28 @@ var _ = Describe("Company", Ordered, func() {
 		}).Should(Succeed())
 	})
 
+	// What docs/guides/credentials.md has a person do. The first key opens
+	// nothing once it is out, so whatever the company stored under it before
+	// has to open by other keys, or its engine doesn't start.
+	It("changes the key of its keyring in two edits, and opens what it stored before", func() {
+		before := waitForCompanyReady().Status.Config.RevisionID
+
+		By("adding a key and making it the active one")
+		key := make([]byte, 32)
+		_, _ = rand.Read(key)
+		changeKeyring(func(keyring *corev1.Secret) {
+			Expect(keyring.Data).To(And(HaveLen(1), HaveKey("key-1")))
+			keyring.Data["key-2"] = []byte(base64.StdEncoding.EncodeToString(key))
+			keyring.Annotations[activeKeyAnnotation] = "key-2"
+		})
+
+		By("taking the first key out, once the company runs on both")
+		changeKeyring(func(keyring *corev1.Secret) { delete(keyring.Data, "key-1") })
+
+		By("finding it on the document that it ran before")
+		Expect(getCompany().Status.Config.RevisionID).To(Equal(before))
+	})
+
 	It("keeps the volume and the keyring when a Retain company is deleted, and adopts them again", func() {
 		claim := getObject(&corev1.PersistentVolumeClaim{}, dataClaim)
 		keyring := getObject(&corev1.Secret{}, keyringSecret)
@@ -518,9 +545,9 @@ func seat(name, displayName, goal string) *v1.Seat {
 const providerName = "gateway"
 
 // applyProvider writes a company's model provider, Claude Code on a metered
-// key, and the Secret holding the key. The provider is never called: the
-// engine validates and applies a document without running its model's harness,
-// which the engine image the suite runs does not carry.
+// key, and the Secret holding the key. The provider is never called: in the
+// image the suite runs a stand-in that never starts has its harness's place
+// (engine.Dockerfile).
 func applyProvider(namespace, company string) {
 	GinkgoHelper()
 	const keyField = "apiKey"
@@ -599,6 +626,23 @@ func waitForCompanyReady() *v1.Company {
 		}
 	}).WithTimeout(engineReady).Should(Succeed())
 	return company
+}
+
+// changeKeyring edits the company's keyring and waits until it runs on it: its
+// data pod is another one than before, and ready, and so is the Company.
+func changeKeyring(edit func(*corev1.Secret)) {
+	GinkgoHelper()
+	was := getObject(&corev1.Pod{}, dataPod).GetUID()
+	keyring := getObject(&corev1.Secret{}, keyringSecret)
+	edit(keyring)
+	Expect(k8sClient.Update(ctx, keyring)).To(Succeed())
+	Eventually(func(g Gomega) {
+		pod := &corev1.Pod{}
+		g.Expect(k8sClient.Get(ctx, types.NamespacedName{Namespace: tenantNamespace, Name: dataPod}, pod)).To(Succeed())
+		g.Expect(pod.GetUID()).NotTo(Equal(was), "the data pod has not restarted")
+		g.Expect(podReady(pod)).To(BeTrue(), "the data pod is not ready since it restarted")
+	}).WithTimeout(engineReady).Should(Succeed())
+	waitForCompanyReady()
 }
 
 // waitForCompanyGone waits for the operator's finalizer to stop the engine

@@ -692,10 +692,10 @@ const (
 	refusedRevision = "rev-4"
 
 	unreadableRevision = `{"error":"unreadable_revision","message":"That revision is sealed under a key this ` +
-		`deployment no longer holds, so it cannot be read. Put the key back in the node's keyring first.",` +
+		`node doesn't hold, so it cannot be read. The hint says what fixes it.",` +
 		`"revision_id":"rev-4","detail":"This node's keyring doesn't hold the key that revision is sealed under.",` +
-		`"hint":"It is sealed under a key that is no longer in the keyring; restore that key to the node's ` +
-		`secrets.keys first."}`
+		`"hint":"It is sealed under a key this node does not hold; the node's warning fleet_key_shut names the ` +
+		`key that its secrets.keys needs."}`
 	unsealedRevision = `{"error":"unsealed_revision","message":"That revision is stored without a seal, which ` +
 		`a build older than the mandatory keyring wrote, and a node reads only sealed revisions because the seal ` +
 		`is what authenticates one. The hint says what brings its document back.","revision_id":"rev-4",` +
@@ -706,7 +706,8 @@ const (
 	unreadableFleetRevision = `{"error":"unreadable_fleet_revision","message":"This node doesn't hold the key ` +
 		`the fleet sealed its revision under, so it can't read it. The hint says what fixes it.",` +
 		`"revision_id":"rev-4","detail":"This node doesn't hold the key the fleet sealed this revision under.",` +
-		`"hint":"Add the key the fleet seals under to this node's secrets.keys and restart it."}`
+		`"hint":"It is sealed under a key this node does not hold; the node's warning fleet_key_shut names the ` +
+		`key that its secrets.keys needs."}`
 	unsealedFleetRevision = `{"error":"unsealed_fleet_revision","message":"The fleet's revision ` +
 		`arrived without a seal, so this node won't read it. The hint says what to do.","revision_id":"rev-4",` +
 		`"detail":"The fleet's revision arrived without a seal, so this node won't read it.",` +

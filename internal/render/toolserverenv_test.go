@@ -178,13 +178,12 @@ func TestContractAToolServerGetsTheAllowlistAndItsEnvAlone(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := client.ApplyConfig(t.Context(), engine.ApplyRequest{Document: doc.YAML, CreateOnly: true, Summary: "a tool server's environment"}); err != nil {
+	if _, err := client.ApplyConfig(t.Context(), engine.ApplyRequest{Document: besideTheTest(e, doc.YAML), CreateOnly: true, Summary: "a tool server's environment"}); err != nil {
 		t.Fatalf("applying the company document: %v", err)
 	}
 
-	// The engine's PATH and HOME are enginetest's: the test's own PATH, and
-	// the engine's directory.
-	handed := map[string]string{"PATH": os.Getenv("PATH"), "HOME": e.Dir}
+	// The engine's PATH and HOME are enginetest's.
+	handed := map[string]string{"PATH": e.Path, "HOME": e.Dir}
 	maps.Copy(handed, listed)
 	want := map[string]map[string]string{sharedFile: maps.Clone(handed), seatFile: maps.Clone(handed)}
 	maps.Copy(want[sharedFile], map[string]string{envProbeServer: "probe-shared", envProbeBoth: setByServer, envHTTPSProxy: serverProxy})
@@ -309,7 +308,7 @@ func TestContractAnOptionalKeyIsLeftOut(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := client.ApplyConfig(t.Context(), engine.ApplyRequest{Document: doc.YAML, CreateOnly: true, Summary: "optional keys"}); err != nil {
+	if _, err := client.ApplyConfig(t.Context(), engine.ApplyRequest{Document: besideTheTest(e, doc.YAML), CreateOnly: true, Summary: "optional keys"}); err != nil {
 		t.Fatalf("applying the company document: %v", err)
 	}
 

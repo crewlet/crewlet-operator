@@ -22,16 +22,16 @@ import (
 )
 
 // TestDataPodStartupSeconds holds the data pod's startup window to the
-// recovery it has to cover: the boot's own bounds, by the class's object
-// store, plus six seconds for every GiB the volume may hold, rounded up,
+// recovery it has to cover: the boot's own bounds, whatever object store the
+// class names, plus six seconds for every GiB the volume may hold, rounded up,
 // unless the class names a window, and never past the API's day. A class's
 // window under the boot's bounds, which an older floor admitted and the API
 // server's ratcheting keeps, gives way to them.
 func TestDataPodStartupSeconds(t *testing.T) {
 	t.Parallel()
-	const nats, s3 = 1848, 1988
+	const boot = 2243
 	// day is the most GiB whose recovery and the boot's bounds fit in a day.
-	const day = (maxStartupSeconds - nats) / 6
+	const day = (maxStartupSeconds - boot) / 6
 	classWith := func(seconds int32, backend crewletaiv1alpha1.ObjectBackend) *crewletaiv1alpha1.EngineClass {
 		class := &crewletaiv1alpha1.EngineClass{}
 		class.Spec.Data.StartupSeconds = seconds
@@ -45,25 +45,22 @@ func TestDataPodStartupSeconds(t *testing.T) {
 		volume  string
 		seconds int32
 	}{
-		{"a volume of no size", unset, "0", nats},
-		{"a quantity below zero, which no claim has", unset, "-2Gi", nats},
-		{"the smallest volume", unset, "14Gi", nats + 14*6},
-		{"the smallest volume, objects on the stream", classWith(0, crewletaiv1alpha1.ObjectBackendNATS), "14Gi", nats + 14*6},
-		{"the smallest volume, objects in S3", classWith(0, crewletaiv1alpha1.ObjectBackendS3), "11Gi", s3 + 11*6},
-		{"a volume of no size, objects in S3", classWith(0, crewletaiv1alpha1.ObjectBackendS3), "0", s3},
-		{"a volume of whole GiB", unset, "100Gi", nats + 100*6},
-		{"a part of a GiB counts as one", unset, "10737418241", nats + 11*6},
-		{"a volume in decimal units", unset, "500G", nats + 466*6},
+		{"a volume of no size", unset, "0", boot},
+		{"a quantity below zero, which no claim has", unset, "-2Gi", boot},
+		{"the smallest volume", unset, "14Gi", boot + 14*6},
+		{"the smallest volume, objects on the stream", classWith(0, crewletaiv1alpha1.ObjectBackendNATS), "14Gi", boot + 14*6},
+		{"the smallest volume, objects in S3", classWith(0, crewletaiv1alpha1.ObjectBackendS3), "11Gi", boot + 11*6},
+		{"a volume of whole GiB", unset, "100Gi", boot + 100*6},
+		{"a part of a GiB counts as one", unset, "10737418241", boot + 11*6},
+		{"a volume in decimal units", unset, "500G", boot + 466*6},
 		{"a volume whose window would pass a day", unset, "20Ti", maxStartupSeconds},
-		{"the largest volume whose window is within a day", unset, fmt.Sprintf("%dGi", day), nats + day*6},
+		{"the largest volume whose window is within a day", unset, fmt.Sprintf("%dGi", day), boot + day*6},
 		{"a GiB more", unset, fmt.Sprintf("%dGi", day+1), maxStartupSeconds},
 		{"a volume whose Value saturates", unset, "16Ei", maxStartupSeconds},
 		{"a volume whose Value wraps below zero", unset, "9223372036854775808", maxStartupSeconds},
 		{"a volume whose Value reads zero", unset, "1e30", maxStartupSeconds},
-		{"the class's window, whatever the volume", classWith(2000, ""), "1Ti", 2000},
-		{"the class's window, objects in S3", classWith(2200, crewletaiv1alpha1.ObjectBackendS3), "2Ti", 2200},
-		{"a class's window an older floor admitted", classWith(1682, ""), "3Ti", nats},
-		{"a class's window an older floor admitted, objects in S3", classWith(1822, crewletaiv1alpha1.ObjectBackendS3), "4Ti", s3},
+		{"the class's window, whatever the volume", classWith(boot+1, ""), "1Ti", boot + 1},
+		{"a class's window an older floor admitted", classWith(1682, ""), "3Ti", boot},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -112,7 +109,7 @@ func TestDataPodBootCountsTheEnginesStateLogs(t *testing.T) {
 // of a period more.
 func TestStartupFailureThreshold(t *testing.T) {
 	t.Parallel()
-	for _, seconds := range []int32{1259, 1316, 1647, 1648, 1650, 1651, 1742, 1743, 1787, 1882, 1274, 1331, 1852, 1992, 1893, 2033, 1922, 2062, 1963, 2103, 1973, 2113, 1938, 2078, 1284, 1341, 1848, 1988, 1269, 1326, 1873, 2013, 1294, 1351, 1878, 2018, 1299, 1356, 1843, 1983, 1913, 2053, 1304, 1358, maxStartupSeconds - 1, maxStartupSeconds} {
+	for _, seconds := range []int32{1259, 1316, 1647, 1648, 1650, 1651, 1742, 1743, 1787, 1882, 1274, 1331, 1852, 1992, 1893, 2033, 1922, 2062, 1963, 2103, 1973, 2113, 1938, 2078, 1284, 1341, 1848, 1988, 1269, 1326, 1873, 2013, 1294, 1351, 1878, 2018, 1299, 1356, 1843, 1983, 1913, 2053, 1923, 2063, 1304, 1358, 1943, 2083, 1388, 2108, 1688, 2228, 1703, 2243, maxStartupSeconds - 1, maxStartupSeconds} {
 		threshold := startupFailureThreshold(seconds)
 		if window := (threshold - 1) * probePeriodSeconds; window < seconds || window >= seconds+probePeriodSeconds {
 			t.Errorf("startupFailureThreshold(%d) = %d, a window of %ds after the first probe", seconds, threshold, window)
@@ -121,22 +118,14 @@ func TestStartupFailureThreshold(t *testing.T) {
 }
 
 // TestSeatPodStartupSeconds holds a seat pod's window to the engine's bounds
-// on a leaf's boot as read from its source, which the mirrors name: 1113
-// seconds before its object store, and the store's 191 on the event stream,
-// its record's crossings and its bucket's 190, or 245 on S3, its record's
-// crossings at the largest the engine takes and the 240 of the bucket's probe.
+// on a leaf's boot as read from its source, which the mirrors name: 1428
+// seconds before its object store, 5 of its record's crossings at the largest
+// the engine takes, and 270 of an S3 bucket's credentials and probe, longer
+// than the 190 of the bucket on the event stream.
 func TestSeatPodStartupSeconds(t *testing.T) {
 	t.Parallel()
-	for backend, want := range map[crewletaiv1alpha1.ObjectBackend]int32{
-		"":                                  1304,
-		crewletaiv1alpha1.ObjectBackendNATS: 1304,
-		crewletaiv1alpha1.ObjectBackendS3:   1358,
-	} {
-		class := &crewletaiv1alpha1.EngineClass{}
-		class.Spec.Objects.Backend = backend
-		if got := seatPodStartupSeconds(class); got != want {
-			t.Errorf("seatPodStartupSeconds with objects.backend %q = %d, want %d", backend, got, want)
-		}
+	if got := int32(seatPodStartupSeconds); got != 1703 {
+		t.Errorf("a seat pod's window is %d seconds, want 1703", got)
 	}
 }
 
@@ -343,7 +332,7 @@ func dataPodOf(t *testing.T, class *crewletaiv1alpha1.EngineClass) corev1.PodTem
 	t.Helper()
 	company := &crewletaiv1alpha1.Company{Namespace: testTenant, Name: companyName}
 	return decodedPod(t)(podTemplate(company, class, &workload{
-		image: engineImageV020, bootstrap: &render.BootstrapDocument{}, startupSeconds: dataPodBootWindow(class),
+		image: engineImageV020, bootstrap: &render.BootstrapDocument{}, startupSeconds: dataPodBootWindow,
 	}))
 }
 

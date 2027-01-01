@@ -129,8 +129,9 @@ func TestSeatPodEnvIsExactlyTheReferences(t *testing.T) {
 
 // TestSeatPodSharesTheCompanysBlocksWithTheDataPod: a seat pod opens the
 // company document and the secret store with the company's keyring, names the
-// object store the company recorded (the engine refuses to start a node that
-// names another), creates streams with the data pods' replica count, and
+// object store that the data pod does (the engine refuses to start one that
+// doesn't name the bucket recorded, unless the whole fleet was told of it),
+// creates streams with the data pods' replica count, and
 // names the same backup owner. Each of those blocks must be the data pod's,
 // value for value. A seat pod binds the data pods' API port for its probes
 // alone, and holds no token.

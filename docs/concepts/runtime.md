@@ -46,6 +46,7 @@ flowchart LR
         SVC["<b>Service</b> nimbus-engine<br/><i>http 8080 · public 8081 · artifacts 8082</i>"]
         HL["<b>Service</b> nimbus-data<br/><i>headless</i>"]
         RT["<b>HTTPRoute or Ingress</b><br/>nimbus-webhooks · nimbus-api"]
+        MX["<b>Service</b> nimbus-mail<br/><i>a load balancer, 25 to 2525</i>"]
         NP["<b>NetworkPolicy</b><br/>nimbus-engine · nimbus-broker"]
     end
     subgraph pools["Seat pools, when declared"]
@@ -62,11 +63,12 @@ flowchart LR
     STS --> POD
     BS -.->|"crewlet.yaml, mounted"| POD
     RT --> SVC --> POD
+    MX -->|"where the class offers email"| POD
 ```
 
 | Object | What it is |
 |---|---|
-| Secret `nimbus-keyring` | The keyring of the engine's encrypted secret store: one key per keyring key, named by the key's id (`key-1`), holding base64 of 32 random bytes, the form `crewlet secrets keygen` prints. The annotation `crewlet.ai/active-key-id` names the key that seals new writes. Generated once and never rewritten. Under a class keeping keyrings in Vault, each value is the key's Vault transit ciphertext instead ([A keyring kept in Vault](#a-keyring-kept-in-vault)). |
+| Secret `nimbus-keyring` | The keys that open the company's own, under which the engine seals everything it stores: one key per keyring key, named by the key's id (`key-1`), holding base64 of 32 random bytes, the form `crewlet secrets keygen` prints. The annotation `crewlet.ai/active-key-id` names the active one, which the pods show each other as they join. Generated once and never rewritten. Under a class keeping keyrings in Vault, each value is the key's Vault transit ciphertext instead ([A keyring kept in Vault](#a-keyring-kept-in-vault)). |
 | Secret `nimbus-api-tokens` | Bearer tokens for the engine's API: `operator` (the operator's own, never handed out) and, unless the class's `accessToken` is `None`, `access` (for the company's consumers). A token is generated once and never rewritten; the `access` token is added when the class publishes one and removed when it publishes none. Where the class's `accessToken` is `None` it is not here: see [A class that publishes no access token](#a-class-that-publishes-no-access-token). |
 | Secret `nimbus-api-access` | For consumers: the `access` token under `token` and the API's in-cluster URL under `url`. `status.apiAccessSecretRef` names it. Not written, and removed, where the class's `accessToken` is `None`. |
 | Secret `nimbus-operate` | While the class sets `operate`: the credential that opens the engine's operate routes, under `credential`, which the data pod's `crewlet.yaml` holds the SHA-256 of. Generated once and never rewritten; see [The operate grant](#the-operate-grant). Where the class's `accessToken` is `None` it is not here: see [A class that publishes no access token](#a-class-that-publishes-no-access-token). |
@@ -76,6 +78,7 @@ flowchart LR
 | StatefulSet `nimbus-data` | The data pod. |
 | Service `nimbus-engine` | ClusterIP routing to ready data pods, with three ports: `http` (8080), the engine's API, dashboard and probes, which `status.endpoints.api` and the API's route point at; `public` (8081), the engine's public listener, which the webhooks' route points at; and `artifacts` (8082), the artifact listener, which the artifacts' route points at. It carries the class's `service.annotations`, for a load balancer controller that reads a backend's health check there ([Load balancer health checks](../guides/exposure.md#load-balancer-health-checks)). |
 | Service `nimbus-data` | Headless, the StatefulSet's governing Service, publishing each data pod's address before it is ready. |
+| Service `nimbus-mail` | While the class offers email (`spec.email`), whether the company's is on or off: the load balancer by which other mail servers reach the engine's, port 25 to 2525 of the data pod, with `externalTrafficPolicy: Local` so that the engine reads each writer's address. `status.email` gives its address ([Offering Email to Companies](../guides/offering-email.md)). |
 | HTTPRoute or Ingress `nimbus-webhooks`, `nimbus-api`, `nimbus-artifacts` | The routes the class asks for; see [Exposure](#exposure). |
 | NetworkPolicy `nimbus-engine` | With the class's `networkPolicy.mode: Isolated`; see [Network policy](#network-policy). |
 | NetworkPolicy `nimbus-broker` | While the class's `seatPools.policy` is `Allowed`, whatever its `networkPolicy` says: who may reach the data pods' leaf listener; see [Network policy](#network-policy). |
@@ -91,7 +94,7 @@ namespace's own `nimbus-engine` Service, a default-deny policy that happens to
 share the name) is left alone: the operator would otherwise rewrite it and,
 through the owner reference it adds, have the garbage collector delete it with
 the Company. The Company reports `RuntimeReady=False` (`Exposed=False` for a
-route), reason `NameConflict`, naming the object; rename or delete it, or give
+route, `EmailExposed=False` for `nimbus-mail`), reason `NameConflict`, naming the object; rename or delete it, or give
 the Company another name. Objects an earlier Company of the same name left
 behind are taken over.
 
@@ -106,8 +109,9 @@ Two cases are refused rather than guessed at:
 
 - A keyring Secret that disappears while the company's data StatefulSet or
   data volume claims exist is not generated again: the pods would roll onto
-  keys that cannot open the secret store and the configuration revisions
-  sealed on the volume. The operator holds the pod back with
+  keys that cannot open the company's own, which the secret store and the
+  configuration revisions on the volume are under. The operator holds the pod
+  back with
   `RuntimeReady=False`, reason `KeyringMissing`, until the Secret is restored
   from a backup (with its `crewlet.ai/active-key-id` annotation), or until
   the claims are deleted, which discards the data; it then generates a new
@@ -205,9 +209,9 @@ spec:
 | **Image** | The class's `engine.image`; with `engine.allowVersionOverride`, its tag replaced by the Company's `spec.runtime.version`. |
 | **Command** | `crewlet engine -config /etc/crewlet/crewlet.yaml`: [the engine by itself](https://github.com/crewlet/crewlet/blob/main/docs/reference/cli.md#crewlet-engine), since the kubelet starts it again. The bootstrap Secret's `crewlet.yaml` is mounted read-only, readable by the engine's user alone (mode `0440`, group `fsGroup`). |
 | **Storage** | One volume claim per pod (`data-nimbus-data-0`) at `/var/lib/crewlet`, from the class's `data.storage`: the store, the event stream (three quarters of the volume, [sized from the claim](company-document.md#the-data-pods-crewletyaml)), the store's native library cache (`TURSO_GO_CACHE_DIR`), so a restart does not extract it again, the copies the pod takes of itself ([Backups](#backups)), and the live output of each harness the engine runs on the pod, in the quarter the event stream leaves ([Harness output](#harness-output)). Beside it, the `scratch` `emptyDir`, of the class's `data.scratchSizeLimit` (10Gi unless set), on the node's disk, holding `/tmp` and `HOME`: what the processes the engine runs write off the data volume and outside a box, a seat's executor run's writes to `/tmp` or the engine's home and the executor sessions Crewlet keeps while each is uploaded among it. And the `sandboxes` `emptyDir` at `/var/lib/crewlet-sandboxes`, of the class's `data.sandboxSizeLimit` (20Gi unless set), on the node's disk: the boxes Crewlet makes on the pod for the seats' executor runs, one for each agent seat of the pod whose run is running and one for each run parked on a person's question, each holding the run's checkout, its harness's home and what it installs and builds. A pod that writes more to either is evicted; neither limit bounds the data volume ([Box storage](#box-storage)). |
-| **Environment** | `CREWLET_NODE_ID`, the pod's name; `HOME`; the OpenTelemetry variables when the class sets `telemetry`; then the class's `podTemplate.spec.env` and the Company's `runtime.env`, merged by name. No credential of the engine's own is an environment variable (see [What the engine is given](company-document.md#the-data-pods-crewletyaml)). All of it is the engine's: a stdio tool server the engine starts is handed only the part of it [Crewlet's allowlist](https://github.com/crewlet/crewlet/blob/main/docs/guides/tools-and-mcp.md#what-a-stdio-servers-environment-is) names, the proxy and TLS variables among it, a harness that part and the variables its Crewlet profile passes through, and a box Crewlet makes on the pod (a seat's executor run) that part alone ([Stdio and HTTP](../guides/tool-servers.md#stdio-and-http)). |
+| **Environment** | `CREWLET_NODE_ID`, the pod's name; on a [mail server](../guides/offering-email.md#what-the-operator-makes), `CREWLET_KUBERNETES_NODE`, its node; `HOME`; the OpenTelemetry variables when the class sets `telemetry`; then the class's `podTemplate.spec.env` and the Company's `runtime.env`, merged by name. No credential of the engine's own is an environment variable (see [What the engine is given](company-document.md#the-data-pods-crewletyaml)). All of it is the engine's: a stdio tool server the engine starts is handed only the part of it [Crewlet's allowlist](https://github.com/crewlet/crewlet/blob/main/docs/guides/tools-and-mcp.md#what-a-stdio-servers-environment-is) names, the proxy and TLS variables among it, a harness that part and the variables its Crewlet profile passes through, and a box Crewlet makes on the pod (a seat's executor run) that part alone ([Stdio and HTTP](../guides/tool-servers.md#stdio-and-http)). |
 | **Ports** | 8080 (`http`), the API, the dashboard and the probes; 8081 (`public`), the public listener: the webhooks, the telemetry receiver, `/otlp/`, and the tool bridge, `/mcp/`, which a seat's box on the pod itself dials on loopback; 8082 (`artifacts`), the artifact listener, while the company has an artifact origin; and 7422 (`leaf`), the leaf listener seat pods join the event stream through, while the class's `seatPools.policy` is `Allowed`. The headless Service `nimbus-data` names 8080 and 7422; `nimbus-engine` names 8080, 8081 and 8082. A seat pod reads whether its leaf link is moving off that link's own socket, so nothing may terminate TCP on 7422: while the listener is open, the operator leaves 7422 out of a service mesh's inbound capture ([Out of a service mesh's capture](#out-of-a-service-meshs-capture)). |
-| **Probes** | `/health` for startup and liveness, `/ready` for readiness. Startup allows at least the class's `data.startupSeconds`, counted from the container's start, or, unset, 1,848 seconds (1,988 when the class keeps files in S3) plus six seconds per GiB of the data volume. The first figure is every bound the engine puts on a data pod's boot, laid end to end, and no window is shorter: the API refuses a `startupSeconds` below it, and one an older floor admitted, which the API server keeps until the field is written again, gives way to it. Those bounds are its waits for its own broker and store, never for a peer. One of them grows with what the node holds and is left to the second figure, as the recovery is: the claim of each batch of a seat pod's events the node kept and could not settle, 15 s a batch. Each read of a state log's state counts at thirty seconds, and each read of a record at thirty seconds and the time its reply takes to be built and read, at most eleven seconds more for the largest record a log holds: the engine asks one again while the broker answers none, for that long and no longer, so a boot whose broker never answers ends by itself inside the window rather than waiting for the probe to restart it. The second is for what the engine waits out unbounded: it recovers what it holds on the volume before `/health` answers `200`, which takes longer the more it holds, and a pod restarted mid-recovery starts it again. What the company configures does not count: `/health` answers once the recovery is over, and only then does the engine read the company's secrets, start its tool servers and restore its harnesses' logins, while `/ready` answers `503` `starting` until it serves. Liveness allows a minute of failures before a restart, longer than the 45 seconds in which the engine's watchdog ends a wedged process itself. `/health` answers while the engine drains, so liveness never kills a pod finishing its turns. |
+| **Probes** | `/health` for startup and liveness, `/ready` for readiness. Startup allows at least the class's `data.startupSeconds`, counted from the container's start, or, unset, 2,243 seconds plus six seconds per GiB of the data volume. The first figure is every bound the engine puts on a data pod's boot, laid end to end, and no window is shorter: the API refuses a `startupSeconds` below it, and one an older floor admitted, which the API server keeps until the field is written again, gives way to it. Those bounds are its waits for its own broker and store, never for a peer. One of them grows with what the node holds and is left to the second figure, as the recovery is: the claim of each batch of a seat pod's events the node kept and could not settle, 15 s a batch. Each read of a state log's state counts at thirty seconds, and each read of a record at thirty seconds and the time its reply takes to be built and read, at most eleven seconds more for the largest record a log holds: the engine asks one again while the broker answers none, for that long and no longer, so a boot whose broker never answers ends by itself inside the window rather than waiting for the probe to restart it. The second is for what the engine waits out unbounded: it recovers what it holds on the volume before `/health` answers `200`, which takes longer the more it holds, and a pod restarted mid-recovery starts it again. What the company configures does not count: `/health` answers once the recovery is over, and only then does the engine read the company's secrets, start its tool servers and restore its harnesses' logins, while `/ready` answers `503` `starting` until it serves. Liveness allows a minute of failures before a restart, longer than the 45 seconds in which the engine's watchdog ends a wedged process itself. `/health` answers while the engine drains, so liveness never kills a pod finishing its turns. |
 | **Stopping** | A five-second `preStop` sleep, so the endpoint is gone from the Services and Gateways before the engine drains, and the class's `data.terminationGracePeriodSeconds` for the drain and the stop after it: the turn segments the engine runs in its own process finish, waiting turns are handed back, and the engine's own stop follows, which on a pod that runs seats can take about 141 seconds, its sandbox coordinator's records among it. The default, 455 seconds, is a five-minute segment, the 150 seconds Crewlet asks for beside a pod's longest one, and the `preStop` sleep, which Kubernetes counts inside the grace ([Graceful shutdown](https://github.com/crewlet/crewlet/blob/main/docs/concepts/agent-runtime.md#graceful-shutdown)). A seat's executor run is detached from its turn and does not hold the drain: it ends with the pod, and its box with the pod's `sandboxes` volume, and Crewlet carries its round on in a fresh run once the pod is back ([When a Direct run's pod stops](#when-a-direct-runs-pod-stops)). |
 | **Updates** | `RollingUpdate` with `maxUnavailable: 1`, `podManagementPolicy: Parallel`. |
 | **Scheduling** | The class's `podTemplate`: labels, annotations (a service mesh's port exclusions [merged with the leaf port's](#out-of-a-service-meshs-capture)), node selector, tolerations, affinity, topology spread, runtime and priority class; and its `data.resources`. |
@@ -268,6 +272,11 @@ cluster runs a mesh:
 |---|---|---|
 | A data pod, while its leaf listener is open | `traffic.sidecar.istio.io/excludeInboundPorts` | `config.linkerd.io/skip-inbound-ports` |
 | A seat pod | `traffic.sidecar.istio.io/excludeOutboundPorts` | `config.linkerd.io/skip-outbound-ports` |
+
+A data pod whose class offers email leaves out two ports more, in the same
+annotations: 2525 inbound, since a sidecar would hide the address of each writer
+from the engine, and 25 outbound, since a mail server speaks first and a sidecar
+waits for the side that connected.
 
 Each annotation is a comma-separated list of ports, and a pod's own value
 of one replaces what the mesh would otherwise read for it, so the operator
@@ -601,6 +610,12 @@ limit say, takes every other run on that pod down with it each time.
 Whatever the lost run did through the seat's tools did happen, and the run
 that carries the round on is told to check before doing it again.
 
+A run that waits for a person's answer has no process to lose, unless a meet
+carried it on meanwhile (Crewlet's [A run that waits for a
+person](https://github.com/crewlet/crewlet/blob/main/docs/concepts/meets.md#a-run-that-waits-for-a-person)).
+Lost there, it carries no round on: it leaves the meet and waits for that
+person again, its question still open.
+
 ### Voice dictation
 
 The data pod transcribes what people dictate into the dashboard's composers
@@ -698,7 +713,7 @@ flowchart LR
 | Environment | `CREWLET_NODE_ID`, the pod's name; `HOME`; `TURSO_GO_CACHE_DIR` on the scratch volume; the OpenTelemetry variables as on a data pod; the class's and the Company's variables, as on a data pod | the same, and `CREWLET_SEAT: cy` |
 | Storage | one `emptyDir` at `/var/lib/crewlet`, of the class's `seatPools.defaults.scratchSizeLimit` (10Gi unless set), holding the scratch store, the store's native library, `/tmp` and `HOME`: the limit bounds what the processes the engine runs write too, a seat's executor run's writes to `/tmp` or the engine's home and the executor sessions Crewlet keeps of the pod's seats among it, but not the live output of the harnesses it runs, which the volume holds beside what the limit counts ([Harness output](#harness-output)); and the `sandboxes` `emptyDir` at `/var/lib/crewlet-sandboxes`, of the class's `seatPools.defaults.sandboxSizeLimit` (20Gi unless set), for the boxes of the pod's seats, as on a data pod ([Box storage](#box-storage)) | the same |
 | Stopping | the pool's `terminationGracePeriodSeconds`, else the class's default, else 450 seconds, a five-minute segment and the 150 seconds Crewlet asks for beside a pod's longest one: the turn segments the engine runs in its own process finish, waiting turns are handed back, and the seats are released with their mailboxes for another pod to claim, and the engine's own stop follows, which can take about 145 seconds, its sandbox coordinator's records among it. Beside the wait for turns, the drain saves the session of each `Direct` run whose session moved since its last save, for at most 30 seconds, which the grace holds wherever its segment is at least 30 seconds. A seat's executor run is not waited for: it ends with the pod, and its box with the pod's `sandboxes` volume, and Crewlet carries its round on in a fresh run once a pod of the same name is back, or, through the pod that holds the seat next, once the pod has been gone for the Company's `spec.sandbox.hostGraceSeconds` ([When a Direct run's pod stops](#when-a-direct-runs-pod-stops)) | the same |
-| Port and probes | 8080, the probes, and the tool bridge and telemetry receiver of the pod's own `Direct` boxes, to loopback alone: `/health` for startup (1,304 seconds, 1,358 with an S3 object store) and liveness, `/ready` for readiness; and the two leaf links it dials to the data pods' 7422, its data link and its lease link, left out of a service mesh's outbound capture ([Out of a service mesh's capture](#out-of-a-service-meshs-capture)) | the same |
+| Port and probes | 8080, the probes, and the tool bridge and telemetry receiver of the pod's own `Direct` boxes, to loopback alone: `/health` for startup (1,703 seconds) and liveness, `/ready` for readiness; and the two leaf links it dials to the data pods' 7422, its data link and its lease link, left out of a service mesh's outbound capture ([Out of a service mesh's capture](#out-of-a-service-meshs-capture)) | the same |
 | Updates | `RollingUpdate`, `maxUnavailable: 1`, `podManagementPolicy: Parallel`, `minReadySeconds: 10` | the same |
 | Resources | the class's `seatPools.defaults.resources`: the class sizes every seat pod, as it sizes the data pods, and a Company chooses only how many its pools run, within `maxPods` | the same |
 
@@ -724,18 +739,21 @@ pods publishes no port.
 The probes are the data pod's: `/health` answers while the process is alive,
 through a drain, and liveness restarts it after a minute of failures, the
 backstop for a process too wedged for the engine's own watchdog to end
-(with code 75) within 45 seconds. Startup allows at least 1,304 seconds,
-about 21 minutes, or 1,358 when the class keeps files in S3: every bound
-the engine puts on a seat pod's boot, laid end to end. Most of them wait on
-the data pod: a minute for the leaf link to reach it and its JetStream to
-answer, five for the streams the seat pod uses, a minute for the lease link
-to do the same, five more for the coordination buckets, and the object store's three minutes on the event
-stream, or four for the probe of an S3 bucket. Past any of them the engine
-exits by itself (a seat pod that cannot reach a data pod at all exits after
-the first minute), so the kubelet never ends a boot the engine would
-finish. Nothing on it grows with what the company holds: the engine lists the
-company's secrets after `/health` answers. `/ready` answers whether the pod is
-**doing its work**, and is `503`, its JSON body naming the first reason in
+(with code 75) within 45 seconds. Startup allows at least 1,703 seconds,
+about 28 minutes: every bound the engine puts on a seat pod's boot, laid end
+to end. Most of them wait on the data pod: a minute for the leaf link to
+reach it and its JetStream to answer, five for the streams the seat pod uses,
+a minute for the lease link to do the same, five more for the coordination
+buckets and five for the company's own keys, and three for the files' bucket
+on the event stream, or four and a half for the credentials and the probe of
+an S3 bucket. The window counts the longer
+of the two whatever the class says, since [a running company's files may move
+to a bucket](../guides/troubleshooting.md#the-files-bucket-fills). Past any of
+them the engine exits by itself (a seat pod that cannot reach a data pod at all
+exits after the first minute), so the kubelet never ends a boot the engine
+would finish. Nothing on it grows with what the company holds: the engine lists
+the company's secrets after `/health` answers. `/ready` answers whether the pod
+is **doing its work**, and is `503`, its JSON body naming the first reason in
 `reason`, while it
 
 - has not finished its boot (`starting`): it is building what the company
@@ -757,11 +775,7 @@ company's secrets after `/health` answers. `/ready` answers whether the pod is
 A seat pod is ready, then, once it has joined the fleet and may claim seats,
 and a rollout replaces the next pod only after that and
 `minReadySeconds` (two placement passes, in which the pods already running
-learn that it takes seats and begin to give it some of theirs). The engine
-would judge a node started in its maintenance mode without
-`admission_withheld`, since such a node claims no seat by design; the
-operator runs every engine in the normal mode, so on a seat pod the reason
-always means what it says.
+learn that it takes seats and begin to give it some of theirs).
 
 A seat pod that is not ready may still hold seats: one its placement pass
 does not admit keeps what it holds, and one that lost its link or its
@@ -978,7 +992,8 @@ moving forward, or tags its copies with versions
 the same way, with `VersionOverrideNotAllowed`.
 
 A running company moves to other engine settings (`spec.engine.settings`,
-[Engine Settings](../reference/engine-settings.md)) only once its engine image
+[Engine Settings](../reference/engine-settings.md)), and to or from a mail server
+([`spec.email`](../guides/offering-email.md)), only once its engine image
 has accepted the `crewlet.yaml` they make, and, under a class with
 `engine.preflight: Required`, to another image only once that image has accepted
 its configuration. Before anything of the data pod changes, the operator runs
@@ -1182,7 +1197,8 @@ and to port 8081 only from where the webhooks' route arrives from: the same
 fields of `exposure.webhooks`, or its `external.forwarders`, or under
 `APIHost` those of `exposure.api`; and to port 8082
 only from where the artifacts' route arrives from, or the artifacts'
-`external.forwarders`. No port admits another's
+`external.forwarders`; and, while the class offers email, to port 2525 from
+everywhere, since any mail server may write. No port admits another's
 sources, so a webhook's proxy reaches no admin route and an API consumer
 cannot reach the port published to the internet; under `APIHost` one route
 serves both ports, so its proxies reach both. Everything

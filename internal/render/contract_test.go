@@ -291,6 +291,14 @@ func startDataPodOn(t *testing.T, in *BootstrapInput, public bool, env ...string
 	return enginetest.Start(t, opts...), tierA
 }
 
+// besideTheTest is document for e, which no pod runs: its agents' boxes are in
+// a directory of its own, in place of the volume that a pod mounts at
+// SandboxDir. An engine takes an agent only where the agent's runs start, and
+// not every machine lets a test make SandboxDir.
+func besideTheTest(e *enginetest.Engine, document []byte) []byte {
+	return bytes.ReplaceAll(document, []byte(SandboxDir), []byte(filepath.Join(e.Dir, "boxes")))
+}
+
 // TestContractBootstrap validates every Tier A case on its own.
 func TestContractBootstrap(t *testing.T) {
 	for _, c := range bootstrapCases() {

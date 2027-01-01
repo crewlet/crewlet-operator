@@ -33,18 +33,18 @@ import (
 // thing, it blocks the document as the others do.
 
 // keyringLost, sealMissing and unknownSeal are the engine's answers to a read
-// of revision, sealed under a key its keyring no longer holds, stored without a
+// of revision, sealed under a key it does not hold, stored without a
 // seal, or sealed in a form its build does not read, as crewlet's configapi
 // words them (RefuseUnreadable, UnreadableRevisionError) and its
 // httpjson.Envelope sends them, the detail and the hint each ended as a
 // sentence.
 func keyringLost(revision string) string {
 	return fmt.Sprintf(`{"error":"unreadable_revision","revision_id":%q,`+
-		`"message":"That revision is sealed under a key this deployment no longer holds, so it cannot be read. `+
-		`Put the key back in the node's keyring first.",`+
+		`"message":"That revision is sealed under a key this node doesn't hold, so it cannot be read. `+
+		`The hint says what fixes it.",`+
 		`"detail":"This node's keyring doesn't hold the key that revision is sealed under.",`+
-		`"hint":"It is sealed under a key that is no longer in the keyring; restore that key to the node's `+
-		`secrets.keys first."}`, revision)
+		`"hint":"It is sealed under a key this node does not hold; the node's warning fleet_key_shut names the `+
+		`key that its secrets.keys needs."}`, revision)
 }
 
 func sealMissing(revision string) string {
@@ -69,15 +69,16 @@ func unknownSeal(revision string) string {
 
 // fleetKeyMissing, fleetSealMissing and fleetUnknownSeal are the engine's
 // answers to a read of revision met through the fleet's activation pointer,
-// sealed under a key this node's keyring was never given, carrying no seal, or
-// sealed in a form this node's build does not read, worded and ended as the
+// sealed under a key this node does not hold, carrying no seal, or sealed in a
+// form this node's build does not read, worded and ended as the
 // three above. A seal the build does not read is one code for either origin.
 func fleetKeyMissing(revision string) string {
 	return fmt.Sprintf(`{"error":"unreadable_fleet_revision","revision_id":%q,`+
 		`"message":"This node doesn't hold the key the fleet sealed its revision under, so it can't read it. `+
 		`The hint says what fixes it.",`+
 		`"detail":"This node doesn't hold the key the fleet sealed this revision under.",`+
-		`"hint":"Add the key the fleet seals under to this node's secrets.keys and restart it."}`, revision)
+		`"hint":"It is sealed under a key this node does not hold; the node's warning fleet_key_shut names the `+
+		`key that its secrets.keys needs."}`, revision)
 }
 
 func fleetSealMissing(revision string) string {
@@ -136,11 +137,12 @@ func replaceable(revision storeRevision) bool {
 }
 
 // What the RevisionUnreadable message says, as more than one case expects
-// it: what the keyring does not do and which Secret it is, what the engine
-// does not do with a revision without a seal, and what replaces one under a
-// policy that does not.
+// it: what the keyring does not do, where the key that it needs is named and
+// which Secret it is, what the engine does not do with a revision without a
+// seal, and what replaces one under a policy that does not.
 const (
 	saysKeyring       = "keyring does not open"
+	saysWarning       = "warning fleet_key_shut names the key that its secrets.keys needs"
 	saysKeyringSecret = "Secret acme-keyring"
 	saysUnsealed      = "which it stores without a seal"
 	saysEnforce       = "set to Enforce"
@@ -174,14 +176,14 @@ func TestARevisionTheEngineCannotOpenBlocksTheDocument(t *testing.T) {
 	}{
 		{
 			name: "a key the keyring lost", answer: keyringLost, policy: crewletaiv1alpha1.ManagementPolicyEnforce,
-			says: []string{saysKeyring, "doesn't hold the key that revision is sealed under",
-				"restore that key to the node's secrets.keys first", saysKeyringSecret},
+			says: []string{saysKeyring, "doesn't hold the key that revision is sealed under", saysWarning,
+				saysKeyringSecret, "put the key that the warning names back in it"},
 		},
 		{
 			name: "the fleet's revision under a key this node lacks", answer: fleetKeyMissing,
 			policy: crewletaiv1alpha1.ManagementPolicyEnforce,
-			says: []string{saysKeyring, "doesn't hold the key the fleet sealed this revision under",
-				"Add the key the fleet seals under", saysKeyringSecret, "takes it when it restarts"},
+			says: []string{saysKeyring, "doesn't hold the key the fleet sealed this revision under", saysWarning,
+				saysKeyringSecret, "gained the key that the warning names takes it when it restarts"},
 		},
 		{
 			name: "a seal this node's build does not read", answer: unknownSeal,

@@ -23,6 +23,7 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
+	"github.com/crewlet/crewlet-operator/internal/render"
 )
 
 // The preflight's names and bounds.
@@ -59,12 +60,14 @@ func preflightPolicyName(c *crewletaiv1alpha1.Company) string {
 }
 
 // preflightGate is why the data pods may not start as they are now to run, or
-// nil. Two moves of a running Company are held until the image its pods would
+// nil. Three moves of a running Company are held until the image its pods would
 // run has accepted the crewlet.yaml they would read (config, rendered but not
 // yet applied) and the company document: one to another image, where the
-// class's engine.preflight is Required, and one to other engine settings
-// (spec.engine.settings), whatever it is, since the operator passes those on
-// without judging them (ADR-0020). The caller holds the pods back, StatefulSet
+// class's engine.preflight is Required, and, whatever that is, one to other
+// engine settings (spec.engine.settings), since the operator passes those on
+// without judging them (ADR-0020), and one to or from a mail server
+// (spec.email), since an image whose tag names no version may be an engine that
+// stops at a role it does not know. The caller holds the pods back, StatefulSet
 // and bootstrap Secret alike, while it is not nil: holding the image alone
 // would roll the old pods onto a crewlet.yaml written for the new one. A first
 // start has no pods to keep, and where the image asked for is refused, image is
@@ -83,6 +86,9 @@ func (r *CompanyReconciler) preflightGate(
 	if existing.Spec.Template.Annotations[EngineSettingsAnnotation] != engineSettingsHash(class) {
 		moves.settingsOf = class.Name
 	}
+	if runsMail(existing) != render.RunsMail(class, image) {
+		moves.emailOf = class.Name
+	}
 	if moves == (preflightMoves{}) {
 		return nil, r.clearPreflights(ctx, c)
 	}
@@ -96,30 +102,43 @@ type preflightMoves struct {
 	// settingsOf is the class whose engine settings the pods move to, empty
 	// where they keep the ones they run with.
 	settingsOf string
+	// emailOf is the class that makes mail servers of the pods, or no longer
+	// does, empty where they stay what they are.
+	emailOf string
 }
 
 // before says what waits for the preflight.
 func (m preflightMoves) before() string {
-	if m.settingsOf == "" {
+	var to []string
+	if m.settingsOf != "" {
+		to = append(to, fmt.Sprintf("the engine settings of EngineClass %s (spec.engine.settings)", m.settingsOf))
+	}
+	if m.emailOf != "" {
+		to = append(to, fmt.Sprintf("what EngineClass %s says of email (spec.email)", m.emailOf))
+	}
+	switch {
+	case len(to) == 0:
 		return "before any data pod moves to it (the class's engine.preflight is Required)"
+	case m.image:
+		return "before any data pod moves to it and to " + strings.Join(to, " and to ")
+	default:
+		return "before any pod starts with " + strings.Join(to, " and with ")
 	}
-	settings := fmt.Sprintf("the engine settings of EngineClass %s (spec.engine.settings)", m.settingsOf)
-	if m.image {
-		return "before any data pod moves to it and to " + settings
-	}
-	return "before any pod starts with " + settings
 }
 
 // repair says what clears a refusal.
 func (m preflightMoves) repair() string {
-	switch {
-	case m.settingsOf == "":
-		return "Correct the configuration, or move to an image that accepts it."
-	case m.image:
-		return "Correct the class's spec.engine.settings or the configuration, or move to an image that accepts it."
-	default:
+	if !m.image && m.emailOf == "" {
 		return "Correct the class's spec.engine.settings, or the configuration."
 	}
+	var fields []string
+	if m.settingsOf != "" {
+		fields = append(fields, "the class's spec.engine.settings")
+	}
+	if m.emailOf != "" {
+		fields = append(fields, "the class's spec.email")
+	}
+	return "Correct " + strings.Join(append(fields, "the configuration"), " or ") + ", or move to an image that accepts it."
 }
 
 // preflight returns why the data pods wait for image to judge the moves, or nil

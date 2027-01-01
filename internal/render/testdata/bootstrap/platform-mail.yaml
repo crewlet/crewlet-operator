@@ -18,8 +18,6 @@ api:
   public:
     external_url: https://nimbus.hooks.example.com
     port: 8081
-coordination:
-  type: embedded-kv
 logging:
   format: json
 node:

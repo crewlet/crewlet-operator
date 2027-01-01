@@ -277,7 +277,7 @@ type SecretInfo struct {
 	// document resolves through.
 	Name string
 
-	// KeyID is the keyring key the value is sealed under.
+	// KeyID is the company's own key that the value is sealed under.
 	KeyID string
 
 	// UpdatedAt is when the value was last written.
@@ -838,8 +838,8 @@ type FleetNode struct {
 	ID string
 
 	// Roles are the node's roles, of the engine's data, ingress, seats,
-	// workers and git: a data pod the operator runs holds the first four,
-	// and a seat pod seats alone.
+	// workers, mail and gitlet: a data pod the operator runs holds the first
+	// four, and mail where its class offers email, and a seat pod seats alone.
 	Roles []string
 
 	// Broker is how the node's broker takes part in the fleet's.

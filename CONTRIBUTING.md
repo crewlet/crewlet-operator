@@ -121,8 +121,10 @@ Three more suites are not part of `make check`:
   built from; another image Docker already has is run as it is. So an
   engine built from a Crewlet checkout runs too: in it, `make image` (it
   needs goreleaser and Docker, and labels the image `crewlet:dev` with its
-  commit), and here `make test-e2e CREWLET_IMG=crewlet:dev`. The suite loads
-  the engine image, and the manager image, into kind as an archive of this platform alone
+  commit), and here `make test-e2e CREWLET_IMG=crewlet:dev`. The suite runs it
+  with a stand-in for its seats' harness (`make e2e-engine-image`), which
+  Crewlet's image does not carry. It loads
+  that image, and the manager image, into kind as an archive of this platform alone
   (`test/utils`, with `docker save --platform`, which is Docker 28's),
   because `kind load docker-image` imports every platform of a pulled image
   and fails, on Docker's containerd image store, on the platforms that were
@@ -146,11 +148,11 @@ Three more suites are not part of `make check`:
   their guards and leaves its namespace. It prints every refusal
   and figure it judges. `test/e2e/home-floor.sh` then times a kept home's
   claim on that class: bound, seeded at the kept-box bound, mounted again
-  and released, five rounds, printed as a table. The engine image runs by its registry digest, which
-  `boxPods.image` requires, so `CREWLET_IMG` must be an image a registry
-  serves. The boxes run the box base image (`make box-build`) with Kimi Code
-  baked in from `images/kimi-code`'s lock, built here and named to the kind
-  node by its digest, so no registry has to serve it: it checks that the
+  and released, five rounds, printed as a table. The engine runs the image
+  the e2e suite's does (`make e2e-engine-image`). The boxes run the box base
+  image (`make box-build`) with Kimi Code baked in from `images/kimi-code`'s
+  lock, built here and named to the kind node by its digest, which
+  `boxPods.image` requires, so no registry has to serve it: it checks that the
   harness starts in a box and opens its session. The provider's address is one
   nothing answers, so no model is called and each run ends with its turn's
   timeout. `BOX_ADMISSION` names a kustomization of a
@@ -297,17 +299,23 @@ the request term every client the engine builds is given (`RequestTerm` and
 `API.Client` in `internal/jsapi/jsapi.go`), where their caller set no
 deadline (`(*Leader).get`, `(*Leader).read`, `NewLeader`, `ask`,
 `askTimed`, the `askWith` both ask through, `page`, `sorted`,
-`(*Leader).subjectsPage`, `(*Leader).SubjectsSince` and the
-`(*Leader).Subjects` that calls it in `internal/jsapi`,
-`keysUnder` in `internal/coord/kv/walk.go`, `(*Queue).budget` in
-`internal/queue/jetstream/budget.go`). Each such leader read is of a bucket
-of small values, whose reader carries no arrival (`newLeaderReader` and
-`(*leaderReader).leaderFor` in `internal/coord/kv/walk.go`): a boot reads the one bucket declared large, the
+`(*Leader).subjectsPage`, `(*Leader).answerTo` and `(*Leader).Index` in
+`internal/jsapi`, `keysUnder` in `internal/coord/kv/walk.go`,
+`(*Queue).budget` in `internal/queue/jetstream/budget.go`). Each such leader
+read is of a bucket of small values, whose reader carries no arrival
+(`newLeaderReader` and `(*leaderReader).leaderFor` in
+`internal/coord/kv/walk.go`): a boot reads the one bucket declared large, the
 sandbox runs, only inside the coordination buckets' window, and there a
-run's standing alone wherever its record states one. A read of a state
-log's state is held to the thirty seconds of its timing's `Lookup`
-(`ReadWith`, with the queue's timing, `(*Queue).provisioning` and
-`Clustered.Timing`), and a read of its record (`(*Leader).Read` in
+run's standing alone wherever its record states one. A leader read that a
+member refuses for want of a leader is asked further inside the same bounds
+(`heard` in `internal/jsapi/every.go`). A read of a state log's state is held
+to the thirty seconds of its timing's `Lookup` (`(*DomainLog).stateInfo` and
+`(*Leader).Info`, with the queue's timing, `(*Queue).provisioning` and
+`Clustered.Timing`), as is a start's, which takes a member's word while the log
+has no leader (`(*DomainLog).AnyStats`, `(*Leader).AnyInfo`), and one of what a
+stream is set to (`SettingsOf` in `internal/jsapi/settings.go`, through
+`ReadWith` and `byAnyone`), which one just made is asked for inside the
+read-back window instead (`SettledSettings`), and a read of a log's record (`(*Leader).Read` in
 `internal/jsapi/leader.go`) to that and the time its reply takes to arrive
 (`Timing.Arriving` in `internal/jsprovision/jsprovision.go`),
 both of which a boot's read waits out, its context having no deadline. The
@@ -327,11 +335,12 @@ queue's connection (`(*Queue).DomainLog` in
 `internal/queue/jetstream/copyread.go`): a leaf's own connection, never a
 member's (`linkOf` in `internal/queue/jetstream/write.go`), so a data pod
 reads a record from its stream's leader. Each read of one key
-the windows count is one such leader read, of the key's newest message
-(`(*leaderReader).last`, or a create's first read, `lastIfNamed`, and the `newest`
-both read through in `internal/coord/kv/walk.go`, and `(*Leader).Last` and
-`LastIfNamed` in `internal/jsapi`). One that finds nothing asks the stream's subject
-index too, inside the same five seconds (`(*Leader).confirmed` and `(*Leader).within`).
+the windows count is one read of the key's newest message
+(`(*leaderReader).last`, or a create's first read, `anew`, and the `proven`
+both read through in `internal/coord/kv/walk.go`). It asks the leader, where the
+stream ends, other members and a pass over the leader's copy, as it has to, all
+inside the five seconds that one leader read is held to (`(*Leader).Proven` in
+`internal/jsapi/proven.go`).
 It counts the same whether it reads the key's live value
 (`(*FleetStore).get` in `internal/coord/kv/fleet.go`, `getLatest` and
 `(*leaderReader).live`), is a round of a create (`(*FleetStore).create`, and
@@ -399,23 +408,27 @@ fails the test though no mirrored declaration moved.
 The listing the windows count, the join's of the fleet's positions, is read
 down the same way, to the certified listing it is and to the functions that
 bound that listing's waits: the positions register's walk of one class
-(`(*FleetStore).eachPositionKey` in `internal/coord/kv/positions.go`, and
-`(*FleetStore).eachPositionPrefix` beside it, the walk under a prefix it
-hands the class to), a fleet bucket's filtered walk
-(`(*FleetStore).eachUnder` in `internal/coord/kv/fleet.go`,
-`eachEntryUnder` and `newLeaderReader` in `internal/coord/kv/walk.go`), and
-the pass a certified listing is, with its read back of a key the pass did
-not deliver live (`listUnder`, `beginPass`, `(*pass).walk`, `passOver`,
-`passIdle`, `passQuiet`, `(*pass).stop`, `certify`, `(*leaderReader).last`
-and `(*leaderReader).leaderFor` in the same file, `settledBucket.quiet` in
-`internal/coord/kv/settle.go` with the key classes it and `leaderFor` read
-there (`holding.of`, `holding.most`, the classes and each bucket's holding),
-and `(*Leader).Last` in `internal/jsapi`),
-and the watcher the pass reads, the bucket's own consumer
-(`settledBucket.Watch`, `settledBucket.watch`, `settledBucket.subscribe` and
-`(*bucketWatcher).Stop` in `internal/coord/kv/bucketwatch.go`, `MakeOwn` in
-`internal/jsprovision/hedge.go`, and `API.Push` in `internal/jsapi/jsapi.go`).
-So a request added below that listing fails it too.
+(`(*FleetStore).eachPositionKey` in `internal/coord/kv/positions.go`), a fleet
+bucket's filtered walk (`(*FleetStore).eachUnder` in
+`internal/coord/kv/fleet.go`, `eachEntryUnder`, `eachEntryUnderAny` and
+`newLeaderReader` in `internal/coord/kv/walk.go`), and the passes a certified
+listing makes, with its read by key of what the last did not deliver
+(`listUnder`, `answerUnder`, `indexUnder`, `certify`,
+`(*leaderReader).each`, `atOnce`, `(*leaderReader).proven`,
+`(*leaderReader).leaderFor` and `(*leaderReader).timed` in the same file;
+`(*Leader).Passes` and `PassesMost` in `internal/jsapi/passes.go`). How
+long a pass takes rests on its consumer's create and on each wait for its next word
+(`settledBucket.passUnder` and `settledBucket.passOf` in
+`internal/coord/kv/leaderpass.go`; `(*Leader).IndexAndNewest`,
+`(*Leader).Newest`, `(*Leader).over`, `(*Leader).pass`,
+`API.makeConsumer`, `deliveries`, `word`, `unlessSpoken`, `beat`, `waited` and `passBeat` in
+`internal/jsapi/newest.go`; `openInbox` in `internal/jsapi/every.go`;
+`OwnTerm` and `AskTerm` in
+`internal/jsprovision/jsprovision.go`; `PassIdle` and `PassQuiet` in `passes.go`; and
+`settledBucket.passQuiet` in
+`internal/coord/kv/settle.go` with the key classes it, `passOf` and `leaderFor`
+read there: `holding.of`, `holding.most`, the classes and each bucket's
+holding). So a request added below that listing fails it too.
 One bound is read against the operator's client of the engine's API: the
 most one value of the coordination store holds (`MaxValueBytes` in
 `internal/coord/values.go`), which bounds the largest company document the

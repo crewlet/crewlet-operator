@@ -75,13 +75,14 @@ copy with the setting changed, named in the Company's `spec.engineClassName`.
 | `artifacts.render.browser_url` | By name. Under the network policy `Isolated`, the class also lets the engine reach the browser, in `EngineClass.spec.networkPolicy.egress.to` |
 | `backup.enabled`, `backup.interval`, `backup.keep_last`, `backup.keep_daily`, `backup.offsite.*` | `EngineClass.spec.engineBackup`, with the bucket's keys in `Company.spec.engineBackup.credentialsSecretRef` |
 | `backup.dir` | Crewlet's default, on the data volume |
-| `coordination.type` | The operator's: `embedded-kv` |
 | `dictation.*` | `EngineClass.spec.dictation` |
 | `gitlet.*` | Not offered: no engine pod is a Gitlet node ([Gitlet](../concepts/company-document.md#gitlet)) |
 | `logging.level` | By name |
 | `logging.format` | The operator's: `json` |
 | `logging.stderr`, `logging.file.*` | Crewlet's default: every line goes to the pod's log, and to no file but [the copy each engine answers from](https://github.com/crewlet/crewlet/blob/main/docs/guides/fleet.md#what-a-node-logged) |
-| `mail.host`, `mail.port` | Not offered: no engine pod has the `mail` role |
+| `mail.host` | Crewlet's default, every address of the pod |
+| `mail.port` | The operator's: 2525, on a class with `EngineClass.spec.email` and an engine that has email |
+| `mail.trusted_proxies` | `EngineClass.spec.email.trustedProxies` |
 | `modules.store` | `EngineClass.spec.modules.store` |
 | `node.id`, `node.labels`, `node.roles`, `node.managed_by` | The operator's |
 | `node.max_concurrent` | `EngineClass.spec.data.maxConcurrentTurns` for a data pod; `Company.spec.topology.seatPools[].maxConcurrentTurns`, or `EngineClass.spec.seatPools.defaults.maxConcurrentTurns`, for a seat pod |
@@ -96,12 +97,12 @@ copy with the setting changed, named in the Company's `spec.engineClassName`.
 | `secrets.vault.*` | `EngineClass.spec.keyring.vault` |
 | `store.path`, `store.replicated_path`, `store.snapshot_dir`, `store.scratch` | The operator's |
 | `store.busy_timeout_seconds`, `store.max_open_conns` | By name |
-| `store.objects.backend`, `store.objects.s3.*` | `EngineClass.spec.objects`, with the bucket's keys in `Company.spec.objects.credentialsSecretRef` |
+| `store.objects.backend`, `store.objects.s3.*` | `EngineClass.spec.objects`, with the bucket's keys in `Company.spec.objects.credentialsSecretRef`, until a company's own administrator [moves its files](https://github.com/crewlet/crewlet/blob/main/docs/concepts/object-store.md#moving-the-files-to-a-bucket) in Crewlet, which restarts nothing |
 | `stream.type`, `stream.store_dir`, `stream.replicas`, `stream.leaf.*` | The operator's: the data pod holds the stream, and seat pods join it |
 | `stream.cluster.*`, `stream.url`, `stream.credentials`, `stream.token`, `stream.tls.*` | Not offered: a company runs on the broker in its own data pod |
 | `stream.store_max_bytes` | Three quarters of `EngineClass.spec.data.storage.size` |
 | `stream.sync` | Crewlet's default, the only one it takes for a stream with one copy |
 | `stream.debug` | By name, with `logging.level` at `debug`: nothing records it otherwise |
 | `stream.tracker_retention.*` | By name |
-| `coordination.lease_ttl_seconds` | Crewlet's default: it was settled when the company's stream was made, and [a change takes a procedure](https://github.com/crewlet/crewlet/blob/main/docs/guides/node-settings.md#settings-that-take-more-than-a-restart), which the API offers none of |
+| `coordination.lease_ttl_seconds` | Crewlet's default, 45 seconds, which the pods' startup windows count with |
 | `stream.event_retention_hours`, `stream.*_log_max_bytes`, `store.objects.nats_max_bytes` | Crewlet's default, until a company's own administrator sets it in Crewlet, [which restarts nothing](https://github.com/crewlet/crewlet/blob/main/docs/guides/node-settings.md#settings-of-the-whole-fleet) |

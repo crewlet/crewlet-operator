@@ -75,16 +75,16 @@ with your last change yet.
 | | False | `PodsNotReady` | The data pod is missing, starting or failing its readiness check. See [The data pod is not ready](#the-data-pod-is-not-ready). |
 | | False | `Suspended` | `spec.suspend` is set, and the engine's pods are stopped. |
 | | False | `Suspending` | `spec.suspend` is set, and the seat pods are still stopping; the data pod stops once they have. Seat pods finish the turn segments they run in their own process first, for up to their grace period; a seat's `Direct` executor run on one ends with it. |
-| | False | `PreflightRunning` | The engine image is validating the company's configuration before a pod starts with it: other engine settings (the class's `spec.engine.settings`), or another image under `engine.preflight: Required`. The pods are held as they are meanwhile, and it clears on its own ([Changes, versions and suspension](../concepts/runtime.md#changes-versions-and-suspension)). Where it stays, `kubectl describe pod -l app.kubernetes.io/component=preflight` says why, usually an image that cannot be pulled. |
-| | False | `PreflightFailed` | That image refused the configuration; the message has what it said. The pods keep what they run until the class's `spec.engine.settings`, the configuration or the image changes. |
+| | False | `PreflightRunning` | The engine image is validating the company's configuration before a pod starts with it: other engine settings (the class's `spec.engine.settings`), the role of a mail server or its end (the class's `spec.email`), or another image under `engine.preflight: Required`. The pods are held as they are meanwhile, and it clears on its own ([Changes, versions and suspension](../concepts/runtime.md#changes-versions-and-suspension)). Where it stays, `kubectl describe pod -l app.kubernetes.io/component=preflight` says why, usually an image that cannot be pulled. |
+| | False | `PreflightFailed` | That image refused the configuration; the message has what it said. The pods keep what they run until the class's `spec.engine.settings` or `spec.email`, the configuration or the image changes. An image that refuses the role `mail` is of an engine from before email ([Offering Email to Companies](offering-email.md#what-it-needs)). |
 | | False | `DowngradeRefused` | The image asked for is an older version than the data was last written by; the engine migrates forward only. The pod keeps the newer image; every other change still applies. |
 | | False | `VersionOverrideNotAllowed` | `spec.runtime.version` is set and the class's `engine.allowVersionOverride` is not. |
-| | False | `KeyringInvalid` | The `<company>-keyring` Secret is not a keyring the engine can open. The operator never rewrites it: repair it from a backup, keeping the key ids, and set `crewlet.ai/active-key-id` to the key that seals new writes. The pod is held as it is. |
+| | False | `KeyringInvalid` | The `<company>-keyring` Secret is not a keyring the engine can open. The operator never rewrites it: repair it from a backup, keeping the key ids, and set `crewlet.ai/active-key-id` to the active one. The pod is held as it is. |
 | | False | `KeyringUnavailable` | The class keeps keyrings in Vault (`spec.keyring.source: Vault`) and Vault refused or did not answer the operator's request for the company's wrapped keyring. The message names the role and mount: check that Vault is reachable from the operator, that `operatorRole` exists for the company and binds the operator's service account with audience `vault`, and that its policy allows `datakey/wrapped` on the transit key. The operator asks again after 5 seconds, twice as late each time up to 5 minutes; the pod is held as it is. |
 | | False | `KeyringNamesRefused` | The class keeps keyrings in Vault, and a role or transit key name of its `spec.keyring.vault`, expanded for this Company, is longer than the 255 characters Crewlet takes. The message names the field: shorten the template, or the Company's name or namespace. Nothing is asked of Vault; the pod is held as it is. |
 | | False | `KeyringMissing` | The `<company>-keyring` Secret is gone while the company's data StatefulSet or volume claims exist. A new keyring could not open the data, so none is generated. Restore the Secret from a backup, with its `crewlet.ai/active-key-id` annotation; or, to discard the data, delete the data volume claims, after which a new keyring is generated. The pod is held as it is. |
 | | False | `PlatformMailKeysNotPublished` | The class sets `spec.platformMail`, and the operator could not write the Secret that gives the mail relay this Company's platform mail keys, `<company namespace>.<company>` in the class's `keysNamespace`: the namespace does not exist, or the API server forbade or refused the write. The message says which. The engine is given no key the relay does not hold, so the pod is held as it is. Create the relay's namespace, or correct `keysNamespace` ([Platform mail](../concepts/runtime.md#platform-mail)). |
-| | False | `BoxEngineNotBound` | The class sets `spec.boxPods`, and the operator could not write the guards of the Company's box pods or grant the engine its box pods with the RoleBinding `crewlet-box-engine`: the API server refused one, since the manager was not given the box pods rights (the chart's `boxPods.enabled`, or `config/box-pods`), or the ConfigMap `crewlet-box-shape` or the RoleBinding `crewlet-box-engine` in the Company's namespace is not this Company's: another Company of the namespace runs box pods (one Company of a namespace may; give this one a namespace of its own), an earlier Company of the name left it for the garbage collector, or someone else made it. The message says which. An engine that could start no box would hold every run, so the pods are held as they are; `BoxesOpen` says the same ([Box pods](../reference/box-pods.md#the-engines-account-and-its-rights)). |
+| | False | `BoxEngineNotBound` | The class sets `spec.boxPods`, and the operator could not write the guards of the Company's box pods or grant the engine its box pods with the RoleBinding `crewlet-box-engine`: the API server refused one, since the manager was not given the box pods rights (the chart's `boxPods.enabled`, or `config/box-pods`) or a policy of the cluster's forbids it, or the ConfigMap `crewlet-box-shape` or the RoleBinding `crewlet-box-engine` in the Company's namespace is not this Company's: another Company of the namespace runs box pods (one Company of a namespace may; give this one a namespace of its own), an earlier Company of the name left it for the garbage collector, or someone else made it. The message says which. An engine that could start no box would hold every run, so the pods are held as they are; `BoxesOpen` says the same ([Box pods](../reference/box-pods.md#the-engines-account-and-its-rights)). |
 | | False | `BoxGuardsSettling` | The class sets `spec.boxPods`, and the operator wrote the box shape `crewlet-box-shape` less than ten seconds ago: it binds the engine its box pods for the first time only once the shape has existed that long, so that the API server's box pods policy reads it before the engine may create a pod, and holds the engine pods as they are until then. It clears on its own within ten seconds; a clock on the operator's node far behind the API server's makes it last longer ([The box pods policy](../reference/box-pods.md#the-box-pods-policy)). |
 | | False | `PlatformMailLinkHostRefused` | The class sets `spec.platformMail`, and the host people reach the Company at, which the message names, is one the relay may not accept links to: outside the class's `allowedLinkDomains`, or written with a final dot (`https://nimbus.example.com.`), which every link the engine builds keeps and the relay takes as no link host. The operator publishes no key for it and gives the engine no new key; a keys Secret written before keeps the hosts it named. State the address without the final dot, reach the Company under one of the class's domains (`spec.exposure.dashboardBaseURL`, or the class's API route), or have the platform add the domain ([Platform mail](../concepts/runtime.md#platform-mail)). The pod is held as it is. |
 | | False | `PlatformMailLinksNotHTTPS` | The class sets `spec.platformMail`, and the engine is told people reach the Company at an address that is not https on the default port, which the message names. Every link a mail carries is built on it, the relay refuses any other, and Crewlet refuses to start so. Reach the Company over https, through the class's API route or its `spec.exposure.dashboardBaseURL`, or name a class that relays no mail ([Platform mail](../concepts/runtime.md#platform-mail)). The pod is held as it is. |
@@ -165,11 +165,25 @@ with your last change yet.
 | | False | `BoxPodsNotWithdrawn` | The class no longer sets `spec.boxPods`, or the Company is deleted, and what the engine was granted and made in the Company's namespace (the RoleBinding `crewlet-box-engine`, its box pods and home claims, and, on a withdrawal, the operator's notice on the engine's limits record, which waits for the engine to run, and the box pods' guards, `crewlet-box-shape` last) is not all gone yet. While a box pod stops, the message names what is still there and the operator looks again every five seconds; once everything left has been deleting for a minute past its grace period, it names what holds each, a finalizer or the node of a pod no finalizer holds, and looks every minute. A deleted Company is kept until no box pod is left. Where the manager may not read or remove them, the message says so and the operator tries again every minute. See [A deleted Company stays while a box pod is held](#a-deleted-company-stays-while-a-box-pod-is-held). |
 | `BoxHomesKept` | True | `StorageClassFits` | The class sets `spec.boxPods.homes`, and its StorageClass binds at a box's first pod and deletes what it releases: the engine keeps each conversation's home on a claim of it ([Kept homes](../reference/box-pods.md#kept-homes)). Only while the class sets `boxPods.homes`. Not part of `Ready`. |
 | | False | `StorageClassNotFound`, `StorageClassBindsEarly`, `StorageClassKeepsVolumes`, `StorageClassUnread` | The homes' StorageClass does not exist, binds its volumes before a box is placed (`volumeBindingMode: Immediate`), keeps the volumes its claims release (`reclaimPolicy: Retain`), or could not be read; the message names it. The engine keeps no home, each box's home is an `emptyDir`, and the operator deletes the homes left in the namespace. Name a StorageClass of `WaitForFirstConsumer` and `Delete`; the operator looks again every minute ([The StorageClass](../reference/box-pods.md#the-storageclass)). |
+| `EmailExposed` | True | `EmailAddressAssigned` | The class offers email, and the load balancer of the Service `<company>-mail` has an address, or the name its platform gives in place of one: `status.email` has it, for the DNS entries. Only while the class sets `spec.email`, whether the company's email is on or off. Not part of `Ready`. |
+| | False | `EmailAddressPending` | The load balancer has no address yet. Where it gets none, `kubectl describe service <company>-mail` says why: nothing in the cluster makes load balancers, or the cloud has no address left to give. |
+| | False | `EmailAddressPrivate` | Every address of the load balancer is one of a private network, which no other mail server reaches; the message names them. Some clouds give such a one unless the class's `spec.email.service.annotations` ask for a public one ([Offering Email to Companies](offering-email.md#your-cloud)). |
+| | False | `EmailServiceRefused` | The API server refused the Service or a change of it, in its words: a quota on load balancers, a policy of the cluster, an annotation it doesn't take, or another `spec.email.service.loadBalancerClass`, which Kubernetes takes only when it makes a Service, also where the Service has none yet. What stood before stands on, and its address with it. To change the class of the load balancer, delete the Service yourself: its address goes, and the DNS entries need the new one. |
+| | False | `NameConflict` | A Service `<company>-mail` exists and is someone else's. Rename or delete it. The engine runs meanwhile, without email. |
+| `EmailOn` | True | `EmailTaken` | The company's mail server takes email, as the engine says of itself. Where a test of it says no meanwhile, the message names it and what to do about it: what agents send can wait until it says yes, as while the DNS entries are not in order. Only while the Company sets `spec.email`, its class offers it and its engine has it. Not part of `Ready`. |
+| | False | `EmailNotReady` | Email is on, and the mail server takes none now, since not every test of it says yes, as before the DNS entries are made or where the mail server's name leads elsewhere. The message names each that says no, and then each that can't tell, which opens no mail server either, with what to do about it in the engine's words. The operator asks again every minute ([Email for a Company's Agents](agents-email.md#set-it-up)). |
+| | False | `EmailSwitchedOff` | `spec.email.enabled` is not true in the settings the engine runs. |
+| | False | `EmailStopped` | An administrator stopped the company's email in the engine, which wins over `spec.email.enabled`. `crewlet email resume` lets it go on. |
+| | False | `EmailOff` | The engine keeps email off for a reason of its own, which the message gives in its words, such as a hold of the company. |
+| | False | `Suspended` | `spec.suspend` is set, and the mail server is stopped with the engine. |
+| | Unknown | `EmailNotReported` | The operator could not read `GET /email/status` from the engine; the message says why. |
 | `ConfigApplied` | True | `Applied` | The engine runs the rendered document: it reports the epoch of the revision `status.config.revisionID` names applied. |
 | | True | `DriftCorrected` | Under `Enforce`, someone changed the document in the engine and the operator applied the rendered one over it. A `Drifted` event names what differed. |
 | | True | `InSync` | Under `Observe`, the engine runs exactly the rendered document. |
 | | True | `Seeded` | Under `Seed`, the engine has a document and owns it from now on. |
 | | False | `RefNotFound`, `Cycle`, `Conflict`, `ReferenceNotAllowed`, `HumanSeat`, `AgentSeat`, `SecretNotFound`, `SecretTooLarge`, `PerSeatNotAllowed`, `HarnessAuthNotPortable`, `OptionalKeyUnused` | An object of the company keeps the document from rendering. The object at fault reports the same reason on `Applied`; fix it there ([What blocks a document](../concepts/company-document.md#what-blocks-a-document)). Meanwhile, under `Enforce`, the operator still takes out of the engine's secret store the value of a deleted Secret the document lets go without, and activates the running revision again so the engine reads the store without it, with a `Reactivated` event, where the running revision lets the value go too, or a Warning `Reactivated` when the revision activated again is not the document it read, or when its request failed and another document, activated after the deletion, runs instead, and it activated nothing again; one that reads it as required, or another document somebody else activated, keeps it until the next document runs, with a `SecretKept` event, the only report of it here, since the Secrets are not read ([A key that may go without its value](tool-servers.md#a-key-that-may-go-without-its-value)). |
+| | False | `EmailNotOffered` | The Company sets `spec.email`, on or off, and its class offers no email. Move it to a class that does ([Offering Email to Companies](offering-email.md)), or remove `spec.email`. |
+| | False | `EmailUnsupported` | The Company sets `spec.email`, and the engine it runs is older than the first release whose agents have email; the message names both. Run that release or a later one. |
 | | False | `NameConflict` | The Secret `<company>-secret-sync`, where the operator keeps what it pushed to the engine's store, exists and is someone else's; `SecretsSynced` says the same. Rename or delete it; nothing is applied meanwhile. |
 | | False | `SeatPoolsNotAllowed` | The Company declares `spec.topology.seatPools`, and its class's `seatPools.policy` is not `Allowed`. Remove the pools, or run the company with a class that allows them. |
 | | False | `PoolCapacityExceeded` | The company's seat pods would number more than its class's `seatPools.maxPods`: its Shared pools' replicas alone (the message says so; lower them), or with the pods of its PerSeat seats, each of which reports it too. |
@@ -311,13 +325,12 @@ kubectl logs acme-data-0 -n acme | grep -E 'api_bound|engine_recovered|api_liste
 - **The pod restarts, its events saying `Startup probe failed`, and the
   previous log has no `engine_recovered` line**: the recovery of what the
   volume holds took longer than the startup probe allows, and every restart
-  starts it again. The window is 1,848 seconds (1,988 when the class keeps
-  files in S3) plus six seconds per GiB of the volume; a disk that reads
-  slower than that needs a longer one. Set the class's `data.startupSeconds`
-  (up to a day), which rolls the data pods once, and let the next boot
-  finish. A broker that does not answer is not this case: the window counts
-  every bound the engine puts on a boot's requests, so the engine ends such
-  a boot itself, as the row above says.
+  starts it again. The window is 2,243 seconds plus six seconds per GiB of
+  the volume; a disk that reads slower than that needs a longer one. Set the
+  class's `data.startupSeconds` (up to a day), which rolls the data pods once,
+  and let the next boot finish. A broker that does not answer is not this case:
+  the window counts every bound the engine puts on a boot's requests, so the
+  engine ends such a boot itself, as the row above says.
 - **The log has `engine_recovered` and no `api_listening` after it**: the
   engine has recovered what the volume holds and is starting what the company
   configures. It reads the company's secrets first, and while the secret
@@ -328,14 +341,13 @@ kubectl logs acme-data-0 -n acme | grep -E 'api_bound|engine_recovered|api_liste
   starting.
   A tool server that never answers is its MCPServer's to fix
   ([A tool server does not start](#a-tool-server-does-not-start)).
-- **The pod restarts after its log has `engine_recovered`, and the previous
-  log ends on `the secret store holds a value this node cannot open`**,
-  naming the secret: a key was removed from `<company>-keyring` before what
-  it sealed was sealed again under another. No engine of the company starts
-  while its secret store holds a value its keyring cannot open, so its seat
-  pods restart the same way, and no restart changes the answer. Put the key
-  back in the Secret, keeping its id; the data pod rolls onto it and starts,
-  and the seat pods follow it
+- **The pod restarts, and the previous log ends on
+  `no key in this node's file opens one of the fleet's`**, naming the key it
+  needs: that key was removed from `<company>-keyring` before the data pod had
+  started with the new one beside it. No engine starts without opening the
+  company's own keys, so its seat pods restart the same way, and no restart
+  changes the answer. Put the key back in the Secret, keeping its id; the
+  data pod rolls onto it and starts, and the seat pods follow it
   ([The engine's own Secrets](credentials.md#the-engines-own-secrets)).
 - **The pod restarts, and the previous log refuses a setting of its
   `crewlet.yaml` by name**: `"external_url" isn't a setting. Check the
@@ -415,8 +427,8 @@ every data pod is ready on it, so this follows an edit of `<company>-keyring`
 that removed the key the seat pods presented: the data pods rolled onto a
 keyring without it, and each seat pod is refused until it rolls onto the new
 keyring after them. A key added and made active in one edit does not cause
-it. The data pods do not boot at all while the secret store holds a value
-sealed under the removed key
+it. The data pods do not boot at all where the key was removed before they
+had started with the new one beside it
 ([The engine's own Secrets](credentials.md#the-engines-own-secrets)).
 
 In a cluster with a service mesh, a seat pod that makes no link may have its
@@ -464,8 +476,8 @@ kubectl get statefulset acme-seats-general-159f80d7 -n acme
   runs once a pod does.
 - **The pods run, and the message says the engine has not claimed it yet**: a
   pod that has just started claims no seat before a data pod reports its copy
-  of the company current, then a few every five seconds; a seat whose pod
-  was killed waits out its 45-second lease. The operator looks again every
+  of the company current, then a few every five seconds; a seat whose seat
+  pod was killed waits out its 45-second lease. The operator looks again every
   fifteen seconds while this lasts. After three minutes it is no longer
   settling: read the pods' logs for `seats_unplaceable` and for errors
   joining the data pod.
@@ -634,28 +646,29 @@ something a person set up. Or keep the seat: restore its Seat as a Human seat.
 fleet's revision of the company document. The engine refuses every read of the
 document with `409`, and every write built from it too; it keeps running what
 it applied, and shows no document until it can open that revision. No wait
-changes that. A revision that is sealed, under a key the keyring lacks or in a
-form the engine's build does not read, is somebody's document, which no write
+changes that. A revision that is sealed, under a key the engine lacks or in a
+form its build does not read, is somebody's document, which no write
 replaces, since that would discard it unread: nothing the operator sends opens
 it, so the operator writes nothing and does not ask again every ten seconds.
 It looks again when the data pods restart, and every five minutes besides. The
 message names the revision, quotes the engine's account and its remedy, and
 says which of five it is:
 
-- `unreadable_revision`: the revision is sealed under a key the data pod's
-  keyring does not hold. The keyring is the Secret `<company>-keyring`, which
-  the operator generates once and never rewrites, so a key gone from it was
-  taken out by somebody else, or the Secret was restored from an older backup
-  than the volumes. Put the key back in that Secret from the backup kept
-  with the volumes, with its `crewlet.ai/active-key-id` annotation as it was:
-  the data pods restart with it, and their restart runs the reconcile again.
-- `unreadable_fleet_revision`: the revision the fleet's activation pointer
-  names is sealed under a key the data pod's keyring was never given.
-  Every pod of the company has its keyring from `<company>-keyring`, so the
-  data pod lacks a key the Secret gained after it started, and takes it when
-  it restarts (the pods roll on their own once the operator sees the
-  change), or a pod that held the key sealed a revision under it and the key
-  has since gone from the Secret: put it back as above.
+- `unreadable_revision`: the revision is sealed under one of the company's own
+  keys that nothing in the data pod's keyring opens. The data pod's log says
+  in its warning `fleet_key_shut` which key would. The keyring is the Secret
+  `<company>-keyring`, which the operator generates once and never rewrites,
+  so a key gone from it was taken out by somebody else, or the Secret was
+  restored from an older backup than the volumes. Put the key back in that
+  Secret from the backup kept with the volumes, with its
+  `crewlet.ai/active-key-id` annotation as it was: the data pods restart with
+  it, and their restart runs the reconcile again.
+- `unreadable_fleet_revision`: the same of the revision the fleet's activation
+  pointer names. Every pod of the company has its keyring from
+  `<company>-keyring`, so the data pod lacks a key the Secret gained after it
+  started, and takes it when it restarts (the pods roll on their own once the
+  operator sees the change), or a key that another pod started with has since
+  gone from the Secret: put it back as above.
 - `unknown_seal_revision`: the revision, the data pod's own copy or the one
   the fleet's activation pointer names, is sealed in a form the engine's
   build does not read, most likely by a newer build of Crewlet than the data
@@ -702,7 +715,7 @@ To see which keys the keyring holds without printing them:
 ```bash
 kubectl get secret acme-keyring -n acme -o go-template='{{range $k, $v := .data}}{{$k}}{{"\n"}}{{end}}'
 kubectl get events -n acme --field-selector involvedObject.name=acme,reason=RevisionUnreadable
-kubectl logs acme-data-0 -n acme | grep config_revision_unreadable | tail
+kubectl logs acme-data-0 -n acme | grep -e config_revision_unreadable -e fleet_key_shut | tail
 ```
 
 ## The document is too large
@@ -1006,12 +1019,13 @@ kubectl logs acme-data-0 -n acme | grep -E 'harness_bundle_(restore_failed|withh
   `--standalone`.** The image has npm's `opencode-ai`, OpenCode 1.x, where
   Crewlet drives OpenCode 2.3.2 or newer ([OpenCode](harnesses.md#opencode)).
 - **An OpenCode automation never fires during a seat's run.** A run's
-  OpenCode configuration turns automations off (`experimental.automations:
-  false`), above any `opencode.json` that turns them on, so neither a schedule
-  the model makes nor one you made yourself in OpenCode fires while Crewlet
-  drives it. A schedule a run left behind would otherwise fire at the box's
-  next run with no turn behind it. Run your own automations from an OpenCode
-  session of your own ([Crewlet's OpenCode
+  OpenCode configuration turns automations off (`automations: false`, and for
+  OpenCode 2.3.2 `experimental.automations: false`), above any `opencode.json`
+  that turns them on, so neither a schedule the model makes nor one you made
+  yourself in OpenCode fires while Crewlet drives it. A schedule a run left
+  behind would otherwise fire at the box's next run with no turn behind it. Run
+  your own automations from an OpenCode session of your own ([Crewlet's
+  OpenCode
   runner](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#opencode)).
 - **`harness_carry_out_failed`** names a seat whose home was left open
   (its last call could not carry its login out, or the engine stopped
@@ -1237,12 +1251,26 @@ backend](https://github.com/crewlet/crewlet/blob/main/docs/concepts/object-store
   `turn_engine.conversation_session.max_bytes_per_seat` in the Company's
   `spec.engineConfig`, 49 MiB at the least, so each seat holds less.
 
-  Crewlet moves a company's files to an S3 bucket with
-  `crewlet objects migrate`, whose last pass needs every engine in
-  maintenance mode ([Moving the files to a
-  bucket](https://github.com/crewlet/crewlet/blob/main/docs/concepts/object-store.md#moving-the-files-to-a-bucket)),
-  which the operator has no way to run, and changing the class's backend
-  moves no file.
+- **Or they move the company's files to an S3 bucket** while it works, with one
+  request and no restart ([Moving the files to a
+  bucket](https://github.com/crewlet/crewlet/blob/main/docs/concepts/object-store.md#moving-the-files-to-a-bucket)).
+  Once the bucket's keys are among the company's secrets in Crewlet, and with
+  the access token the Company publishes:
+
+  ```bash
+  kubectl get secret acme-api-access -n acme -o jsonpath='{.data.token}' | base64 -d |
+    kubectl exec -i -n acme acme-data-0 -- sh -c 'CREWLET_API_TOKEN=$(cat) exec crewlet fleet set \
+      store.objects.backend=s3 store.objects.s3.region=eu-west-1 store.objects.s3.bucket=acme-files \
+      store.objects.s3.access_key_id="\${FILES_KEY_ID}" \
+      store.objects.s3.secret_access_key="\${FILES_SECRET_KEY}" \
+      -wait -config /etc/crewlet/crewlet.yaml -api http://127.0.0.1:8080'
+  ```
+
+  The move waits until every pod can open the bucket, and the command names one
+  that can't: under `networkPolicy` mode `Isolated`, a bucket inside the cluster
+  has to be in `networkPolicy.egress.to`. From then on the company goes by that
+  request, whatever its class says: the class's `objects.backend` decides where a
+  new company's files go, and changing it moves none.
 
 ## A deleted Company stays while a box pod is held
 

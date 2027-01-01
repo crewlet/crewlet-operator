@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -590,6 +591,26 @@ func (r *CompanyReconciler) apply(
 	return nil
 }
 
+// refusedForGood reports whether err is the API server's no to the object
+// itself: a rule, a quota, a right the operator has not, or an admission
+// webhook, which say the same of the same object until somebody changes one of
+// them. It goes by the code, since a webhook that names none comes back as 400
+// with no reason at all. What another try may settle is not one: the operator's
+// own token, a request that ran out of time, a write that came between, a busy
+// server and any failure of the server's own, a silent webhook among them.
+func refusedForGood(err error) bool {
+	var answer apierrors.APIStatus
+	if !errors.As(err, &answer) {
+		return false
+	}
+	switch code := answer.Status().Code; code {
+	case http.StatusUnauthorized, http.StatusRequestTimeout, http.StatusConflict, http.StatusTooManyRequests:
+		return false
+	default:
+		return code >= http.StatusBadRequest && code < http.StatusInternalServerError
+	}
+}
+
 // mayWrite returns a *nameConflictError unless the object of that kind and
 // name does not exist, or is the Company's (see apply). It reads metadata
 // only, from the informer the kind is watched with; the StatefulSet, the one
@@ -882,7 +903,7 @@ func bootstrapRefusal(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.Eng
 		return crewletaiv1alpha1.ReasonKeyringInvalid,
 			fmt.Sprintf("Secret %s/%s is not a keyring the engine can use: %s. The operator never rewrites a keyring, since the "+
 				"engine's sealed data opens only with its keys: repair the Secret, setting the annotation %s to the id of the key "+
-				"that seals new writes.", keyring.Namespace, keyring.Name, err, KeyringActiveKeyAnnotation), true
+				"that the company's pods show each other.", keyring.Namespace, keyring.Name, err, KeyringActiveKeyAnnotation), true
 	}
 	return "", "", false
 }

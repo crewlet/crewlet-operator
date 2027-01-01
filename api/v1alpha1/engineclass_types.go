@@ -55,8 +55,8 @@ type EngineSettings struct {
 	// image they run and RuntimeReady says why. A newer engine that would
 	// refuse the configuration at boot is so stopped before any pod is
 	// replaced. A Company's first start has no running image and is not
-	// held. Off by default. A change of settings, below, is judged in the same
-	// way whatever this says.
+	// held. Off by default. A change of settings, below, and spec.email set or
+	// unset are judged in the same way whatever this says.
 	// +optional
 	// +default="Disabled"
 	Preflight PreflightMode `json:"preflight,omitempty"`
@@ -257,8 +257,9 @@ type DataPodSettings struct {
 	// that hung.
 	//
 	// It is at least every bound Crewlet puts on a data pod's boot, laid end
-	// to end, which a window may not cut short: 1848 seconds, or 1988 with
-	// objects.backend S3, whose bucket every boot probes. A value an older
+	// to end, which a window may not cut short: 2243 seconds, whatever
+	// objects.backend is, since an administrator of a company may move its
+	// files to an S3 bucket, which every boot then probes. A value an older
 	// floor admitted, which the API server keeps until the field is written
 	// again, gives way to those bounds. They are its waits
 	// for its own broker and store (provisioning the event stream, the
@@ -282,7 +283,7 @@ type DataPodSettings struct {
 	// servers and restores its harnesses' logins.
 	// Changing it changes the data pods' template, which restarts them.
 	// +optional
-	// +kubebuilder:validation:Minimum=1848
+	// +kubebuilder:validation:Minimum=2243
 	// +kubebuilder:validation:Maximum=86400
 	StartupSeconds int32 `json:"startupSeconds,omitempty"`
 
@@ -730,8 +731,9 @@ type S3BucketSettings struct {
 // +kubebuilder:validation:XValidation:rule="self.backend == 'S3' ? has(self.s3) : !has(self.s3)",message="s3 is required with backend S3 and not allowed otherwise"
 // +kubebuilder:validation:MinProperties=1
 type ObjectSettings struct {
-	// backend is where files are kept. Changing it does not move existing
-	// files.
+	// backend is where a new company's files go. Changing it moves none: an
+	// administrator of a company does, with one request to its engine, which
+	// goes by that from then on.
 	// +optional
 	// +default="NATS"
 	Backend ObjectBackend `json:"backend,omitempty"`
@@ -1867,17 +1869,15 @@ type ModuleSettings struct {
 
 // EngineClassSpec is the defaults and guard rails a platform sets once for
 // every Company that names the class, the way a StorageClass does for volumes.
-// The data volume's floor and the data pods' startup window follow where the
-// class keeps files (see DataStorage.size and DataPodSettings.startupSeconds):
-// a company's object store cannot move under them, since Crewlet refuses to
-// start a node that names another store than the one it recorded, so the
-// backend a volume and a window were sized for is the one it runs with. Both
-// floors on data.storage.size are of the volume's size, three quarters of
-// which the operator states as the broker's limit, and no pod it runs builds
-// a code cache, so what a filesystem keeps for itself moves neither
+// The data volume's floor follows where the class keeps files (DataStorage.size),
+// since that is where a new company's go. The data pods' startup window doesn't
+// (DataPodSettings.startupSeconds): an administrator of a company moves its
+// files to a bucket, or back, while it works, and a pod starts on the store that
+// they are in. Both floors on data.storage.size are of the volume's size, three
+// quarters of which the operator states as the broker's limit, and no pod it
+// runs builds a code cache, so what a filesystem keeps for itself moves neither
 // (DataStorage.size gives the figures).
 // +kubebuilder:validation:XValidation:rule="(has(self.objects) && has(self.objects.backend) && self.objects.backend == 'S3') || !has(self.data.storage.size) || !quantity(string(self.data.storage.size)).isLessThan(quantity('14Gi'))",message="data.storage.size must be at least 14Gi with objects.backend NATS: three quarters of the volume is the engine's event stream, and a fresh node of Crewlet reserves at least 11274289151 bytes of it for its state logs and the object store's bucket"
-// +kubebuilder:validation:XValidation:rule="!has(self.data.startupSeconds) || !has(self.objects) || !has(self.objects.backend) || self.objects.backend != 'S3' || self.data.startupSeconds >= 1988",message="data.startupSeconds must be at least 1988 with objects.backend S3: every boot of a data pod probes the bucket, and Crewlet's bounds on the boot then add up to 1988 seconds, which a shorter window can cut short"
 // +kubebuilder:validation:XValidation:rule="self.networkPolicy.mode != 'Isolated' || ((!has(self.exposure.webhooks.ingress) || has(self.exposure.webhooks.ingress.controllerNamespaces)) && (!has(self.exposure.api.ingress) || has(self.exposure.api.ingress.controllerNamespaces)) && (!has(self.exposure.artifacts) || !has(self.exposure.artifacts.ingress) || has(self.exposure.artifacts.ingress.controllerNamespaces)))",message="networkPolicy Isolated with an Ingress needs ingress.controllerNamespaces: without them the policy refuses everything the Ingress forwards"
 // +kubebuilder:validation:XValidation:rule="!has(self.networkPolicy) || !has(self.networkPolicy.mode) || self.networkPolicy.mode != 'Isolated' || !has(self.exposure) || !has(self.exposure.webhooks) || !has(self.exposure.webhooks.mode) || self.exposure.webhooks.mode != 'External' || has(self.exposure.webhooks.external)",message="networkPolicy Isolated with External webhooks needs webhooks.external.forwarders: without them the policy refuses everything forwarded to the public port"
 // +kubebuilder:validation:XValidation:rule="!has(self.exposure) || !has(self.exposure.webhooks) || !has(self.exposure.webhooks.external) || (has(self.networkPolicy) && has(self.networkPolicy.mode) && self.networkPolicy.mode == 'Isolated')",message="webhooks.external.forwarders apply to networkPolicy mode Isolated only: no other mode has a policy to admit them to"
@@ -1885,6 +1885,8 @@ type ModuleSettings struct {
 // +kubebuilder:validation:XValidation:rule="!has(self.exposure) || !has(self.exposure.artifacts) || !has(self.exposure.artifacts.external) || (has(self.networkPolicy) && has(self.networkPolicy.mode) && self.networkPolicy.mode == 'Isolated')",message="artifacts.external.forwarders apply to networkPolicy mode Isolated only: no other mode has a policy to admit them to"
 // +kubebuilder:validation:XValidation:rule="!has(self.boxPods) || self.networkPolicy.mode == 'Isolated'",message="boxPods needs networkPolicy mode Isolated: the box pods' policy admits only the engine's own pods to a box, and only Isolated gives the engine pods a policy that lets them reach their boxes and the boxes reach them"
 // +kubebuilder:validation:XValidation:rule="!has(self.boxPods) || (has(self.networkPolicy.egress) && has(self.networkPolicy.egress.exceptCIDRs))",message="boxPods needs networkPolicy.egress.exceptCIDRs: the cluster's pod, Service and node networks, which a box may never reach"
+// +kubebuilder:validation:XValidation:rule="!has(self.email) || has(self.boxPods)",message="email needs boxPods: without pods of their own, agents run their commands in the engine's pod, where port 25 stays open for the mail itself, so a command could send an email that nothing has checked"
+// +kubebuilder:validation:XValidation:rule="!has(self.email) || !has(self.data.resources) || !has(self.data.resources.limits) || !('memory' in self.data.resources.limits) || !quantity(string(self.data.resources.limits['memory'])).isLessThan(quantity('10Gi'))",message="email needs data.resources.limits.memory of at least 10Gi, and 12Gi leaves room for more than two checks at once of each model: a data pod opens each email in a process of its own and has two models check it beside everything else it does, and Crewlet takes no email on a node without the memory for that"
 // +kubebuilder:validation:XValidation:rule="!has(self.accessToken) || self.accessToken != 'None' || has(self.operate)",message="accessToken None needs operate: with no access token published, the operator reads each engine's health, fleet and integrations through the operate routes alone"
 // +kubebuilder:validation:XValidation:rule="!has(self.operate) || !has(self.exposure) || !has(self.exposure.api) || !has(self.exposure.api.mode) || self.exposure.api.mode == 'ClusterInternal' || has(self.exposure.trustedProxies)",message="operate with an API route (exposure.api mode Gateway or Ingress) needs exposure.trustedProxies: without them the engine reads the route's proxy as the caller of every routed request, which allowedSources may hold, and an Ingress cannot keep the operate routes off the route"
 // +kubebuilder:validation:XValidation:rule="!has(self.backup) || has(self.operate)",message="backup needs operate: the operator asks each engine for a backup through its operate routes"
@@ -1951,6 +1953,15 @@ type EngineClassSpec struct {
 	// namespace may run box pods. Unset, boxes run in the engine pod.
 	// +optional
 	BoxPods BoxPodsSettings `json:"boxPods,omitzero"`
+
+	// email offers each company email for its agents: an address for every
+	// agent, at a mail server inside the company's own engine, which other mail
+	// servers reach at a load balancer of its own. `email: {}` offers it.
+	// Unset, the operator makes nothing for it and refuses a Company's
+	// spec.email. It needs boxPods. Setting or removing it restarts each
+	// company's data pod, which no company's own switch ever does.
+	// +optional
+	Email *EmailSettings `json:"email,omitempty"`
 
 	// podTemplate is what is added to every engine pod.
 	// +optional
