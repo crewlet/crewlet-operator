@@ -1697,12 +1697,12 @@ const (
 	//     the applier waits for and no start does.
 	// So no boot window moves.
 	damagedRowRead = "v0.1.1-0.20270101194137-2aedd37377d7"
-	// damagedOpenerRead is crewlet/crewlet#4655's engine, read on its branch (d5a885802e), where
+	// damagedOpenerRead is crewlet/crewlet#4655's engine, read on main (09a169b05f), where
 	// fleetGenerationOf also asks a log who opened its generations beside a peer whose database can't say
 	// where its rows are, as it does beside one whose row can't be read: the log's stats and that one
 	// read, for every log at once. A lone data pod has such a peer only in the row of a pod now gone,
 	// and dataPodJoinSeconds says why that is not counted. So no boot window moves.
-	damagedOpenerRead = "v0.1.1-0.20270101195400-d5a885802e7a"
+	damagedOpenerRead = "v0.1.1-0.20270101204608-09a169b05f36"
 	// lateTrimRowRead is crewlet/crewlet#4537's engine, read on main (4939f134c0), where the
 	// trim writes a domain's floor only over the row it read:
 	//   - A floor is read by the one leader read of its key that it was ((*FleetStore).Floor),
