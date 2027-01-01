@@ -109,6 +109,8 @@ const (
 	//   - 61: the lock on the store's native library, which another process
 	//     preparing it on the scratch volume holds until it is done or gone
 	//     (tursoPrepareTimeout, a minute, polled every 25 ms);
+	//   - 15: giving back the leases of the pod's last engine, where that
+	//     one ended without doing so (lastHolderWait);
 	//   - 30: two registrations of what the node answers, and one of what
 	//     it hears from the others, 10 s each (flushBudget);
 	//   - 25: the read of what the process before it owed the fleet, a third
@@ -118,7 +120,7 @@ const (
 	// s3ObjectsSeconds). Nothing on a seat pod's boot waits on what the
 	// company configures or grows with what it holds: the engine lists the
 	// company's secrets after /health answers 200.
-	seatPodBootSeconds = 60 + 61 + 300 + 60 + 60 + 61 + 300 + 5 + 300 + 90 + 61 + 30 + 25
+	seatPodBootSeconds = 60 + 61 + 300 + 60 + 60 + 61 + 300 + 5 + 300 + 90 + 61 + 15 + 30 + 25
 	// seatPodRecordSeconds is what the leaf's link adds to the writing of the
 	// record of where the company's files are (90 s above). Each of
 	// createKey's eight writes is given three crossings of the record, one
