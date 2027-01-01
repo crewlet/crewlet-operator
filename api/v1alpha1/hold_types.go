@@ -91,6 +91,7 @@ const (
 	// written or lifted yet (the engine does not run, its operate routes did
 	// not answer or answered outside the contract, or other writers changed
 	// the record before every write); status.hold keeps the last report. The
-	// message says why; the operator tries again within a minute.
+	// message says why; the operator tries again within a minute, or five
+	// minutes after a look at a slow engine.
 	ReasonHoldPending = "HoldPending"
 )

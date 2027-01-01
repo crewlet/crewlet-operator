@@ -113,6 +113,19 @@ type servingView struct {
 	unread    []string
 }
 
+// What keepServing reads beside the fleet's revision in one reconcile. A pod on
+// a revision past either keeps everything, as one on a revision the engine
+// cannot answer does.
+const (
+	// maxServedRevisions is how many revisions it reads. The pods of a company
+	// run two in a rollout, and one more for each revision some pod refused.
+	maxServedRevisions = 16
+
+	// maxServedNames is how many secret-store names it keeps for them, over
+	// all of them: as many as the engine client reads of one document.
+	maxServedNames = 64 << 10
+)
+
 // revisionPods are the engine pods a revision is kept for: those that run
 // it, and those that start on it and run another revision or none, each
 // sorted.
@@ -146,8 +159,9 @@ type enginePod struct {
 // on, as the fleet lists each; a pod that runs no company and starts on none
 // keeps nothing of its own. A pod whose revisions it does not know, a pod the
 // fleet does not list that may need a value among them (judgeUnlisted), and
-// one whose revision the engine cannot answer, keep everything, as does a
-// fleet it cannot read. Its error is the API server's.
+// one whose revision the engine cannot answer or that is past what is read of
+// them (maxServedRevisions, maxServedNames, tookThird), keep everything, as does
+// a fleet it cannot read. Its error is the API server's.
 func (run *configRun) keepServing(ctx context.Context, eng *engine.Client, desired *secretsync.Desired) error {
 	pods, err := run.enginePods(ctx)
 	if err != nil {
@@ -212,25 +226,42 @@ func (run *configRun) keepServing(ctx context.Context, eng *engine.Client, desir
 			byRevision[record.Boots] = p
 		}
 	}
+	// unread keeps everything for the pods of a revision whose names the
+	// operator does not have, and says why.
+	unread := func(revision, why string) {
+		for _, node := range byRevision[revision].runs {
+			view.unread = append(view.unread, fmt.Sprintf("%s (it runs revision %s, %s)", node, revision, why))
+		}
+		for _, node := range byRevision[revision].boots {
+			view.unread = append(view.unread, fmt.Sprintf("%s (it boots on revision %s, %s)", node, revision, why))
+		}
+	}
+	read, names := 0, 0
 	for _, revision := range slices.Sorted(maps.Keys(byRevision)) {
 		if revision == desired.Running() {
 			continue
 		}
-		holders := byRevision[revision]
-		document, err := eng.Revision(ctx, revision)
-		if err != nil {
-			for _, node := range holders.runs {
-				view.unread = append(view.unread, fmt.Sprintf("%s (it runs revision %s, which the engine could not answer: %v)",
-					node, revision, err))
-			}
-			for _, node := range holders.boots {
-				view.unread = append(view.unread, fmt.Sprintf("%s (it boots on revision %s, which the engine could not answer: %v)",
-					node, revision, err))
-			}
+		if read == maxServedRevisions {
+			unread(revision, fmt.Sprintf("past the %d the operator reads beside the fleet's", maxServedRevisions))
 			continue
 		}
-		desired.KeepServed(revision, storeNamesIn(document.Document)...)
-		view.revisions[revision] = holders
+		if run.tookThird() {
+			unread(revision, "which the operator had no time left to read in this look")
+			continue
+		}
+		read++
+		document, err := eng.Revision(ctx, revision)
+		if err != nil {
+			unread(revision, fmt.Sprintf("which the engine could not answer: %.500v", err))
+			continue
+		}
+		served := storeNamesIn(document.Document)
+		if names += len(served); names > maxServedNames {
+			unread(revision, fmt.Sprintf("past the %d values the operator follows beside the fleet's", maxServedNames))
+			continue
+		}
+		desired.KeepServed(revision, served...)
+		view.revisions[revision] = byRevision[revision]
 	}
 	desired.KeepUnread(view.unread...)
 	return nil

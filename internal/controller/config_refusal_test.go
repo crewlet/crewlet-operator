@@ -167,6 +167,11 @@ func TestATooLargeDocumentIsBlockedWithItsSizes(t *testing.T) {
 			err:  &engine.DocumentTooLargeError{DocumentBytes: 5 << 20},
 			says: "the operator sent it as 5242880 bytes, more than the engine reads of one write",
 		},
+		{
+			name: "past what the operator reads back",
+			err:  &engine.DocumentTooLargeError{DocumentBytes: 5 << 20, Unread: "it holds more than 9 JSON values"},
+			says: "The operator did not send the rendered document, since it could not read it back: it holds more than 9 JSON values",
+		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			run, founder, bo, recorder := refusalRun()

@@ -395,3 +395,52 @@ func TestAWithdrawalRemovesTheBoxesNotice(t *testing.T) {
 			"the operator's notice gone, the other writer's kept, and the shape removed", left, err, notices, shapeKept())
 	}
 }
+
+// TestAnEngineThatDoesNotAnswerIsNotAskedForTheNoticeAtEachLook: all requests
+// of one look at the notice end together, BoxesOpen says why the members are
+// not told, and the engine is asked for the same notice again only after
+// boxesNoticeRecheck, or at once for another one.
+//
+// Mutation: leave each request its own time alone, or forget a look that took
+// long and failed, and this fails.
+func TestAnEngineThatDoesNotAnswerIsNotAskedForTheNoticeAtEachLook(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	held := newSlowEngine(t, "")
+	class := noticeClass()
+	c := withEngineRunning(&crewletaiv1alpha1.Company{Namespace: boxPodsTestNamespace, Name: boxPodsTestCompany,
+		UID: testCompanyUID})
+	now := boxPodsTestNow
+	r := &CompanyReconciler{Engines: &operateAt{url: held.URL}, Clock: func() time.Time { return now },
+		noticeTimeout: 200 * time.Millisecond, slowNotice: 100 * time.Millisecond}
+	asked := func(what string, j *boxLimitJudgement, want int) {
+		t.Helper()
+		began := time.Now()
+		r.recordBoxes(ctx, c, class, j)
+		if took := time.Since(began); took > engine.DefaultTimeout/2 {
+			t.Errorf("%s: the look took %s", what, took)
+		}
+		if got := len(held.requests()); got != want {
+			t.Errorf("%s: the engine was asked %d times in all, want %d", what, got, want)
+		}
+	}
+	closed := closedLimit(c, class)
+	for _, what := range []string{"the first look", "the next look"} {
+		asked(what, closed, 1)
+		if !strings.Contains(boxesOpenMessage(c), "not told why yet: the engine's limits record could not be written") ||
+			!strings.Contains(boxesOpenMessage(c), engine.ErrOutOfTime.Error()) {
+			t.Errorf("%s: BoxesOpen says %q, want it to say why the members are not told", what, boxesOpenMessage(c))
+		}
+	}
+	asked("another notice", openLimit(c, class), 2)
+	now = now.Add(boxesNoticeRecheck)
+	asked("the look after the recheck", openLimit(c, class), 3)
+
+	quick := &CompanyReconciler{Engines: r.Engines, Clock: r.Clock, noticeTimeout: r.noticeTimeout}
+	for i := range 2 {
+		quick.recordBoxes(ctx, c, class, closed)
+		if got := len(held.requests()); got != 4+i {
+			t.Errorf("look %d that failed quickly: the engine was asked %d times in all, want %d", i, got, 4+i)
+		}
+	}
+}

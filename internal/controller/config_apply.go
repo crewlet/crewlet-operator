@@ -11,6 +11,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
 	"github.com/crewlet/crewlet-operator/internal/engine"
@@ -58,7 +59,8 @@ const engineLagGrace = 45 * time.Second
 const applyDeadline = 4 * enginePollInterval
 
 // pendingApplies remembers, per Company, the ConfigApplied condition a write
-// reports once the engine has applied it, while the Company says Applying:
+// reports once the engine has applied it, while the Company says Applying, or
+// that the engine failed the look behind the write (applyUnseen):
 // the write's own verdict (Applied, DriftCorrected, Seeded) and message,
 // which nothing on the engine can tell afterwards. It lives in memory only,
 // so an operator restarted in the seconds an apply takes reports the plain
@@ -145,8 +147,8 @@ func (run *configRun) verifyApplied(
 		target = *config.Epoch
 	}
 	if healthErr != nil {
+		run.applyUnseen()
 		run.unavailable(healthErr)
-		run.applied = appliedVerdict{}
 		return ctrl.Result{RequeueAfter: engineRetryInterval}
 	}
 
@@ -167,6 +169,17 @@ func (run *configRun) verifyApplied(
 	}
 	run.applying(key, target, config.RevisionID, health)
 	return ctrl.Result{RequeueAfter: applyPollInterval}
+}
+
+// applyUnseen is for an engine that failed the look before it said whether it
+// applied the revision it runs: no part is said to run in that one until a
+// look sees it applied, and the verdict of a write this look made, or found
+// running, is kept for that look to report (settled).
+func (run *configRun) applyUnseen() {
+	run.applied = appliedVerdict{}
+	if c := run.configApplied; (run.wrote || run.confirmed != "") && c != nil && c.Status == metav1.ConditionTrue && run.config.Epoch != nil {
+		run.pending.remember(client.ObjectKeyFromObject(run.company), *run.config.Epoch, c)
+	}
 }
 
 // failureAccount is ApplyFailed's message for an engine whose posture reads
@@ -226,7 +239,8 @@ func startsOn(record *engine.ApplyRecord) string {
 // own, when this reconciler remembers it, and an Applied event when the
 // epoch is this reconcile's write or one the Company was waiting for.
 func (run *configRun) settled(key types.NamespacedName, target int64, revision string) {
-	if remembered, ok := run.pending.settle(key, target); ok {
+	remembered, waited := run.pending.settle(key, target)
+	if waited {
 		run.configApplied = &remembered
 	}
 	// The engine runs this document now, and no earlier one: its pins
@@ -237,7 +251,7 @@ func (run *configRun) settled(key types.NamespacedName, target int64, revision s
 		run.recordPlacement(*run.running, true)
 	}
 	current := meta.FindStatusCondition(run.company.Status.Conditions, crewletaiv1alpha1.ConditionConfigApplied)
-	if run.wrote || run.confirmed != "" || (current != nil &&
+	if waited || run.wrote || run.confirmed != "" || (current != nil &&
 		(current.Reason == crewletaiv1alpha1.ReasonApplying || current.Reason == crewletaiv1alpha1.ReasonApplyFailed)) {
 		run.event(corev1.EventTypeNormal, crewletaiv1alpha1.ReasonApplied, "ApplyConfig",
 			"The engine applied revision %s (epoch %d).", revision, target)

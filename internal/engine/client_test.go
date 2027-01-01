@@ -230,13 +230,12 @@ func TestReadyUnreachableIsNotNotReady(t *testing.T) {
 // request, GET /config alone.
 func TestActiveConfig(t *testing.T) {
 	f := newFakeEngine(t)
-	document := "name: Acme\nproviders:\n  llm: {}\n"
+	document := `{"name":"Acme","providers":{"llm":{}}}`
 	f.handle("GET /config", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("format") != "yaml" {
-			t.Errorf("GET /config?%s, want format=yaml", r.URL.RawQuery)
+		if format := r.URL.Query().Get("format"); format != "" {
+			t.Errorf("GET /config?%s, want the engine's JSON", r.URL.RawQuery)
 		}
 		w.Header().Set("ETag", `"rev-7"`)
-		w.Header().Set("Content-Type", "application/yaml")
 		_, _ = io.WriteString(w, document)
 	})
 	got, err := f.client().ActiveConfig(context.Background())
@@ -248,6 +247,19 @@ func TestActiveConfig(t *testing.T) {
 	}
 	if seen := f.only(); seen.method != http.MethodGet || seen.path != "/config" {
 		t.Fatalf("ActiveConfig() sent %s %s, want GET /config alone", seen.method, seen.path)
+	}
+}
+
+// TestActiveConfigThatIsNotJSONIsAnError holds ActiveConfig to the form its
+// values are counted in.
+func TestActiveConfigThatIsNotJSONIsAnError(t *testing.T) {
+	f := newFakeEngine(t)
+	f.handle("GET /config", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("ETag", `"rev-7"`)
+		_, _ = io.WriteString(w, "name: Acme\n")
+	})
+	if got, err := f.client().ActiveConfig(context.Background()); err == nil || !strings.Contains(err.Error(), "not the JSON") {
+		t.Fatalf("ActiveConfig() = %+v, %v, want a document that is not JSON refused", got, err)
 	}
 }
 
@@ -1358,19 +1370,6 @@ func TestBadBaseURLIsReportedByTheCall(t *testing.T) {
 		if err := engine.New(base, testAuth).Ready(context.Background()); err == nil {
 			t.Errorf("Ready() against %q succeeded, want an error", base)
 		}
-	}
-}
-
-func TestOversizedAnswerIsRefused(t *testing.T) {
-	f := newFakeEngine(t)
-	f.handle("GET /integrations", func(w http.ResponseWriter, _ *http.Request) {
-		chunk := strings.Repeat("x", 1<<20)
-		for range 17 {
-			_, _ = io.WriteString(w, chunk)
-		}
-	})
-	if _, err := f.client().Integrations(context.Background()); err == nil || !strings.Contains(err.Error(), "larger than") {
-		t.Fatalf("Integrations() = %v, want the oversized answer refused", err)
 	}
 }
 

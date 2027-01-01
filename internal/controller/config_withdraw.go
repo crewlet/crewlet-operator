@@ -457,10 +457,10 @@ func (run *configRun) settleRefused(
 func (run *configRun) withdrawalFailed(ctx context.Context, err error) ctrl.Result {
 	retry := run.engineRetry(err)
 	logf.FromContext(ctx).Error(err, "Failed to keep the value of a deleted Secret from the engine")
-	again := fmt.Sprintf("the operator tries again in %s", retry)
+	again := fmt.Sprintf("the operator tries again in %s at the earliest", retry)
 	if engine.Waitless(err) {
 		again = fmt.Sprintf("the engine answered that waiting won't clear what it met, so somebody has to clear it in "+
-			"the engine, and the operator asks again every %s until then", retry)
+			"the engine, and the operator asks again until then, next in %s at the earliest", retry)
 	}
 	run.event(corev1.EventTypeWarning, "SecretWithdrawalFailed", "ReloadConfig", "%s", ended(fmt.Sprintf(
 		"The engine may still start a tool server or an executor run with the value of a Secret that no longer exists, "+
@@ -484,7 +484,7 @@ func (run *configRun) activationFailed(ctx context.Context, err error, state sec
 	run.event(corev1.EventTypeWarning, "SecretRefreshFailed", "ReloadConfig", "%s", ended(fmt.Sprintf(
 		"The engine may still start a tool server or an executor run with a value a Secret held before the operator "+
 			"wrote its current one into the engine's secret store (%s), which the revision it runs read before; the "+
-			"operator tries again in %s: %s", strings.Join(state.Written(), ", "), retry, err)))
+			"operator tries again in %s at the earliest: %s", strings.Join(state.Written(), ", "), retry, err)))
 	return ctrl.Result{RequeueAfter: retry}
 }
 

@@ -54,23 +54,15 @@ import (
 // itself has given up on; waiting past it would only hold a reconcile worker.
 const DefaultTimeout = 30 * time.Second
 
-// maxResponseBytes bounds how much of an answer is read. The largest answer
-// this client asks for is the company document, which the engine stores only
-// where the activation's body that carries it to every node holds it, sealed
-// a third larger, in one value of the coordination store (crewlet's
-// coord.MaxValueBytes, 6,290,346 bytes; a refusal is a
-// *DocumentTooLargeError): about 4.5 MiB of document at most, larger than a
-// request's body may be, since a patch is merged onto the active document. The
-// margin covers its JSON or YAML rendering and the derived hierarchy beside a
-// refusal.
-const maxResponseBytes = 16 << 20
-
 // headerContentType is the header that says what a request's body is, and
 // contentJSON its value for a JSON one.
 const (
 	headerContentType = "Content-Type"
 	contentJSON       = "application/json"
 )
+
+// configPath is the route of the fleet's company document.
+const configPath = "/config"
 
 // secretName is the grammar the engine keys its secret store by: an
 // environment-variable name, because that is what a ${NAME} in the company
@@ -85,6 +77,46 @@ type Client struct {
 	// operate, when set, reads the engine's health, fleet and integrations
 	// through its operate routes (ReadingThrough).
 	operate *Client
+	// end is when every request of c is over, answered or not, zero for no
+	// end but each request's own (Until).
+	end time.Time
+}
+
+// Until returns a copy of c whose requests are all over by end, answered or
+// not: one under way then ends with ErrOutOfTime, and one made later is not
+// sent. Each keeps its own DefaultTimeout besides. It is how a caller bounds
+// what one engine takes of its time by more than one request at once, while its
+// own context, and what else it does under it, goes on.
+func (c *Client) Until(end time.Time) *Client {
+	until := *c
+	until.end = end
+	return &until
+}
+
+// bounded is ctx ending at c.end with the cause ErrOutOfTime.
+func (c *Client) bounded(ctx context.Context) (context.Context, context.CancelFunc) {
+	if c.end.IsZero() {
+		return ctx, func() {}
+	}
+	return context.WithDeadlineCause(ctx, c.end, ErrOutOfTime)
+}
+
+// outOfTime is err, which ended what was asked of the engine, as ErrOutOfTime
+// where the client's time is over: the transport reports that in words of its
+// own, as it does a request that took too long by itself. The clock says it, and
+// not a context, since those of one call reach the same end one after another. A
+// refusal is an answer, whatever ended after it.
+func (c *Client) outOfTime(what string, err error) error {
+	if err == nil || c.end.IsZero() || time.Now().Before(c.end) {
+		return err
+	}
+	if _, refused := errors.AsType[*ToolError](err); refused {
+		return err
+	}
+	if _, refused := errors.AsType[*APIError](err); refused {
+		return err
+	}
+	return fmt.Errorf("%s: %w", what, ErrOutOfTime)
 }
 
 // ReadingThrough returns a copy of c that reads the engine's health, fleet and
@@ -131,7 +163,8 @@ func New(baseURL, token string, opts ...Option) *Client {
 
 // NewHTTPClient returns the HTTP client a Client uses unless WithHTTPClient
 // gives it another: net/http's default transport with every phase of a
-// connection bounded, under DefaultTimeout for the whole request.
+// connection bounded, under DefaultTimeout for the whole request, and an
+// answer's headers held to 64 KiB (maxHeaderBytes).
 //
 // A caller that builds a Client per request, as a reconciler does for each
 // engine it reaches, passes one NewHTTPClient to all of them with
@@ -142,6 +175,7 @@ func NewHTTPClient() *http.Client {
 	transport.DialContext = (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).DialContext
 	transport.TLSHandshakeTimeout = 5 * time.Second
 	transport.ResponseHeaderTimeout = DefaultTimeout
+	transport.MaxResponseHeaderBytes = maxHeaderBytes
 	// One engine per Client, so a reconcile that makes several calls in a
 	// row reuses one connection rather than opening one per call.
 	transport.MaxIdleConnsPerHost = 4
@@ -389,10 +423,10 @@ func alarmsOf(listed *[]fleetAlarm) ([]FleetAlarm, error) {
 // nothing compares.
 func (c *Client) ActiveConfig(ctx context.Context) (ActiveConfig, error) {
 	resp, err := c.roundTrip(ctx, request{
-		method: http.MethodGet, path: "/config",
-		// YAML, the form ApplyRequest.Document takes, so a caller can
-		// compare what it rendered with what is running.
-		query: url.Values{"format": {"yaml"}},
+		// JSON, the form the engine answers unless it is asked for YAML, and
+		// the one Revision's document has: its values are counted before
+		// anybody decodes it (checkValues).
+		method: http.MethodGet, path: configPath,
 	})
 	if err != nil {
 		return ActiveConfig{}, err
@@ -406,6 +440,9 @@ func (c *Client) ActiveConfig(ctx context.Context) (ActiveConfig, error) {
 	if revision == "" {
 		return ActiveConfig{}, fmt.Errorf("GET /config: the engine answered without an ETag naming the active revision; "+
 			"is %s a Crewlet engine, and not a proxy that strips headers?", c.baseURL)
+	}
+	if !json.Valid(resp.body) {
+		return ActiveConfig{}, fmt.Errorf("GET /config: the engine's %d answer is not the JSON this client reads", resp.status)
 	}
 	return ActiveConfig{RevisionID: revision, Document: resp.body}, nil
 }
@@ -461,7 +498,9 @@ func (c *Client) Revision(ctx context.Context, id string) (Revision, error) {
 // *DocumentTooLargeError: sealed as the activation's body, the document is
 // past what one value of the engine's coordination store holds, whose sizes
 // the engine names, or req.Document is past what the engine reads of one
-// request, which it names no size for, so the error names the bytes sent. A
+// request, which it names no size for, so the error names the bytes sent. The
+// same error, naming the limit, is a document this client could not read back
+// (checkSent), which it does not send. A
 // dry run checks req.Summary as its write does, against what the activation
 // pointer carries, so one that is to decide what its write would carries the
 // write's. A stale req.IfMatch, or a write that lost a race with another
@@ -484,6 +523,11 @@ func (c *Client) ApplyConfig(ctx context.Context, req ApplyRequest) (ApplyResult
 		return ApplyResult{}, errors.New("apply the company document: IfMatch and CreateOnly are mutually exclusive: " +
 			"a write cannot require both a particular active revision and none at all")
 	}
+	if err := checkSent(req.Document); err != nil {
+		return ApplyResult{}, fmt.Errorf("PUT /config: %w", &DocumentTooLargeError{
+			DocumentBytes: len(req.Document), Unread: err.Error(),
+		})
+	}
 	header := http.Header{headerContentType: {"application/yaml"}}
 	if req.Summary != "" {
 		header.Set("X-Summary", req.Summary)
@@ -495,7 +539,7 @@ func (c *Client) ApplyConfig(ctx context.Context, req ApplyRequest) (ApplyResult
 	case req.CreateOnly:
 		header.Set("If-None-Match", "*")
 	}
-	r := request{method: http.MethodPut, path: "/config", header: header, body: req.Document}
+	r := request{method: http.MethodPut, path: configPath, header: header, body: req.Document}
 	if req.DryRun {
 		r.query = url.Values{"dry_run": {"true"}}
 		var checked struct {
@@ -812,7 +856,12 @@ func checkSecretName(name string) error {
 // holds, open, expired and redeemed alike, GET /iam/invitations?all=true page
 // by page. It reads no address: the operator only learns where an invitation
 // stands.
+//
+// The pages are read as one answer is: within DefaultTimeout together, and to
+// maxListEntries invitations, past which it fails.
 func (c *Client) Invitations(ctx context.Context) ([]Invitation, error) {
+	ctx, cancel := context.WithTimeout(ctx, DefaultTimeout)
+	defer cancel()
 	var out []Invitation
 	after := ""
 	for {
@@ -832,6 +881,10 @@ func (c *Client) Invitations(ctx context.Context) ([]Invitation, error) {
 		r := request{method: http.MethodGet, path: "/iam/invitations", query: query}
 		if err := c.call(ctx, r, http.StatusOK, &page); err != nil {
 			return nil, err
+		}
+		if len(out)+len(page.Invitations) > maxListEntries {
+			return nil, fmt.Errorf("GET /iam/invitations: the engine lists more than %d invitations, the most this client reads",
+				maxListEntries)
 		}
 		for _, row := range page.Invitations {
 			out = append(out, Invitation{ID: row.ID, Seat: row.Seat, State: row.State, ExpiresAt: row.ExpiresAt})
@@ -1317,11 +1370,24 @@ func (c *Client) call(ctx context.Context, r request, want int, out any) error {
 	return nil
 }
 
-// roundTrip sends r and reads the answer, whatever its status.
+// roundTrip sends r and reads the answer, whatever its status, held to the
+// limits of limits.go, and to the time the client has (Until).
 //
 // Every error it returns names the method and path and never the body, which
 // for WriteSecret and PutSecrets is a credential.
 func (c *Client) roundTrip(ctx context.Context, r request) (*response, error) {
+	ctx, cancel := c.bounded(ctx)
+	defer cancel()
+	err := ctx.Err()
+	var resp *response
+	if err == nil {
+		resp, err = c.exchange(ctx, r)
+	}
+	return resp, c.outOfTime(r.method+" "+r.path, err)
+}
+
+// exchange is roundTrip under ctx alone.
+func (c *Client) exchange(ctx context.Context, r request) (*response, error) {
 	target, err := url.Parse(c.baseURL + r.path)
 	if err != nil {
 		return nil, fmt.Errorf("engine URL %q: %w", c.baseURL, err)
@@ -1351,13 +1417,15 @@ func (c *Client) roundTrip(ctx context.Context, r request) (*response, error) {
 		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
-	if err != nil {
-		return nil, fmt.Errorf("%s %s: reading the engine's %d answer: %w", r.method, r.path, resp.StatusCode, err)
+	document := r.method == http.MethodGet && (r.path == configPath || strings.HasPrefix(r.path, "/config/revisions/"))
+	data, err := readAnswer(resp.Body, document)
+	if _, ok := errors.AsType[*limitError](err); ok && (resp.StatusCode < 200 || resp.StatusCode > 299) {
+		// A refusal still, of which the status and the headers are read.
+		return nil, fmt.Errorf("%s %s: %w (its answer is not read: %w)", r.method, r.path,
+			errorFromResponse(resp.StatusCode, resp.Header, nil), err)
 	}
-	if len(data) > maxResponseBytes {
-		return nil, fmt.Errorf("%s %s: the engine's %d answer is larger than %d bytes, more than any answer "+
-			"this client asks for", r.method, r.path, resp.StatusCode, maxResponseBytes)
+	if err != nil {
+		return nil, fmt.Errorf("%s %s: the engine's %d answer: %w", r.method, r.path, resp.StatusCode, err)
 	}
 	return &response{method: r.method, path: r.path, status: resp.StatusCode, header: resp.Header, body: data}, nil
 }

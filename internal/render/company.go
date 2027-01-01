@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/crewlet/crewlet-operator/api/v1alpha1"
+	"github.com/crewlet/crewlet-operator/internal/engine"
 	"github.com/crewlet/crewlet-operator/internal/secretref"
 )
 
@@ -91,6 +92,8 @@ type Document struct {
 // ReportedOf lists it. The only other failure is an engineConfig value that is
 // not JSON, which the API server never stores.
 func Company(in *Input) (*Document, error) {
+	engine.OneDocument.Lock()
+	defer engine.OneDocument.Unlock()
 	r, merged, err := renderJSON(in, in.StoreName)
 	if err != nil {
 		return nil, err
@@ -131,6 +134,8 @@ func Company(in *Input) (*Document, error) {
 // ExecutorOf it is a statement about the objects' specs, which holds while
 // another object's refusal keeps Company from returning a document.
 func ReportedOf(in *Input) []*RefError {
+	engine.OneDocument.Lock()
+	defer engine.OneDocument.Unlock()
 	r := newRenderer(in)
 	r.company()
 	return r.errs.reported()

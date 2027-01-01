@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
@@ -62,10 +63,11 @@ func preflightPolicyName(c *crewletaiv1alpha1.Company) string {
 // preflightGate is why the data pods may not start as they are now to run, or
 // nil. Three moves of a running Company are held until the image its pods would
 // run has accepted the crewlet.yaml they would read (config, rendered but not
-// yet applied) and the company document: one to another image, where the
-// class's engine.preflight is Required, and, whatever that is, one to other
-// engine settings (spec.engine.settings), since the operator passes those on
-// without judging them (ADR-0020), and one to or from a mail server
+// yet applied) and the company document, where one Secret holds both
+// (activeDocument): one to another image, where the class's engine.preflight is
+// Required, and, whatever that is, one to other engine settings
+// (spec.engine.settings), since the operator passes those on without judging
+// them (ADR-0020), and one to or from a mail server
 // (spec.email), since an image whose tag names no version may be an engine that
 // stops at a role it does not know. The caller holds the pods back, StatefulSet
 // and bootstrap Secret alike, while it is not nil: holding the image alone
@@ -234,11 +236,13 @@ func preflightRunning(image string, moves preflightMoves, more string) *imageRef
 
 // activeDocument is the company document the engine runs, redacted, or ""
 // when there is none to read: no engine to ask (Engines unset), an engine
-// that cannot be reached, or one that runs no document yet. The preflight
-// then validates crewlet.yaml alone, since holding an upgrade on an engine
-// that cannot answer would keep a broken engine from the image that fixes it.
+// that cannot be reached, one that runs no document yet, or one whose document
+// takes more than room, what the preflight's Secret has left for it, in bytes.
+// The preflight then validates crewlet.yaml alone, since holding an upgrade on an
+// engine that cannot answer would keep a broken engine from the image that fixes
+// it, and the API server refuses a Secret that is too large each time.
 func (r *CompanyReconciler) activeDocument(
-	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, room int,
 ) string {
 	if r.Engines == nil {
 		return ""
@@ -256,7 +260,34 @@ func (r *CompanyReconciler) activeDocument(
 		log.Info("Preflight validates crewlet.yaml alone: the engine's document cannot be read", "reason", err.Error())
 		return ""
 	}
-	return string(active.Document)
+	document, fits := jsonAsYAML(active.Document, room)
+	if !fits {
+		log.Info("Preflight validates crewlet.yaml alone: the engine's document, written as YAML, does not fit into a Secret beside it",
+			"jsonBytes", len(active.Document), "roomBytes", room)
+	}
+	return document
+}
+
+// jsonAsYAML is document, which is JSON, with the characters JSON writes as
+// they are and YAML does not take, or takes for a line break, written as
+// escapes: the engine reads the file as YAML. It is "" and false as soon as that
+// takes more than room bytes.
+func jsonAsYAML(document []byte, room int) (string, bool) {
+	var b strings.Builder
+	b.Grow(max(0, min(len(document), room)))
+	for len(document) > 0 {
+		r, size := utf8.DecodeRune(document)
+		document = document[size:]
+		if r >= 0x7f && r <= 0x9f || r == 0xfffe || r == 0xffff {
+			fmt.Fprintf(&b, `\u%04x`, r)
+		} else {
+			b.WriteRune(r)
+		}
+		if b.Len() > room {
+			return "", false
+		}
+	}
+	return b.String(), true
 }
 
 // startPreflight writes what the Job validates and the policy that cuts its
@@ -265,7 +296,8 @@ func (r *CompanyReconciler) activeDocument(
 // The Secret holds the crewlet.yaml the bootstrap Secret beside it will hold
 // once the move is made, so nothing reaches the namespace that it would not
 // hold anyway, and the engine's redacted document, read now and kept with
-// the Job it was read for.
+// the Job it was read for, where the two fit into one Secret
+// (corev1.MaxSecretSize).
 func (r *CompanyReconciler) startPreflight(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, name, image string, config []byte,
 ) error {
@@ -276,7 +308,7 @@ func (r *CompanyReconciler) startPreflight(
 	// OFFLINE, since the policy cuts the pod off: the company's modules are
 	// then warnings, where a fetch that fails would refuse the image.
 	args := []string{"validate", "-offline", configFlag, preflightDir + "/" + configFile}
-	if document := r.activeDocument(ctx, c, class); document != "" {
+	if document := r.activeDocument(ctx, c, class, corev1.MaxSecretSize-len(config)); document != "" {
 		data[preflightDocument] = []byte(document)
 		args = append(args, "-company", preflightDir+"/"+preflightDocument)
 	}

@@ -36,7 +36,8 @@ coordination store's record, while the roster is a projection moved by the
 announcement of each change, which a node that missed one gets wrong. The
 roster is read to report the pauses no Seat owns and to know which seats the
 engine runs. A call the engine may or may not have recorded, or refused, is
-made again ten seconds later.
+made again ten seconds later, or five minutes after a look that took longer
+than thirty.
 
 ## Consequences
 
@@ -50,7 +51,9 @@ that a platform that wants to own every pause has to set the field on every
 Seat. Two gaps follow from a pause being a record of the engine's rather than
 part of the document. A Seat created with `paused: true` runs from the moment
 the revision that adds it is applied until the operator's next look pauses
-it, two seconds at most while the operator polls that apply; a re-created
+it, two seconds at most while the operator polls that apply, and longer where
+the engine is slow to answer, which is asked again once soon and every five
+minutes then; a re-created
 Seat whose durable inbox kept messages can start on them in that window. And
 a pause outlives its Seat: deleting a Seat that owns a pause leaves the
 record, which never expires, so a later Seat of the same handle starts

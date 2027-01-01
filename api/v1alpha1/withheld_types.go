@@ -40,6 +40,7 @@ const (
 	ReasonWithheldUnserved = "WithheldUnserved"
 	// ReasonWithheldPending is WithheldApplied=Unknown: the record could not
 	// be written or read yet; status keeps the last report and the operator
-	// tries again within a minute.
+	// tries again within a minute, or five minutes after a look at a slow
+	// engine.
 	ReasonWithheldPending = "WithheldPending"
 )

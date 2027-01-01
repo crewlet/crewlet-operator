@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"net/http"
 	"slices"
 	"strings"
@@ -63,10 +64,19 @@ type signIn struct {
 	// waiting says why the credentials are not handed over yet, and unread
 	// which Secret or key is missing; at most one is set.
 	waiting, unread string
+	// left is whether the look learned nothing of them: the engine failed it
+	// before it said which revision it runs, or its time was over first
+	// (engineLookTimeout).
+	left bool
 }
 
 // syncSignIns hands the engine the agents' own credentials at the connected
 // modules, and returns result, sooner when one is to be asked about again.
+//
+// They go in an order of chance: the engine asks an app about each, and one that
+// gives no answer takes its time every time, so a look cut short is not cut
+// before the same Seats each time. A Seat with a credential the look learned
+// nothing of keeps its SignedIn condition as it was.
 func (run *configRun) syncSignIns(ctx context.Context, eng *engine.Client, result ctrl.Result) ctrl.Result {
 	if run.doc == nil {
 		// Refused before it was rendered: what the Seats said stands.
@@ -81,18 +91,25 @@ func (run *configRun) syncSignIns(ctx context.Context, eng *engine.Client, resul
 			result.RequeueAfter = d
 		}
 	}
-	waiting := ""
+	waiting, left := "", run.applied.kind == appliedUnknown
 	kept := map[string]string{}
-	if run.applied.kind != appliedInRevision {
+	switch {
+	case left:
+	case run.applied.kind != appliedInRevision:
 		waiting = "The engine does not run the revision that connects the seat yet."
-	} else if listed, err := eng.ListSecrets(ctx); err != nil {
-		waiting = ended("The engine did not say what it keeps: " + err.Error())
-		soon(engineRetryInterval)
-	} else {
+	default:
+		listed, err := eng.ListSecrets(ctx)
+		if left = errors.Is(err, engine.ErrOutOfTime); !left && err != nil {
+			waiting = ended("The engine did not say what it keeps: " + err.Error())
+		}
+		if err != nil {
+			soon(engineRetryInterval)
+		}
 		for _, info := range listed {
 			kept[info.Name] = info.OperatorID
 		}
 	}
+	var ask []func()
 	secrets := map[string]*corev1.Secret{}
 	for _, group := range seatSecretGroups(run.doc.SeatSecrets) {
 		p := run.part(render.ObjectRef{Kind: render.KindSeat, Name: group[0].Seat})
@@ -100,13 +117,21 @@ func (run *configRun) syncSignIns(ctx context.Context, eng *engine.Client, resul
 			continue
 		}
 		last := lastSignIn(p.obj.(*crewletaiv1alpha1.Seat), group[0].Connection)
-		s := signIn{status: last, waiting: waiting}
-		if waiting == "" {
-			var again time.Duration
-			s, again = run.signInAt(ctx, eng, p, group, &last, kept, secrets)
-			soon(again)
+		at := len(p.signIns)
+		p.signIns = append(p.signIns, signIn{status: last, waiting: waiting, left: left})
+		if waiting == "" && !left {
+			// In its place, whatever its turn: the Seat's status says them
+			// in one order.
+			ask = append(ask, func() {
+				var again time.Duration
+				p.signIns[at], again = run.signInAt(ctx, eng, p, group, &last, kept, secrets)
+				soon(again)
+			})
 		}
-		p.signIns = append(p.signIns, s)
+	}
+	rand.Shuffle(len(ask), func(i, j int) { ask[i], ask[j] = ask[j], ask[i] }) //nolint:gosec // an order, not a secret
+	for _, one := range ask {
+		one()
 	}
 	return result
 }
@@ -204,6 +229,11 @@ func (run *configRun) signInAt(
 	names, err := eng.SaveSeatCredentials(ctx, last.Connection, group[0].Handle, values)
 	var answer *engine.APIError
 	switch {
+	case errors.Is(err, engine.ErrOutOfTime):
+		// Whether or not the engine took them meanwhile: the next look hands
+		// them over again.
+		s.left = true
+		return s, engineRetryInterval
 	case err == nil:
 		slices.Sort(names)
 		answered.StoredAs = names
@@ -282,10 +312,17 @@ func (run *configRun) decideSignIns(p *part, seat *crewletaiv1alpha1.Seat, modul
 	run.setSignedIn(p, seat)
 }
 
-// setSignedIn sets a Seat's SignedIn condition from what the reconcile found.
+// setSignedIn sets a Seat's SignedIn condition from what the reconcile found, or
+// leaves it as it was where that is not all of it: the condition is about every
+// credential of the Seat. A Seat that has none yet is told that they wait, since
+// having none says that it gives no credential.
 func (run *configRun) setSignedIn(p *part, seat *crewletaiv1alpha1.Seat) {
 	if len(p.signIns) == 0 {
 		meta.RemoveStatusCondition(&seat.Status.Conditions, crewletaiv1alpha1.ConditionSignedIn)
+		return
+	}
+	if slices.ContainsFunc(p.signIns, func(s signIn) bool { return s.left }) &&
+		meta.FindStatusCondition(seat.Status.Conditions, crewletaiv1alpha1.ConditionSignedIn) != nil {
 		return
 	}
 	var failed, waiting, taken []string
@@ -293,6 +330,8 @@ func (run *configRun) setSignedIn(p *part, seat *crewletaiv1alpha1.Seat) {
 	for i := range p.signIns {
 		s := &p.signIns[i]
 		switch {
+		case s.left:
+			waiting = append(waiting, s.status.Connection+": The operator's look at the engine ended before it had an answer about them.")
 		case s.unread != "":
 			reason = cmp.Or(reason, crewletaiv1alpha1.ReasonSecretNotFound)
 			failed = append(failed, s.status.Connection+": "+s.unread)

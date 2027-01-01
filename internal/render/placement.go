@@ -4,9 +4,8 @@ import (
 	"fmt"
 	"slices"
 
-	"sigs.k8s.io/yaml"
-
 	"github.com/crewlet/crewlet-operator/api/v1alpha1"
+	"github.com/crewlet/crewlet-operator/internal/engine"
 )
 
 // Placement is where a company document pins its agent seats: the values of
@@ -48,8 +47,10 @@ type placedRole struct {
 // documentRoles is every role of a company document, at the top level and in
 // units nested to any depth. what names the reading in its error.
 func documentRoles(document []byte, what string) ([]placedRole, error) {
+	engine.OneDocument.Lock()
+	defer engine.OneDocument.Unlock()
 	var doc placedDoc
-	if err := yaml.Unmarshal(document, &doc); err != nil {
+	if err := decodeDocument(document, &doc); err != nil {
 		return nil, fmt.Errorf("reading the %s of a company document: %w", what, err)
 	}
 	roles := slices.Clone(doc.Roles)

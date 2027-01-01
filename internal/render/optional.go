@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/crewlet/crewlet-operator/api/v1alpha1"
+	"github.com/crewlet/crewlet-operator/internal/engine"
 	"github.com/crewlet/crewlet-operator/internal/secretref"
 )
 
@@ -114,6 +115,8 @@ func (v *StartValue) Seat() bool {
 // object the render refuses may be one it never reaches, such as a Seat in a
 // Unit that does not exist, and none of its references is then a StartValue.
 func StartValuesOf(in *Input) []StartValue {
+	engine.OneDocument.Lock()
+	defer engine.OneDocument.Unlock()
 	r := newRenderer(in)
 	r.company()
 	return r.markStarted()

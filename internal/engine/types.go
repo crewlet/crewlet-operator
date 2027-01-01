@@ -26,10 +26,11 @@ type ActiveConfig struct {
 	// names to make the next write conditional on it.
 	RevisionID string
 
-	// Document is the fleet's company document as YAML, REDACTED: every
-	// credential the engine holds is "__redacted__", except one written as a
-	// whole ${VAR} reference, which names a credential without carrying it.
-	// It is a document to compare and show, not one to apply back.
+	// Document is the fleet's company document as JSON, which is YAML,
+	// REDACTED: every credential the engine holds is "__redacted__",
+	// except one written as a whole ${VAR} reference, which names a credential
+	// without carrying it. It is a document to compare and show, not one to
+	// apply back.
 	Document []byte
 }
 

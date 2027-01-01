@@ -1017,8 +1017,11 @@ a verdict (it ran out of time, or its pod was taken away) runs again. A pass
 rolls the pod, and once no move waits the operator deletes the Jobs, the Secret
 and the policy. An engine that cannot be reached, or runs no document yet, has
 its `crewlet.yaml` validated alone, so that an engine that is down never keeps
-the image that would fix it. A company's first start has no pod to keep and is
-not held.
+the image that would fix it. The same goes for a company whose document doesn't
+fit into that Secret, which holds at most 1 MiB, the `crewlet.yaml` included: the
+pod then moves to an image that has not checked the document, also under
+`engine.preflight: Required`, and the operator's log says so. A company's first
+start has no pod to keep and is not held.
 
 `spec.suspend: true` scales the StatefulSet to zero and keeps the volume claim
 (the StatefulSet's retention policy keeps claims on scale-down whatever
@@ -1656,7 +1659,8 @@ stays up, people still sign in, and nothing is lost.
   why.
 - **When it is looked at:** at every new generation of the Company, and
   every five minutes after (bringing back a hold a restore or another
-  writer changed); a look that fails is made again within 30 seconds.
+  writer changed); a look that fails is made again within 30 seconds, or
+  after five minutes where it took longer than that.
 
 `status.hold` is the hold the engine last reported, unset where it holds
 nothing. It stays as last reported while the operator cannot reach the
@@ -1726,7 +1730,7 @@ operate guide says, feature by feature, what is kept and what is enforced.
   by any other means is brought back to the Company at the next look.
 - **When it is looked at:** with the hold, at every new generation of the
   Company and every five minutes after; a look that fails is made again
-  within 30 seconds.
+  within 30 seconds, or after five minutes where it took longer than that.
 
 `status.withheld` and `status.planPage` are what the engine last reported,
 in the engine's order and in this API's spelling (a feature a later engine

@@ -126,6 +126,12 @@ var (
 	// record again and write from what it holds, which keeps that writer's
 	// limits and notices.
 	ErrStaleVersion = errors.New("the engine's limits record changed since it was read")
+
+	// ErrOutOfTime is a request ended, or not sent, because the time the
+	// caller gave all of its requests together was over (Client.Until). As
+	// after any request without an answer, the engine may have done what one
+	// under way asked for.
+	ErrOutOfTime = errors.New("the time the operator gives the engine in one go was over")
 )
 
 // The engine's error codes this package maps onto a sentinel. Every refusal the
@@ -544,9 +550,16 @@ type DocumentTooLargeError struct {
 
 	// Hint is the engine's remedy, when it gave one.
 	Hint string
+
+	// Unread is set for a document that was not sent, since this client reads
+	// no document of its size: the limit it is past.
+	Unread string
 }
 
 func (e *DocumentTooLargeError) Error() string {
+	if e.Unread != "" {
+		return "the company document was not sent, since the operator could not read it back: " + e.Unread
+	}
 	var b strings.Builder
 	b.WriteString("the engine refused the company document for its size (413 body_too_large): ")
 	if e.BodyBytes > 0 {

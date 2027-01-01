@@ -1,6 +1,7 @@
 package render
 
 import (
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"regexp"
@@ -8,6 +9,8 @@ import (
 	"strings"
 
 	"sigs.k8s.io/yaml"
+
+	"github.com/crewlet/crewlet-operator/internal/engine"
 )
 
 // typedKeys are the top-level keys of a company document that fields and
@@ -36,7 +39,7 @@ var identityKeys = []string{"handle", "id", "name"}
 //
 // The engine does not serve back the bytes it was given: it serves its own
 // encoding of the company it decoded, which differs from the rendered one in
-// two ways that carry no meaning, and Diff disregards both:
+// three ways that carry no meaning, and Diff disregards each:
 //
 //   - A seat's model chain is spelled in its shortest form: a chain of one
 //     provider as the provider's name, and an llm mapping that sets only the
@@ -47,6 +50,8 @@ var identityKeys = []string{"handle", "id", "name"}
 //     engineConfig entry is compared only in what the Company sets: a setting
 //     someone changes there is found, while one only added is
 //     indistinguishable from a default and is not.
+//   - Some of the blocks nobody set are served empty (unsetBlocks), where the
+//     rendered document leaves them out.
 //
 // Every block the API's fields and objects render is compared exactly: a
 // value changed, added or removed there is a difference. A credential the
@@ -64,15 +69,19 @@ var identityKeys = []string{"handle", "id", "name"}
 // the active document has (a seat someone added) is reported as the path of
 // the nearest enclosing mapping or list the rendered document has.
 func Diff(rendered, active []byte) ([]Path, error) {
+	engine.OneDocument.Lock()
+	defer engine.OneDocument.Unlock()
 	var r, a map[string]any
-	if err := yaml.Unmarshal(rendered, &r); err != nil {
+	if err := decodeDocument(rendered, &r); err != nil {
 		return nil, fmt.Errorf("reading the rendered company document: %w", err)
 	}
-	if err := yaml.Unmarshal(active, &a); err != nil {
+	if err := decodeDocument(active, &a); err != nil {
 		return nil, fmt.Errorf("reading the engine's active company document: %w", err)
 	}
-	normalizeRoles(r)
-	normalizeRoles(a)
+	for _, doc := range []map[string]any{r, a} {
+		normalizeRoles(doc)
+		dropUnsetBlocks(doc)
+	}
 
 	d := differ{}
 	for _, key := range unionKeys(r, a) {
@@ -90,6 +99,15 @@ func Diff(rendered, active []byte) ([]Path, error) {
 	}
 	slices.SortFunc(d.paths, func(x, y Path) int { return strings.Compare(x.String(), y.String()) })
 	return slices.CompactFunc(d.paths, func(x, y Path) bool { return x.String() == y.String() }), nil
+}
+
+// decodeDocument decodes a company document into v: the engine's, which is
+// JSON (engine.ActiveConfig.Document), as JSON, and a rendered one as YAML.
+func decodeDocument(document []byte, v any) error {
+	if json.Valid(document) {
+		return json.Unmarshal(document, v)
+	}
+	return yaml.Unmarshal(document, v)
 }
 
 type differ struct {
@@ -288,6 +306,34 @@ func roles(v any) {
 				chain[phase] = asList(providers)
 			}
 		}
+	}
+}
+
+// unsetBlocks are the top-level blocks of a company document that the engine
+// serves as an empty mapping where nobody set them. An LLM provider's auth
+// (dropUnsetBlocks) is the one below the top.
+var unsetBlocks = []string{keyIntegrations, "tracker", "knowledge", "chat", keyProviders}
+
+// dropUnsetBlocks takes the blocks of doc that nobody set out of it. In each of
+// them an empty mapping sets nothing, so one served empty and one left out are
+// the same company. Elsewhere an empty mapping can say something, as
+// providers.sandbox.local does, and it stays.
+func dropUnsetBlocks(doc map[string]any) {
+	providers, _ := doc[keyProviders].(map[string]any)
+	llm, _ := providers["llm"].(map[string]any)
+	for _, provider := range llm {
+		if p, ok := provider.(map[string]any); ok {
+			dropEmpty(p, "auth")
+		}
+	}
+	for _, key := range unsetBlocks {
+		dropEmpty(doc, key)
+	}
+}
+
+func dropEmpty(m map[string]any, key string) {
+	if block, ok := m[key].(map[string]any); ok && len(block) == 0 {
+		delete(m, key)
 	}
 }
 
