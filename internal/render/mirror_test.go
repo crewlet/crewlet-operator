@@ -1747,6 +1747,11 @@ const (
 	// the pass did not deliver it. As many reads are out at a time as before, each in the bound it
 	// had, and the first that fails still ends them. So no boot window moves.
 	ledgerAtOnceRead = "v0.1.1-0.20270101195238-f168ab36164b"
+	// lineBreakRead is crewlet/crewlet#4628's engine, read on main (01f00bb207), where one rule says
+	// what breaks a line (unseen.BreaksLine). It takes the place of the one for a tool server's
+	// description and an email system's name, and of another for a seat's title, each of which
+	// refused the same characters. So the API's patterns for the three hold as they were.
+	lineBreakRead = "v0.1.1-0.20270101202257-01f00bb20701"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2728,11 +2733,12 @@ var mirrored = []mirror{
 		read:   privateHostRead,
 	},
 	{
-		file: mcpConfigGo, name: "breaksALine",
-		against: []string{mcpServerTypesGo},
-		decides: "a description is one line: no control character, line separator or paragraph separator",
-		digest:  "cb440c2ff26ea87b89269c7b122dbbc73cc6afeb0d4969fd0546140ca2d4ece4",
-		read:    entryRulesRead,
+		file: "internal/unseen/unseen.go", name: "BreaksLine",
+		against: []string{mcpServerTypesGo, "api/v1alpha1/email_types.go", seatTypesGo},
+		decides: "a tool server's description, an email system's name and a seat's title are one line: no control " +
+			"character, line separator or paragraph separator",
+		digest: "704fd23ad94477720d581accd034b0ee28e28e35365c2f5ba424d52afcd0c8ae",
+		read:   lineBreakRead,
 	},
 	{
 		file: fileRulesGo, name: "(*Company).validateHeaderSpellings",
