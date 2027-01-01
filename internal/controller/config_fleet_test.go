@@ -138,13 +138,67 @@ func TestSeatReadyFollowsTheFleet(t *testing.T) {
 
 	t.Run("in a pool no engine node runs", func(t *testing.T) {
 		run, p := seatRun("acme-seats-general-0")
-		run.fleet = &engine.Fleet{Unplaceable: []string{seatAna}}
+		run.fleet = &engine.Fleet{Unplaceable: []engine.UnplaceableSeat{{Handle: seatAna}}}
 		seat := p.obj.(*crewletaiv1alpha1.Seat)
 		run.decideReady(p, seat)
 		ready := readyOf(p)
 		if ready.Status != metav1.ConditionFalse || ready.Reason != crewletaiv1alpha1.ReasonUnplaced ||
 			!strings.Contains(ready.Message, "no running engine node carries the label") || seat.Status.Placement.Node != "" {
 			t.Errorf("Ready = %+v, node %q; want False, Unplaced, no node carrying its label, and no node", ready, seat.Status.Placement.Node)
+		}
+	})
+
+	t.Run("on pods without what its runs need", func(t *testing.T) {
+		// The thing once for all the pods, whose image is the same, and a kind
+		// this operator does not know by the engine's own name for it.
+		claude := []engine.MachineThing{{Kind: engine.MachineProgram, Name: "claude"}, {Kind: engine.MachineBoxProgram, Name: "claude"}}
+		var pods []engine.NodeLacks
+		for i := range maxNamedNodes + 2 {
+			pods = append(pods, engine.NodeLacks{Node: fmt.Sprintf("%s-%d", workload, i), Lacks: claude})
+		}
+		named := workload + "-0, " + workload + "-1, " + workload + "-2 and 2 more"
+		for _, c := range []struct {
+			name, want string
+			missing    []engine.NodeLacks
+		}{
+			{"a harness", "No engine node holds the seat: there is no program claude on " + named + ". The engine image of its " +
+				"class has to hold claude. Its messages wait for a node that has it.", pods},
+			{"a place to run in, and what a newer engine names", "No engine node holds the seat: no kubernetes run starts on " +
+				workload + "-0, and there is no gpu a100 on " + workload + "-0. Its messages wait for a node that has it.",
+				[]engine.NodeLacks{{Node: workload + "-0", Lacks: []engine.MachineThing{
+					{Kind: engine.MachineCell, Name: "kubernetes"}, {Kind: "gpu", Name: "a100"}}}}},
+		} {
+			run, p := seatRun("")
+			run.fleet = &engine.Fleet{Unplaceable: []engine.UnplaceableSeat{{Handle: seatAna, Missing: c.missing}}}
+			run.decideReady(p, p.obj.(*crewletaiv1alpha1.Seat))
+			if ready := readyOf(p); ready.Status != metav1.ConditionFalse || ready.Reason != crewletaiv1alpha1.ReasonUnplaced ||
+				ready.Message != c.want {
+				t.Errorf("%s: Ready = %+v, want False, Unplaced: %s", c.name, ready, c.want)
+			}
+		}
+	})
+
+	t.Run("waiting for the one node signed in for its model", func(t *testing.T) {
+		run, p := seatRun("")
+		run.fleet = &engine.Fleet{Unplaceable: []engine.UnplaceableSeat{{Handle: seatAna, WaitsFor: workload + "-1",
+			Missing: []engine.NodeLacks{{Node: workload + "-0", Lacks: []engine.MachineThing{{Kind: "sign-in", Name: "main"}}}}}}}
+		run.decideReady(p, p.obj.(*crewletaiv1alpha1.Seat))
+		if ready := readyOf(p); ready.Reason != crewletaiv1alpha1.ReasonUnplaced ||
+			!strings.Contains(ready.Message, "it waits for "+workload+"-1, which ran it last") || strings.Contains(ready.Message, "main") {
+			t.Errorf("Ready = %+v, want Unplaced, waiting for %s-1", ready, workload)
+		}
+	})
+
+	t.Run("on pods that take no seat right now", func(t *testing.T) {
+		run, p := seatRun("")
+		run.fleet = &engine.Fleet{Unplaceable: []engine.UnplaceableSeat{{Handle: seatAna, Closed: []string{workload + "-1"},
+			Missing: []engine.NodeLacks{{Node: workload + "-0", Lacks: []engine.MachineThing{{Kind: engine.MachineProgram, Name: "claude"}}}}}}}
+		run.decideReady(p, p.obj.(*crewletaiv1alpha1.Seat))
+		want := "No engine node holds the seat yet: none of those that could run it takes a seat right now (" + workload +
+			"-1), as one does not that has just started or is behind on the company's state. Its messages wait for one that does."
+		if ready := readyOf(p); ready.Status != metav1.ConditionFalse || ready.Reason != crewletaiv1alpha1.ReasonUnplaced ||
+			ready.Message != want {
+			t.Errorf("Ready = %+v, want False, Unplaced: %s", ready, want)
 		}
 	})
 
@@ -161,7 +215,7 @@ func TestSeatReadyFollowsTheFleet(t *testing.T) {
 		run, p := seatRun("")
 		seat := p.obj.(*crewletaiv1alpha1.Seat)
 		seat.Generation = 4
-		run.fleet = &engine.Fleet{Unplaceable: []string{seatAna}}
+		run.fleet = &engine.Fleet{Unplaceable: []engine.UnplaceableSeat{{Handle: seatAna}}}
 		run.decideReady(p, seat)
 		if ready := readyOf(p); ready.Reason != crewletaiv1alpha1.ReasonUnplaced || !strings.Contains(ready.Message, "not in the revision") {
 			t.Errorf("Ready = %+v, want Unplaced, not in the revision", ready)
