@@ -254,6 +254,7 @@ const (
 	llmProviderTypes  = "api/v1alpha1/llmprovider_types.go"
 	listenersGo       = "cmd/crewlet/listeners.go"
 	bridgeGo          = "internal/api/mcpbridge/mcpbridge.go"
+	boxReachGo        = "internal/engine/boxreach.go"
 	companyWorkloadGo = "internal/controller/company_workload.go"
 
 	// bootRevisionRead is crewlet#391's engine, read at the head of its branch
@@ -2865,6 +2866,23 @@ var mirrored = []mirror{
 			"Copilot run its repositories' GitHub mirrors (none for one " +
 			"the seat may not read)",
 		digest: "f32a757ad1ce393478d54199abe2c29dee217675b6e69070b98ad4c2d774d8be",
+		read:   fleetAddressRead,
+	},
+	{
+		file: boxReachGo, name: "(*Engine).toolsOutOfReach",
+		against: append([]string{companyWorkloadGo}, bridgeVerdict...),
+		decides: "a launch is refused where toolsOutOfReach says so of its cell, and beyond that only where the cell is a " +
+			"container's that dials the fleet's own address, a cell the operator places no run in",
+		digest: "98d236f8af944dd28299b78ca076082272106bd6e9c635f331286b75b0891140",
+		read:   fleetAddressRead,
+	},
+	{
+		file: boxReachGo, name: "toolsOutOfReach",
+		against: append([]string{companyWorkloadGo}, bridgeVerdict...),
+		decides: "a box reaches its seat's tools wherever its node serves the bridge's route and the bridge has an address " +
+			"for it (Reaches), which for a cell on another machine is none of this host's loopback: so a direct box of " +
+			"any engine pod does, at the pod's own listener, and a box pod at the Service its engine pod names",
+		digest: "39bfeda4b0da99e1b9f692eaebeb35aec9b65c3f2aa49a4801b8abfb646b7caf",
 		read:   fleetAddressRead,
 	},
 	{
