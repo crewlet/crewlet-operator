@@ -91,21 +91,20 @@ breaks one of them is a vulnerability and should be reported as above.
   the pod's NetworkPolicy allows. Place agent seats whose work you would not
   run beside the company's data in a seat pool
   ([Running seats on a harness](docs/guides/harnesses.md#where-a-seats-executor-runs)).
-- **The data pods' leaf listener admits only the company's keys, and
-  encrypts nothing.** While a company may run seat pools, its data pods
-  listen on port 7422 for the seat pods to join the event stream. Crewlet's
-  broker admits a link there only when it presents a key derived from the
-  company's keyring, so whoever can read a Secret that carries it can join:
-  `<company>-keyring`, `<company>-bootstrap` or any
-  `<company>-bootstrap-<pool>-<hash>`. Whoever joins reads and writes the
-  company's whole event stream; the link carries no TLS, so whoever can watch the pod network
-  between the pods reads what crosses it. The NetworkPolicy
+- **The data pods' leaf listener admits only the company's keys.** While a
+  company may run seat pools, its data pods listen on port 7422 for the seat
+  pods to join the event stream. Crewlet's broker admits a link there only when
+  it presents a key derived from the company's keyring, so whoever can read a
+  Secret that carries it can join: `<company>-keyring`, `<company>-bootstrap` or
+  any `<company>-bootstrap-<pool>-<hash>`. Whoever joins reads and writes the
+  company's whole event stream. Crewlet encrypts the link, so whoever can only
+  watch the pod network reads nothing that crosses it. The NetworkPolicy
   `<company>-broker` admits the port only from pods carrying the company's
   seat-pod labels, so other pods cannot reach the listener at all, but only
-  where the CNI enforces NetworkPolicy. Within a namespace neither holds
-  against whoever can create pods there, since such a pod can carry the
-  labels and mount any of those Secrets: one company per namespace, or a
-  namespace no tenant can create pods in
+  where the CNI enforces NetworkPolicy. Within a namespace neither holds against
+  whoever can create pods there, since such a pod can carry the labels and mount
+  any of those Secrets: one company per namespace, or a namespace no tenant can
+  create pods in
   ([Network policy](docs/concepts/runtime.md#network-policy)).
 - **The manager's metrics endpoint requires authentication.** It is served
   over HTTPS and every request is authorised against the Kubernetes API,

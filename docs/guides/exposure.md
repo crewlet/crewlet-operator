@@ -776,12 +776,11 @@ A class that allows seat pools (`seatPools.policy: Allowed`) also has the
 operator create two more policies per company, under either mode:
 
 - `<company>-broker` admits the data pods' leaf listener (port 7422) from the
-  company's own seat pods and from nothing else. Crewlet's broker admits a
-  link there only on a key derived from the company's keyring, but it
-  encrypts nothing, and the policy keeps every other pod from reaching the
-  port at all. Under `None` it also
-  admits ports 8080, 8081 and 8082 from anywhere, so the data pods stay as
-  open as they are without a policy.
+  company's own seat pods and from nothing else. Crewlet's broker admits a link
+  there only on a key derived from the company's keyring, and the policy keeps
+  every other pod from reaching the port at all. Under `None` it also admits
+  ports 8080, 8081 and 8082 from anywhere, so the data pods stay as open as they
+  are without a policy.
 - `<company>-seats`, while the company runs seat pods, admits no connection to
   a seat pod from any pod and, under `Isolated`, holds the seat pods to the
   egress above. A seat pod's probes (port 8080, `/health` and `/ready`) still
@@ -795,8 +794,7 @@ operator create two more policies per company, under either mode:
 > creates pods there can label as either's: give each company a namespace of
 > its own where that matters, and see
 > [Network policy](../concepts/runtime.md#network-policy) for what no
-> NetworkPolicy governs (the node's own traffic, `hostNetwork` pods) and for
-> the leaf link's lack of encryption.
+> NetworkPolicy governs (the node's own traffic, `hostNetwork` pods).
 
 The policy holds only on a CNI that enforces NetworkPolicy, egress included
 (Calico, Cilium, Antrea, and kind's kindnet on a kernel with nftables' queue
