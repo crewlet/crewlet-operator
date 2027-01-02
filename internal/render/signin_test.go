@@ -98,6 +98,16 @@ var credentialNameRules = map[string]int{
 	"units":         1,
 }
 
+// credentialNameSignsIn are the kinds of credentialNameRules whose rules read
+// what signs a harness in, and so leave out the one name IsCredentialName does
+// (NamesGitSetting): git's counted variable that holds the name of a setting.
+// The tool-server API goes on refusing a literal under it: that name can hold a
+// login, in an address.
+var credentialNameSignsIn = map[string]bool{"engineclasses": true, "llmproviders": true}
+
+// gitSettingExcluded follows the pattern in a rule that reads a sign-in.
+const gitSettingExcluded = ` && !e.name.matches('^GIT_CONFIG_KEY_[0-9]+$')`
+
 // TestCredentialNameFollowsTheEngineSource holds the one pattern the operator
 // reads a credential's name with to the engine's source, and every rule of
 // the API that reads one to that pattern. The words are Crewlet's
@@ -134,7 +144,11 @@ func TestCredentialNameFollowsTheEngineSource(t *testing.T) {
 			}
 			found++
 			_, rest, ok := strings.Cut(rule, "name.matches('")
-			pattern, _, _ := strings.Cut(rest, "')")
+			pattern, after, _ := strings.Cut(rest, "')")
+			if signsIn := credentialNameSignsIn[kind]; signsIn != strings.HasPrefix(after, gitSettingExcluded) {
+				t.Errorf("a rule of the %s CRD leaves the name of a git setting out: %v, want %v: %s",
+					kind, !signsIn, signsIn, rule)
+			}
 			if !ok || pattern != credentialNamePattern {
 				t.Errorf("a rule of the %s CRD reads a credential's name other than as %q: %s",
 					kind, credentialNamePattern, rule)

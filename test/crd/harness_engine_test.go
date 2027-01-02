@@ -1170,7 +1170,8 @@ type signInShape struct {
 // and under auth mode Env, where env is the whole sign-in. The names are probe
 // input, not a list of what any harness reads: names with each part the engine's
 // docs call a credential, names that only hold such a part inside a longer
-// word, one in lower case, and the names a profile signs its harness in by from
+// word, one in lower case, git's variables that hold a setting's name and names
+// close to theirs, and the names a profile signs its harness in by from
 // env (signInEnv); and, beside a bundle so the variable is the only question,
 // every token and key variable the engine's profiles name (variables), those
 // names of signInEnv, also beside a key, and one that is no credential.
@@ -1182,6 +1183,7 @@ func signInShapes(variables map[v1.Harness]harnessVariable) []signInShape {
 		"DB_PASSWORD", "DB_PASSWD", "GCP_CREDENTIAL", "GCP_CREDENTIALS", "PROXY_AUTH",
 		"VENDOR_OAUTH", "GITLAB_PAT",
 		envProxy, "HERMES_MAX_TOKENS", "MY_KEY2", "MONKEY", "KEYRING_PATH", "AUTHOR",
+		"GIT_CONFIG_KEY_0", "GIT_CONFIG_KEY_12", "GIT_CONFIG_KEY_", "GIT_CONFIG_KEY_FILE", "MY_GIT_CONFIG_KEY_0",
 	}
 	var signIns []string
 	for _, names := range signInEnv {

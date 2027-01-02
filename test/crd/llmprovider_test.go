@@ -514,6 +514,12 @@ func TestLLMProviderSignInValidation(t *testing.T) {
 			want:   msgHarnessNoLogin,
 		},
 		{
+			// The KEY of git's counted variables is a setting's name.
+			name:   "Hermes on the name of a git setting in env is refused",
+			mutate: keyInEnv(v1.HarnessHermes, "GIT_CONFIG_KEY_0"),
+			want:   msgHarnessNoLogin,
+		},
+		{
 			// Two sign-ins, which Hermes settles itself: a variable the
 			// bundle's .env also sets takes the file's value, and a model
 			// provider's key in env wins over an OAuth login in the
