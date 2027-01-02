@@ -1773,15 +1773,14 @@ outside a box, with no tool of its own (no shell, no file reader, no tool
 server but the engine's own, which serves the person's Ask Crewlet tools). Any
 provider of a harness Crewlet can run that way may be Ask Crewlet's model, one
 the company's seats run on included, and those seats keep their own web tools.
-Today that is `ClaudeCode` or `Pi`: `Codex` keeps a shell its read-only sandbox
-only confines, `OpenCode`'s deny-all policy has not been measured to take its
-tools away, and no other harness has a measured way to turn its web tools off,
-so a provider of any of them is refused for Ask Crewlet though it may still run
-a seat. The model may also name a fleet (`kind: LLMFleet`), each of whose
+Today that is `ClaudeCode`, `OpenCode` or `Pi`: `Codex` keeps a patch tool that
+has no switch, and no other harness has a measured way to run with no tool of its
+own, so a provider of any of them is refused for Ask Crewlet though it may still
+run a seat. The model may also name a fleet (`kind: LLMFleet`), each of whose
 members is held to the same rule. Ask Crewlet runs its model in the engine's
 pod, as a seat's phases but the executor run. Where the class sets `boxPods`
-each answer has a box pod of its own instead, closed to the network, with the
-harness's own shell and files
+each answer on `ClaudeCode` or `Pi` has a box pod of its own instead, closed to
+the network, with the harness's own shell and files
 ([Box Pods](../reference/box-pods.md#guards-the-operator-owns)). Ask Crewlet is
 off until the model is set:
 

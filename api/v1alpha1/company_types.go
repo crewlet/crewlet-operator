@@ -582,22 +582,22 @@ type LLMFleet struct {
 // conversation is kept) are fixed in Crewlet, and so is its web: the engine
 // reads any public https page for it, and it searches through its model's
 // harness where that harness has a web search of its own (ClaudeCode does,
-// Pi does not).
+// OpenCode and Pi do not).
 // +kubebuilder:validation:MinProperties=1
 type CompanyAssistant struct {
 	// model is the provider Ask Crewlet runs on, an LLMProvider, a
 	// platform provider or a fleet, named as a Seat's chain names one. Unset, Ask
-	// Crewlet is off. It may be any provider driving ClaudeCode or Pi, one
-	// the seats run on included: Crewlet runs it for Ask Crewlet with its web
-	// tools off, whatever the provider's webTools says, which the seats on it
-	// keep. Where the class sets boxPods, each answer has a box pod of its
-	// own, closed to the network, with the harness's shell and files; anywhere
-	// else it runs in the engine's pod with no tool of its own. Codex keeps
-	// a shell its sandbox only confines, OpenCode's tools have not been
-	// measured to go, and no other harness has a measured way to turn its
-	// web off, so Crewlet refuses a provider of any of them in the dry run
-	// before every apply, reported on the Company, since the rule turns on
-	// the provider's own spec. Crewlet's `model`.
+	// Crewlet is off. It may be any provider driving ClaudeCode, OpenCode or
+	// Pi, one the seats run on included: Crewlet runs it for Ask Crewlet with
+	// its web tools off, whatever the provider's webTools says, which the seats
+	// on it keep. Where the class sets boxPods, each answer on ClaudeCode or Pi
+	// has a box pod of its own, closed to the network, with the harness's shell
+	// and files; anywhere else it runs in the engine's pod with no tool of its
+	// own. Codex keeps a patch tool that has no switch, and no other harness
+	// has a measured way to run with no tool of its own, so Crewlet refuses a
+	// provider of any of them in the dry run before every apply, reported on
+	// the Company, since the rule turns on the provider's own spec. Crewlet's
+	// `model`.
 	// +optional
 	Model LLMProviderReference `json:"model,omitzero"`
 
