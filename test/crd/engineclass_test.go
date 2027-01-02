@@ -1503,6 +1503,11 @@ func TestPlatformLLMProviders(t *testing.T) {
 			want:   msgPlatformSignIn,
 		},
 		{
+			name:   "a platform Hermes provider on the name of a git setting in env is refused",
+			mutate: platform(keyInEnv(v1.HarnessHermes, "GIT_CONFIG_KEY_0")),
+			want:   msgPlatformSignIn,
+		},
+		{
 			// Codex reads its key from its own variable, which auth owns.
 			name:   "a platform Codex provider on a key in env is refused",
 			mutate: platform(keyInEnv(v1.HarnessCodex, "OPENROUTER_API_KEY")),

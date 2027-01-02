@@ -490,7 +490,8 @@ spec:
               rule: '!has(self.auth) || (has(self.auth.mode) && self.auth.mode !=
                 ''Subscription'') || has(self.auth.tokenSecretRef) || has(self.auth.credentialBundleSecretRef)
                 || (self.harness in [''Hermes'', ''Pi'', ''OpenCode''] && has(self.env)
-                && self.env.exists(e, e.name.matches(''(?i)(^|[^A-Za-z0-9])(KEY|KEYS|APIKEY|ACCESSKEY|SECRETKEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|CREDENTIALS|AUTH|OAUTH|PAT)([^A-Za-z0-9]|$)'')))'
+                && self.env.exists(e, e.name.matches(''(?i)(^|[^A-Za-z0-9])(KEY|KEYS|APIKEY|ACCESSKEY|SECRETKEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|CREDENTIALS|AUTH|OAUTH|PAT)([^A-Za-z0-9]|$)'')
+                && !e.name.matches(''^GIT_CONFIG_KEY_[0-9]+$'')))'
             - fieldPath: .auth
               message: 'auth mode Env takes a harness Crewlet signs in from its env:
                 ClaudeCode, by a gateway''s token or a cloud provider''s switch, Copilot,
@@ -524,7 +525,8 @@ spec:
                 ''CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD'', ''CLAUDE_CODE_USE_MANTLE'',
                 ''CLAUDE_CODE_USE_GATEWAY'']) || (self.harness == ''Copilot'' && e.name
                 in [''GH_TOKEN'', ''GITHUB_TOKEN'']) || (self.harness in [''Hermes'',
-                ''Pi'', ''OpenCode''] && e.name.matches(''(?i)(^|[^A-Za-z0-9])(KEY|KEYS|APIKEY|ACCESSKEY|SECRETKEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|CREDENTIALS|AUTH|OAUTH|PAT)([^A-Za-z0-9]|$)''))))'
+                ''Pi'', ''OpenCode''] && e.name.matches(''(?i)(^|[^A-Za-z0-9])(KEY|KEYS|APIKEY|ACCESSKEY|SECRETKEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|CREDENTIALS|AUTH|OAUTH|PAT)([^A-Za-z0-9]|$)'')
+                && !e.name.matches(''^GIT_CONFIG_KEY_[0-9]+$''))))'
             - fieldPath: .env
               message: 'env may set a variable that signs the harness in from env
                 (ClaudeCode''s ANTHROPIC_AUTH_TOKEN, CLAUDE_CODE_USE_BEDROCK, CLAUDE_CODE_USE_VERTEX,

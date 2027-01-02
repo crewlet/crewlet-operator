@@ -2218,8 +2218,9 @@ env as a sign-in only when its name says it holds a credential: one of
 its parts between underscores is, in any case, KEY, KEYS, APIKEY,
 ACCESSKEY, SECRETKEY, TOKEN, SECRET, PASSWORD, PASSWD, CREDENTIAL,
 CREDENTIALS, AUTH, OAUTH or PAT (harnessprofile.IsCredentialName). So
-OPENROUTER_API_KEY signs such a harness in and HTTPS_PROXY or
-HERMES_MAX_TOKENS does not, and one whose env holds no such name is
+OPENROUTER_API_KEY signs such a harness in and HTTPS_PROXY,
+HERMES_MAX_TOKENS or GIT_CONFIG_KEY_0, which holds the name of a git
+setting, does not, and one whose env holds no such name is
 signed in to nothing, and refused. Every other harness keeps to a token, a
 bundle or a key: one with a key variable takes its key through mode APIKey,
 and Crewlet refuses that variable in env, which auth owns. The rule is

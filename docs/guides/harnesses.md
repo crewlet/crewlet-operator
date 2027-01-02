@@ -1221,7 +1221,8 @@ holds a credential: one of its parts between underscores is, in any case,
 `KEY`, `KEYS`, `APIKEY`, `ACCESSKEY`, `SECRETKEY`, `TOKEN`, `SECRET`,
 `PASSWORD`, `PASSWD`, `CREDENTIAL`, `CREDENTIALS`, `AUTH`, `OAUTH` or `PAT`.
 So `OPENROUTER_API_KEY` and `GH_TOKEN` sign the harness in, and `HTTPS_PROXY` or
-`HERMES_MAX_TOKENS` (a count of model tokens) do not; the API server refuses
+`HERMES_MAX_TOKENS` (a count of model tokens) do not, nor does
+`GIT_CONFIG_KEY_<n>`, where git reads the name of a setting; the API server refuses
 such a provider when its `env` holds no such name, since `crewlet llm list`
 would report it signed in to nothing. Write its `auth.mode: Subscription`
 explicitly, as `auth` may not be empty. A key in `env` is a `${NAME}` the
