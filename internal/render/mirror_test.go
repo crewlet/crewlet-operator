@@ -1679,6 +1679,25 @@ const (
 	//     the applier waits for and no start does.
 	// So no boot window moves.
 	damagedRowRead = "v0.1.1-0.20270101194137-2aedd37377d7"
+	// lostMajorityRead is crewlet/crewlet#4715's engine, read at the head of its branch (860a4adb32),
+	// where a node starts beside a log whose reader has no leader, as where two of the three members
+	// that keep the log are down, which ended the start before:
+	//   - start waits three seconds for a log's consumer, or up to six where it deletes one first,
+	//     and then leaves it to the applier's loop (UnplacedDomainConsumer). Where nobody leads the
+	//     log it doesn't wait. Both are inside the consumers' ceiling.
+	//   - Beside each question to a log's leader it asks any member whether the log still has one
+	//     (whileLed), which can only end the question sooner.
+	//   - startStateLog names the logs whose consumer comes later, in memory.
+	// So no boot window moves.
+	lostMajorityRead = "v0.1.1-0.20270102003651-860a4adb329d"
+	// secondBeatRead is crewlet/crewlet#4710's engine, read at the head of its branch (074769bbb5),
+	// where a pass that was told no last revision (UpTo) ends by heartbeats only at the second one
+	// from the same place, and no more at the first:
+	//   - A listing's own passes state one, so they end as they did.
+	//   - The look for the stream's newest message beside a listing (newestSubject) states none. The
+	//     listing waits for it one heartbeat at most once its keys are there, as before (IndexAndNewest).
+	// So no boot window moves.
+	secondBeatRead = "v0.1.1-0.20270101233637-074769bbb52e"
 	// damagedOpenerRead is crewlet/crewlet#4655's engine, read on main (09a169b05f), where
 	// fleetGenerationOf also asks a log who opened its generations beside a peer whose database can't say
 	// where its rows are, as it does beside one whose row can't be read: the log's stats and that one
@@ -3689,8 +3708,8 @@ var mirrored = []mirror{
 			"heartbeat has shown that the copy reaches the index's last revision: so a pass over one row, which nothing " +
 			"holds back, waits for two words at most, the row and the newest message or a heartbeat; one that looks for a " +
 			"single message, as no listing does, ends with it",
-		digest: "74289dfb5d05d6d439a7026499bb2849fc0e7841c8a86c3e1e10a1cd545489d0",
-		read:   olderBrokerRead,
+		digest: "adbda9870c580f430669a814be0f00be8f8b33dce94ebbf8eb3d0205f4e3a6d9",
+		read:   secondBeatRead,
 	},
 	{
 		file: jsapiNewestGo, name: "word",
@@ -4084,9 +4103,9 @@ var mirrored = []mirror{
 		decides: "the state logs read their ceilings, are provisioned under one sequence ceiling, which the node's " +
 			"record of the fields its build reads and, after them, one read of how far the node had read each log " +
 			"share (120 s in a data pod), joined once the node's own database has said what it keeps of the others' " +
-			"rows, and started under another",
-		digest: "bd460565bbf625e8f29d318c573d2b920419f74b641725375145a8c59468edef",
-		read:   damagedRowRead,
+			"rows, and started under another, which ends no start over a consumer that has no leader",
+		digest: "10f0440ad29a44b962ffc71d2a2347636c8cb8edee151fe2592c7d4943fd02e2",
+		read:   lostMajorityRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).provisionAll",
@@ -4133,13 +4152,14 @@ var mirrored = []mirror{
 		file: stateLogGo, name: "(*stateLog).start",
 		against: bootWindows,
 		decides: "a log's start reads its stats (AnyStats), hands the runner the stream its rows are on and, on the usage log, " +
-			"the read of what the trim removed and the keeping of what the log lost, attaches its consumer, and, only where " +
-			"a leader gave the stats, judges whether the log lost what the node had read and verifies its checkpoint; else " +
-			"it writes down in the node's own database what it couldn't read of that (asksUnheard), and the applier waits " +
+			"the read of what the trim removed and the keeping of what the log lost. Only while the log has a leader it " +
+			"attaches its consumer, judges whether the log lost what the node had read and verifies its checkpoint, each " +
+			"ended as soon as a member says that the leader is gone; else it leaves the consumer to the applier's loop, " +
+			"writes down in the node's own database what it couldn't read of that (asksUnheard), and the applier waits " +
 			"for the heartbeat that judges both, which no start waits for. Of a log whose checkpoint can't be read it asks " +
 			"and writes down neither",
-		digest: "e73b2e8a7ad60e97f185d563e2ef373b9460807e64f7dea2cfdd8c4e38312d4a",
-		read:   damagedRowRead,
+		digest: "eef10f93759375c4f2d03c23830683b57eba5c9dc6ef822b95502d62aefb0c8b",
+		read:   lostMajorityRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).startLog",
