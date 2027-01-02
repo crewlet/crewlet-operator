@@ -138,7 +138,7 @@ func TestSeatReadyFollowsTheFleet(t *testing.T) {
 
 	t.Run("in a pool no engine node runs", func(t *testing.T) {
 		run, p := seatRun("acme-seats-general-0")
-		run.fleet = &engine.Fleet{Unplaceable: []string{seatAna}}
+		run.fleet = &engine.Fleet{Unplaceable: []engine.UnplaceableSeat{{Handle: seatAna}}}
 		seat := p.obj.(*crewletaiv1alpha1.Seat)
 		run.decideReady(p, seat)
 		ready := readyOf(p)
@@ -161,7 +161,7 @@ func TestSeatReadyFollowsTheFleet(t *testing.T) {
 		run, p := seatRun("")
 		seat := p.obj.(*crewletaiv1alpha1.Seat)
 		seat.Generation = 4
-		run.fleet = &engine.Fleet{Unplaceable: []string{seatAna}}
+		run.fleet = &engine.Fleet{Unplaceable: []engine.UnplaceableSeat{{Handle: seatAna}}}
 		run.decideReady(p, seat)
 		if ready := readyOf(p); ready.Reason != crewletaiv1alpha1.ReasonUnplaced || !strings.Contains(ready.Message, "not in the revision") {
 			t.Errorf("Ready = %+v, want Unplaced, not in the revision", ready)
@@ -204,6 +204,50 @@ func TestSeatReadyFollowsTheFleet(t *testing.T) {
 			t.Errorf("Ready = %+v, node %q; want Suspended and no node", ready, seat.Status.Placement.Node)
 		}
 	})
+}
+
+// TestSeatReadySaysWhatItsPodsLack pins what Ready says of a seat whose pods
+// there are and none takes: each thing that they lack once for all of them,
+// whose image is the same, and one that this operator does not know by the
+// engine's own name for it; whom it waits for; or that they take nobody now.
+func TestSeatReadySaysWhatItsPodsLack(t *testing.T) {
+	const workload, program = fleetWorkload, "codex"
+	first := workload + "-0"
+	pods := make([]engine.NodeLacks, 0, maxNamedNodes+2)
+	for i := range maxNamedNodes + 2 {
+		pods = append(pods, engine.NodeLacks{Node: fmt.Sprintf("%s-%d", workload, i), Lacks: []engine.MachineThing{
+			{Kind: engine.MachineProgram, Name: program}, {Kind: engine.MachineBoxProgram, Name: program},
+		}})
+	}
+	for name, c := range map[string]struct {
+		seat engine.UnplaceableSeat
+		want string
+	}{
+		"a harness": {engine.UnplaceableSeat{Missing: pods}, "No engine node holds the seat: there is no program " + program + " on " +
+			first + ", " + workload + "-1, " + workload + "-2 and 2 more. The engine image of its class has to hold " + program +
+			". Its messages wait for a node that has it."},
+		"a place to run in, and what a newer engine names": {engine.UnplaceableSeat{Missing: []engine.NodeLacks{{Node: first,
+			Lacks: []engine.MachineThing{{Kind: engine.MachineCell, Name: "kubernetes"}, {Kind: "gpu", Name: "a100"}}}}},
+			"No engine node holds the seat: no kubernetes run starts on " + first + ", and there is no gpu a100 on " + first +
+				". Its messages wait for a node that has it."},
+		"a sign-in, which another pod has": {engine.UnplaceableSeat{WaitsFor: workload + "-1", Missing: []engine.NodeLacks{{Node: first,
+			Lacks: []engine.MachineThing{{Kind: "sign-in", Name: "main"}}}}}, "No engine node holds the seat: it waits for " + workload +
+			"-1, which ran it last, since no other node is signed in for the model it runs on."},
+		"nothing, where one has just started": {engine.UnplaceableSeat{Closed: []string{workload + "-1"}, Missing: pods[:1]},
+			"No engine node holds the seat yet: none of those that could run it takes a seat right now (" + workload + "-1), as one " +
+				"does not that has just started or is behind on the company's state. Its messages wait for one that does."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			run, p := seatRun("")
+			c.seat.Handle = seatAna
+			run.fleet = &engine.Fleet{Unplaceable: []engine.UnplaceableSeat{c.seat}}
+			run.decideReady(p, p.obj.(*crewletaiv1alpha1.Seat))
+			if ready := readyOf(p); ready.Status != metav1.ConditionFalse || ready.Reason != crewletaiv1alpha1.ReasonUnplaced ||
+				ready.Message != c.want {
+				t.Errorf("Ready = %+v, want False, Unplaced: %s", ready, c.want)
+			}
+		})
+	}
 }
 
 // TestPlacementResyncPollsOnlyWhileSeatsSettle pins the one fast look the

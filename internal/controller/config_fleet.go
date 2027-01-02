@@ -215,12 +215,22 @@ func heldMessage(lease engine.SeatLease, workload string) string {
 // unplacedMessage is Ready's message for an agent seat no node holds, by
 // what keeps it unplaced.
 func (run *configRun) unplacedMessage(p *part, handle, workload string) string {
+	seat, unplaceable := run.fleet.Unplaced(handle)
 	switch {
 	case !p.inRevision():
 		return "No engine node holds the seat: it is not in the revision the engine runs (see Applied)."
 	case workload == "":
 		return "No engine node holds the seat: no pod runs its pool (see SeatsPlaced on Company " + run.company.Name + ")."
-	case slices.Contains(run.fleet.Unplaceable, handle):
+	case seat.WaitsFor != "":
+		return fmt.Sprintf("No engine node holds the seat: it waits for %s, which ran it last, since no other node is "+
+			"signed in for the model it runs on.", seat.WaitsFor)
+	case len(seat.Closed) > 0:
+		return "No engine node holds the seat yet: none of those that could run it takes a seat right now (" +
+			firstOf(seat.Closed, maxNamedNodes) + "), as one does not that has just started or is behind on the company's " +
+			"state. Its messages wait for one that does."
+	case len(seat.Missing) > 0:
+		return "No engine node holds the seat: " + missingWords(seat.Missing) + " Its messages wait for a node that has it."
+	case unplaceable:
 		return fmt.Sprintf("No engine node holds the seat: no running engine node carries the label its placement "+
 			"asks for, which only the pods of StatefulSet %s carry. Its messages wait for one (see SeatsPlaced on Company %s).",
 			workload, run.company.Name)
@@ -228,6 +238,48 @@ func (run *configRun) unplacedMessage(p *part, handle, workload string) string {
 	return fmt.Sprintf("No engine node holds the seat yet: a pod of StatefulSet %s runs, and the engine claims a few seats "+
 		"every five seconds; a node that has just started claims none before a data node reports its copy current.", workload)
 }
+
+// missingWords says what each of a seat's nodes is without that its runs need:
+// each thing once, with the nodes, and where it has to come from.
+func missingWords(missing []engine.NodeLacks) string {
+	var said, programs []string
+	on := map[string][]string{} // the nodes that each of said is true of
+	for _, node := range missing {
+		for _, thing := range node.Lacks {
+			var words string
+			switch thing.Kind {
+			case engine.MachineProgram, engine.MachineBoxProgram:
+				// One of them for a person: both are what the image has on its PATH.
+				words = "there is no program " + thing.Name
+				if !slices.Contains(programs, thing.Name) {
+					programs = append(programs, thing.Name)
+				}
+			case engine.MachineCell:
+				words = "no " + thing.Name + " run starts"
+			default:
+				words = fmt.Sprintf("there is no %s %s", thing.Kind, thing.Name)
+			}
+			if !slices.Contains(said, words) {
+				said = append(said, words)
+			}
+			if !slices.Contains(on[words], node.Node) {
+				on[words] = append(on[words], node.Node)
+			}
+		}
+	}
+	for i, words := range said {
+		said[i] = words + " on " + firstOf(on[words], maxNamedNodes)
+	}
+	message := ended(strings.Join(said, ", and "))
+	if len(programs) > 0 {
+		message += fmt.Sprintf(" The engine image of its class has to hold %s.", strings.Join(programs, ", "))
+	}
+	return message
+}
+
+// maxNamedNodes is how many engine nodes a Seat's Ready names: they all run its
+// class's one image, so the first few say it of all.
+const maxNamedNodes = 3
 
 // podOf reports whether an engine node, named after its pod, is a pod of the
 // StatefulSet workload: the StatefulSet's name, '-', and an ordinal.

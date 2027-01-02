@@ -222,16 +222,6 @@ const (
 	// (attachCoordination); and runEnvironment and sandboxMCP renamed a
 	// parameter. Each mirror that moved was read again at it.
 	executorFinalRead = "v0.1.1-0.20261028203606-c6ba342a52ad"
-	// harnessRead is crewlet/crewlet#527's engine, read on crewlet's main
-	// where it merged (986af5348e): the coding CLI is a harness throughout
-	// the engine's Go, its packages move (cliagent to llm/harness, cliprofile
-	// to harness/harnessprofile, sandbox/codingagent to sandbox/executor) and
-	// its words with them. Every mirror it moved was read again at it, and
-	// each moved by its names and its messages alone: a package qualifier, a
-	// method (Provider.Agent is Harness), a field (a launch's CodingAgent is
-	// Harness), and a refusal that says "harness" where it said "CLI". No
-	// decision any of them copies moved.
-	harnessRead = "v0.1.1-0.20261101141833-986af5348ea5"
 	// envSignInRead is crewlet#452's engine, read on crewlet's main where it
 	// merged (e0328e5d9d), which adds auth.mode env: a providers.llm entry
 	// whose env alone signs its harness in. The names
@@ -1196,14 +1186,6 @@ const (
 	// memory sync gone, no read the engine makes follows a metered link
 	// (Timing.Following), as LookupBudget's row now says.
 	noSeatMemoryRead = "v0.1.1-0.20261215004236-78f220d39fb3"
-	// keptRecordRead is crewlet/crewlet#2719's engine, read at the head of its
-	// branch (cba7fba433), where the record of the boxes a node keeps lies in
-	// files under its box root rather than in its database, so it lasts as
-	// long as the sandboxes volume does, past an engine container's restart.
-	// buildSandbox hands its manager that record for the state_dir it reads,
-	// and NewLocal makes its box root absolute through a helper both share.
-	// No field the render writes is read otherwise.
-	keptRecordRead = "v0.1.1-0.20261216204700-cba7fba4333f"
 	// supervisedJobRead is crewlet/crewlet#2750's engine, read at the head of
 	// its branch (d084831ccf), where a Direct run's job is started under a
 	// supervisor that ends every process it detached. Two declarations moved:
@@ -1746,6 +1728,17 @@ const (
 	// as it did, and its error now says what each of those addresses last answered. No boot
 	// window moves.
 	linkOverAPIRead = "v0.1.1-0.20270101174105-49ac68983444"
+	// machineLacksRead is crewlet/crewlet#4657's engine, read on main (a349db152f), where each node
+	// says what it is without of what the company's agents run on:
+	//   - SandboxEnvOf works out what an entry brings into a box, of its values or of a company
+	//     document's texts, and SandboxEnv is that of the values. A run gets what it got.
+	//   - NewLocal makes a container cell on a machine without a runtime too, and refuses its
+	//     boxes there. A direct box is made where it was.
+	//   - A direct box is handed the engine's PATH a second time (CREWLET_HOST_PATH), which its login
+	//     shells put behind the one that the image's profile sets. So a Direct run has the pod's
+	//     PATH, as runtime.md says.
+	// No boot window moves.
+	machineLacksRead = "v0.1.1-0.20270101231808-a349db152f86"
 	// ledgerAtOnceRead is crewlet/crewlet#4640's engine, read on main (f168ab3616), where
 	// the completion ledger reads its keys side by side as a listing does (atOnce). For that only
 	// the words of a listing's error move: atOnce names the key, and (*leaderReader).each says that
@@ -2804,14 +2797,21 @@ var mirrored = []mirror{
 		read:   envSignInRead,
 	},
 	{
-		file: doctorGo, name: "(*Provider).SandboxEnv",
+		file: doctorGo, name: "SandboxEnvOf",
 		against: append(append([]string{engineClassGo, multiTenancyMd}, executorLogin...), executorBox...),
 		decides: "a provider's whole env follows an executor run into its box, with the sign-in its auth mode " +
 			"sets, less what the mode removes, the isolation variables and blank values: a gateway's address and " +
 			"bearer token, a cloud switch and its region reach every executor run; and the engine's zone, TZ, " +
 			"reaches every run",
-		digest: "6d6ac1557077e802661fd342638f344f12994505872e3fc439e30c1299150562",
-		read:   harnessRead,
+		digest: "e00c6450139d6d1ecebebd7136ae101e91f64f39c7d2b01d65214834fd3f7dc7",
+		read:   machineLacksRead,
+	},
+	{
+		file: doctorGo, name: "(*Provider).SandboxEnv",
+		against: append(append([]string{engineClassGo, multiTenancyMd}, executorLogin...), executorBox...),
+		decides: "an executor run's box is given what SandboxEnvOf makes of the provider's own env and sign-in",
+		digest:  "f0cbfe5c936657009220cf66797f2893fb4006f7c746769781f9fbc65f9fd1f2",
+		read:    machineLacksRead,
 	},
 	{
 		file: agentRunGo, name: "(*agentLauncher).LaunchExecutor",
@@ -2982,8 +2982,8 @@ var mirrored = []mirror{
 		against: directBox,
 		decides: "a direct box is made under its box root (BoxRoot), made absolute, so the state_dir the render " +
 			"writes puts every box on the pod's sandboxes volume",
-		digest: "aa04d1db3986079dc7d6741a0e4301ea893dd3e62e7086ed1ca2a6c4015d82c7",
-		read:   keptRecordRead,
+		digest: "d0ffd68f08a5c833b2f89c7dc763c678416471e508b8c44592b80d2a9188203e",
+		read:   machineLacksRead,
 	},
 	{
 		file: kubeGo, name: "(*KubeBoxes).podOf",
@@ -3109,10 +3109,11 @@ var mirrored = []mirror{
 		file: localBoxGo, name: "(*directBox).childEnv",
 		against: directBox,
 		decides: "a direct box's processes are given the engine's environment through hostbox.Inherit alone, the " +
-			"box's home, XDG and temporary directories, the run's environment and the box's id, so of the pod's " +
-			"environment only what PassthroughEnv names reaches a Direct run",
-		digest: "93bd4396fa104e3cae029bffb1b5938fda9ad200be2a618acb658d06a6c08b87",
-		read:   supervisedJobRead,
+			"box's home, XDG and temporary directories, the run's environment, the engine's PATH once more for its " +
+			"login shells and the box's id, so of the pod's environment only what PassthroughEnv names reaches a " +
+			"Direct run",
+		digest: "ef02eb9e4fa80488c54c671825191c0415a973ee64a7e9b9032f13263e51472c",
+		read:   machineLacksRead,
 	},
 	{
 		file: localGo, name: "(*Local).reattach",

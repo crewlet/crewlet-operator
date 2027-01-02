@@ -2148,11 +2148,7 @@ func (run *configRun) summary(active *engine.ActiveConfig, diffs []render.Path, 
 		// that failed after the apply); the document is the same.
 		add(companyRef)
 	}
-	const shown = 8
-	text := strings.Join(objects[:min(len(objects), shown)], ", ")
-	if len(objects) > shown {
-		text += fmt.Sprintf(" and %d more", len(objects)-shown)
-	}
+	text := firstOf(objects, 8)
 	if run.unsealed != "" {
 		// What it replaced is the one record of it the engine's history
 		// keeps: the revision itself shows nothing.
@@ -2575,10 +2571,10 @@ func identityClaimed(
 		c.Status, c.Reason = metav1.ConditionFalse, crewletaiv1alpha1.ReasonUnclaimed
 		c.Message = fmt.Sprintf("Nobody has joined the company yet. Its Human seats are %s. Its class publishes no access "+
 			"token (spec.accessToken None): seed the first person with the Company's spec.founder, whose invitation "+
-			"the engine issues itself while nobody has joined.", seatList(humanSeats))
+			"the engine issues itself while nobody has joined.", firstOf(humanSeats, maxNamedSeats))
 	case health.Identity == engine.IdentityUnclaimed:
 		c.Status, c.Reason = metav1.ConditionFalse, crewletaiv1alpha1.ReasonUnclaimed
-		c.Message = fmt.Sprintf("Nobody has joined the company yet. Its Human seats are %s.%s", seatList(humanSeats), tokenWay)
+		c.Message = fmt.Sprintf("Nobody has joined the company yet. Its Human seats are %s.%s", firstOf(humanSeats, maxNamedSeats), tokenWay)
 	case health.Identity == "":
 		c.Status, c.Reason = metav1.ConditionUnknown, crewletaiv1alpha1.ReasonIdentityNotReported
 		c.Message = "The engine did not say whether anybody has joined the company."
@@ -2606,7 +2602,7 @@ func founderSeedSays(company *crewletaiv1alpha1.Company, humanSeats []string, se
 	case !slices.Contains(humanSeats, founder.Seat):
 		return fmt.Sprintf("Its founder seed (spec.founder) names the seat %s, which the company the engine runs does "+
 			"not declare as a Human seat: the engine issues the invitation once it does. Its Human seats are %s.",
-			founder.Seat, seatList(humanSeats))
+			founder.Seat, firstOf(humanSeats, maxNamedSeats))
 	case seed == nil || seed.err != nil:
 		why := "it was not asked"
 		if seed != nil {
@@ -2639,11 +2635,10 @@ func founderSeedSays(company *crewletaiv1alpha1.Company, humanSeats []string, se
 	}
 }
 
-// seatList names the first maxNamedSeats of seats, and how many more.
-func seatList(seats []string) string {
-	named := seats[:min(len(seats), maxNamedSeats)]
-	list := strings.Join(named, ", ")
-	if more := len(seats) - len(named); more > 0 {
+// firstOf lists the first shown of names, and says how many more there are.
+func firstOf(names []string, shown int) string {
+	list := strings.Join(names[:min(len(names), shown)], ", ")
+	if more := len(names) - shown; more > 0 {
 		list += fmt.Sprintf(" and %d more", more)
 	}
 	return list

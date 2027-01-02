@@ -749,11 +749,10 @@ type Fleet struct {
 	// for one.
 	Seats []SeatLease
 
-	// Unplaceable are the handles of the agent seats whose placement no
-	// live node that runs seats matches. An agent seat that is neither held
-	// nor unplaceable is one a node may take and has not yet: the engine
-	// claims a few seats every five seconds.
-	Unplaceable []string
+	// Unplaceable are the agent seats no live node takes, and why. An agent
+	// seat that is neither held nor unplaceable is one a node may take and
+	// has not yet: the engine claims a few seats every five seconds.
+	Unplaceable []UnplaceableSeat
 
 	// UnmannedRoles are the node roles the company needs that no live node
 	// runs: data, ingress, seats and workers always, and gitlet only for a
@@ -808,6 +807,17 @@ func (f *Fleet) Holder(handle, id string) (SeatLease, bool) {
 	return SeatLease{}, false
 }
 
+// Unplaced returns the seat of handle where no live node takes it, and whether
+// that is so.
+func (f *Fleet) Unplaced(handle string) (UnplaceableSeat, bool) {
+	for i := range f.Unplaceable {
+		if f.Unplaceable[i].Handle == handle {
+			return f.Unplaceable[i], true
+		}
+	}
+	return UnplaceableSeat{}, false
+}
+
 // Node returns the live node with id, and whether there is one.
 func (f *Fleet) Node(id string) (FleetNode, bool) {
 	for i := range f.Nodes {
@@ -817,6 +827,52 @@ func (f *Fleet) Node(id string) (FleetNode, bool) {
 	}
 	return FleetNode{}, false
 }
+
+// UnplaceableSeat is an agent seat no live node takes. With none of Missing,
+// WaitsFor and Closed, no live node that runs seats has the labels its placement
+// asks for.
+type UnplaceableSeat struct {
+	Handle string `json:"handle"`
+
+	// Missing is what keeps it from each live node its placement matches.
+	Missing []NodeLacks `json:"missing"`
+
+	// WaitsFor is the node that ran the seat last, which is down or cannot run
+	// it now, where no other is signed in for the seat's model.
+	WaitsFor string `json:"waits_for"`
+
+	// Closed are the live nodes that could run it, where none of them takes a
+	// seat now, as one that is behind on the company's state does not.
+	Closed []string `json:"closed"`
+}
+
+// NodeLacks is what a seat's runs need that one node is without.
+type NodeLacks struct {
+	Node  string         `json:"node"`
+	Lacks []MachineThing `json:"lacks"`
+}
+
+// MachineThing is something a seat's runs need of the machine they run on.
+type MachineThing struct {
+	Kind MachineThingKind `json:"kind"`
+	Name string           `json:"name"`
+}
+
+// MachineThingKind is what kind of thing it is. One this client does not name is
+// a newer engine's, and is kept as the engine wrote it.
+type MachineThingKind string
+
+// The kinds of it.
+const (
+	// MachineCell is a place a run starts in, by the engine's name for it:
+	// direct, container or kubernetes.
+	MachineCell MachineThingKind = "cell"
+
+	// MachineProgram is a program the engine finds on its PATH, such as a
+	// harness's, and MachineBoxProgram one a Direct run finds on its own.
+	MachineProgram    MachineThingKind = "program"
+	MachineBoxProgram MachineThingKind = "box-program"
+)
 
 // LastApply is what the answering node recorded about its last attempt to
 // apply an activation epoch: the epoch, its revision and how the attempt

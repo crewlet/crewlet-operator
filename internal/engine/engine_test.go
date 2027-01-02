@@ -236,20 +236,31 @@ func TestARecordOfTheApplyIsWaitedForAndAWrongOneFails(t *testing.T) {
 
 // TestEngineFleetNamesTheSeatsHolder pins the read of /fleet against the
 // engine: the answering node, its roles, broker and labels, the seat it holds
-// because its labels match the seat's placement, a seat whose placement no
-// node matches, which no node holds and the engine calls unplaceable, and the
-// fleet's activation, which names the fleet's revision at its epoch.
+// because its labels match the seat's placement, the two it takes not, one
+// whose placement no node matches and one whose harness the node is without,
+// each with why, and the fleet's activation, which names the fleet's revision
+// at its epoch.
 func TestEngineFleetNamesTheSeatsHolder(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	const node = "nimbus-data-0"
 	labels := map[string]string{poolLabel: dataPool}
-	company := enginetest.MinimalCompany + `    placement:
+	absent := filepath.Join(t.TempDir(), "claude")
+	company := strings.Replace(enginetest.MinimalCompany, "providers:\n  llm:\n", `providers:
+  llm:
+    absent:
+      model: sonnet
+      auth: {mode: api-key, api_key: "${ENGINETEST_LLM_API_KEY}"}
+      overrides: {binary: `+absent+`}
+`, 1) + `    placement:
       labels: {crewlet.ai/pool: data}
   - name: Bo
     goal: "Answer what Ana cannot"
     placement:
       labels: {crewlet.ai/pool: general}
+  - name: Cy
+    goal: "Answer what Bo cannot"
+    llm: absent
 `
 	client := enginetest.Start(t, enginetest.WithNode(node, labels), enginetest.WithCompany([]byte(company))).Client()
 
@@ -262,6 +273,11 @@ func TestEngineFleetNamesTheSeatsHolder(t *testing.T) {
 		if lease, ok := fleet.Holder("ana", ""); !ok || lease.Node != node || lease.Epoch < 1 || lease.AcquiredAt.IsZero() {
 			return fmt.Errorf("Holder(ana) = %+v, %t, want %s with an epoch and a tenure", lease, ok, node)
 		}
+		// What a node is without stands in its presence row, which follows its
+		// reading of its machine.
+		if cy, ok := fleet.Unplaced("cy"); !ok || len(cy.Missing) == 0 {
+			return fmt.Errorf("Unplaced(cy) = %+v, %t, want what %s is without", cy, ok, node)
+		}
 		return nil
 	})
 	self, ok := fleet.Node(node)
@@ -270,9 +286,16 @@ func TestEngineFleetNamesTheSeatsHolder(t *testing.T) {
 		t.Errorf("Fleet() = this node %q, node %+v (%t); want %s, a member labelled for data that holds one seat",
 			fleet.ThisNode, self, ok, node)
 	}
-	if _, held := fleet.Holder("bo", ""); held || !slices.Equal(fleet.Unplaceable, []string{"bo"}) {
-		t.Errorf("bo: held %t, unplaceable %v; want held by nobody and unplaceable, as no node is labelled for its pool",
-			held, fleet.Unplaceable)
+	bo, ok := fleet.Unplaced("bo")
+	if _, held := fleet.Holder("bo", ""); held || !ok || len(bo.Missing) > 0 || bo.WaitsFor != "" {
+		t.Errorf("bo: held %t, unplaceable %+v (%t); want held by nobody and unplaceable, as no node is labelled for its pool",
+			held, bo, ok)
+	}
+	cy, _ := fleet.Unplaced("cy")
+	program := engine.MachineThing{Kind: engine.MachineProgram, Name: absent}
+	if _, held := fleet.Holder("cy", ""); held || len(cy.Missing) != 1 || cy.Missing[0].Node != node ||
+		!slices.Contains(cy.Missing[0].Lacks, program) {
+		t.Errorf("cy: held %t, unplaceable %+v; want held by nobody, as %s is without %+v", held, cy, node, program)
 	}
 	// The fleet's activation names the revision GET /config answers, at its
 	// epoch: the one read that says which epoch a revision the operator did

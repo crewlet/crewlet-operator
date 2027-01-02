@@ -16,7 +16,9 @@ runs.
 
 The harness is a program the engine starts, in the engine's own container, and
 Crewlet's image ships none, so a company whose seats should do any work runs
-on a class that names a derived image. It adds the harness, with whatever runtime
+on a class that names a derived image. Without it no pod takes the seat, whose
+`Ready` is `False` and names the program that is missing
+([A seat runs nowhere](troubleshooting.md#a-seat-runs-nowhere)). The image adds the harness, with whatever runtime
 it needs (Node.js for most of them; Claude Code, Codex, OpenCode, Copilot, Grok
 Build, Muse Code and Antigravity CLI need none, each being one self-contained binary). Build one from the engine image you run, named by
 digest: the engine of the operator's release, or the copy of Crewlet's `main`
