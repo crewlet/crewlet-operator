@@ -1028,13 +1028,13 @@ kubectl logs acme-data-0 -n acme | grep -E 'harness_bundle_(restore_failed|withh
   `--standalone`.** The image has npm's `opencode-ai`, OpenCode 1.x, where
   Crewlet drives OpenCode 2.3.2 or newer ([OpenCode](harnesses.md#opencode)).
 - **An OpenCode automation never fires during a seat's run.** A run's
-  OpenCode configuration turns automations off (`automations: false`, and for
-  OpenCode 2.3.2 `experimental.automations: false`), above any `opencode.json`
-  that turns them on, so neither a schedule the model makes nor one you made
-  yourself in OpenCode fires while Crewlet drives it. A schedule a run left
-  behind would otherwise fire at the box's next run with no turn behind it. Run
-  your own automations from an OpenCode session of your own ([Crewlet's
-  OpenCode
+  OpenCode configuration turns automations off (`automations: false`) above
+  any `opencode.json` that turns them on, and for OpenCode 2.3.2 so does
+  `-automations` in `OPENCODE_FLAGS`, after any flags the box has there. So
+  neither a schedule the model makes nor one you made yourself in OpenCode
+  fires while Crewlet drives it. A schedule a run left behind would otherwise
+  fire at the box's next run with no turn behind it. Run your own automations
+  from an OpenCode session of your own ([Crewlet's OpenCode
   runner](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#opencode)).
 - **`harness_carry_out_failed`** names a seat whose home was left open
   (its last call could not carry its login out, or the engine stopped
