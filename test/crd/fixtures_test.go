@@ -100,7 +100,7 @@ var modelEnv = map[v1.Harness]string{
 // envSignIn are the harnesses Crewlet's profiles mark env_sign_in in the engine
 // every suite runs: a credential-named variable in env signs them in.
 // TestHarnessSignInFollowsTheEngine holds it to the engine too.
-var envSignIn = []v1.Harness{v1.HarnessHermes, v1.HarnessPi, v1.HarnessOpenCode}
+var envSignIn = []v1.Harness{v1.HarnessHermes, v1.HarnessOpenCode}
 
 // homeIsolation are the variables Crewlet sets on every call of every harness to
 // keep it inside its seat's own home (harnessprofile.HomeIsolation), and
@@ -118,7 +118,6 @@ var (
 		v1.HarnessOpenCode:   {"OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_PROJECT_DISABLE"},
 		v1.HarnessKimiCode:   {"KIMI_CODE_HOME"},
 		v1.HarnessHermes:     {"HERMES_HOME"},
-		v1.HarnessPi:         {"PI_CODING_AGENT_DIR"},
 	}
 )
 

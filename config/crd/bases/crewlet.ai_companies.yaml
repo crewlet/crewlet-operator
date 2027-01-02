@@ -123,10 +123,10 @@ spec:
                     description: |-
                       model is the provider Ask Crewlet runs on, an LLMProvider, a
                       platform provider or a fleet, named as a Seat's chain names one. Unset, Ask
-                      Crewlet is off. It may be any provider driving ClaudeCode, OpenCode or
-                      Pi, one the seats run on included: Crewlet runs it for Ask Crewlet with
+                      Crewlet is off. It may be any provider driving ClaudeCode or
+                      OpenCode, one the seats run on included: Crewlet runs it for Ask Crewlet with
                       its web tools off, whatever the provider's webTools says, which the seats
-                      on it keep. Where the class sets boxPods, each answer on ClaudeCode or Pi
+                      on it keep. Where the class sets boxPods, each answer on ClaudeCode
                       has a box pod of its own, closed to the network, with the harness's shell
                       and files; anywhere else it runs in the engine's pod with no tool of its
                       own. Codex keeps a patch tool that has no switch, and no other harness
@@ -561,7 +561,7 @@ spec:
                         description: |-
                           model is the model that reads every email that an agent is to read or has
                           written: an LLMProvider, a platform provider or a fleet, named as a Seat's
-                          chain names one. It drives ClaudeCode, OpenCode or Pi, which the engine can run
+                          chain names one. It drives ClaudeCode or OpenCode, which the engine can run
                           with no tool of its own; Crewlet refuses any other in the dry run before every
                           apply.
                           It alone reads what leaves, so name the more careful of your two models here.

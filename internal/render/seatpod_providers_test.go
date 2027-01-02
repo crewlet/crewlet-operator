@@ -10,7 +10,7 @@ import (
 // TestSeatPodProviders holds a seat placed in a seat pool to the harness logins a
 // seat pod can keep: no harness signed in with a credential bundle, which every
 // seat pod would restore and refresh on its own and so log every pod on that
-// login out, the data pods' included; a key in env, the sign-in of Hermes, Pi
+// login out, the data pods' included; a key in env, the sign-in of Hermes
 // and OpenCode, is as portable as a token. A seat on the data pods may run on
 // either. Where a seat's executor runs, and whether it can, is ExecutorOf's
 // report (TestExecutor).
@@ -76,10 +76,6 @@ func TestSeatPodProviders(t *testing.T) {
 			// fleet's store, and nothing refreshes it.
 			name:   "Hermes on a key in env in a pool",
 			mutate: keyInEnv(v1alpha1.HarnessHermes),
-		},
-		{
-			name:   "Pi on a key in env in a pool",
-			mutate: keyInEnv(v1alpha1.HarnessPi),
 		},
 		{
 			name:   "OpenCode on a key in env in a pool",

@@ -2920,7 +2920,7 @@ var mirrored = []mirror{
 		against: append(slices.Clone(executorLogin), append([]string{seatTypesGo}, executorBox...)...),
 		decides: "a seat's own sign-in stands in place of every one of its member's on a harness of one vendor, but the " +
 			"switch of a cloud the seat signs in to itself, and of the same name's and the same model provider's on " +
-			"one of many (OpenCode, Hermes and Pi)",
+			"one of many (OpenCode and Hermes)",
 		digest: "f0dd5abf58f1049ed1a3cc01bd960797a0b3f176d7489a3d32ec6e6a1fbfd426",
 		read:   launchValuesRead,
 	},

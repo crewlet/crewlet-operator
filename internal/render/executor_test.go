@@ -30,7 +30,6 @@ const (
 	modelSonnet   = "sonnet"
 	modelOpenCode = "openrouter/anthropic/claude-sonnet-5"
 	modelHermes   = "anthropic/claude-sonnet-5"
-	modelPi       = "openrouter/anthropic/claude-sonnet-5"
 )
 
 // The providers the executor tests add to the seat-pools case, beside its
@@ -38,7 +37,6 @@ const (
 const (
 	providerOpenCode = "opencode"
 	providerHermes   = "hermes"
-	providerPi       = "pi"
 	platformHeadName = "class-claude"
 )
 
@@ -67,15 +65,6 @@ func hermesProvider() v1alpha1.LLMProvider {
 	p := openCodeProvider()
 	p.Name = providerHermes
 	p.Spec.Harness, p.Spec.Model = v1alpha1.HarnessHermes, modelHermes
-	return p
-}
-
-// piProvider is a provider of Pi signed in by its model provider's key in
-// env.
-func piProvider() v1alpha1.LLMProvider {
-	p := openCodeProvider()
-	p.Name = providerPi
-	p.Spec.Harness, p.Spec.Model = v1alpha1.HarnessPi, modelPi
 	return p
 }
 
@@ -188,15 +177,6 @@ func TestExecutor(t *testing.T) {
 			},
 			want: claudeBut("cy LLMProvider/hermes Hermes"), saysOf: seatCy,
 			says: []string{"as Hermes on LLMProvider hermes"},
-		},
-		{
-			name: "a bundled Pi login",
-			mutate: func(in *Input) {
-				in.LLMProviders = append(in.LLMProviders, bundled(piProvider))
-				seatNamed(in, seatCy).Spec.LLM.Default = chainOfNames(providerPi)
-			},
-			want: claudeBut("cy LLMProvider/pi Pi"), saysOf: seatCy,
-			says: []string{"as Pi on LLMProvider pi"},
 		},
 		{
 			name: "a fallback",
