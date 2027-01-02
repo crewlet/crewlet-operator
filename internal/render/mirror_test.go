@@ -68,7 +68,7 @@ const (
 	integrationsMd = "docs/guides/integrations.md"
 	integrationsGo = "internal/config/integrations.go"
 
-	credentialNameRead = "v0.1.1-0.20261012231821-14c93cab2ee6"
+	gitSettingNameRead = "v0.1.1-0.20270102013151-6cf998820536"
 
 	// optionalKeysRead is crewlet#293's engine, which every mirror it changed
 	// was read again at, as crewlet#291's had been before it. A value that
@@ -3219,7 +3219,7 @@ var mirrored = []mirror{
 			"letter or a digit and read without case, is one of credentialWords (which " +
 			"TestCredentialNameFollowsTheEngineSource holds), and never one that NamesGitSetting knows",
 		digest: "c80e1f9de2dad3857470c298f25653857e751f5609ae1cebba60d69505df7b94",
-		read:   credentialNameRead,
+		read:   gitSettingNameRead,
 	},
 	{
 		file: profileFile, name: "NamesGitSetting",
@@ -3227,7 +3227,7 @@ var mirrored = []mirror{
 		decides: "GIT_CONFIG_KEY_ and a number holds the name of a git setting, so the rules over a harness's " +
 			"sign-in count it as none (gitSettingExcluded)",
 		digest: "de73fa6e9b47ad11e1cd0b4ff9a7dc28d3e72d47e68f1d9cc6d24cc026f5894e",
-		read:   credentialNameRead,
+		read:   gitSettingNameRead,
 	},
 	{
 		file: mcpbridgeGo, name: "Build",
