@@ -440,7 +440,7 @@ Voice dictation is the class's too (`spec.dictation`), rendered as
 default, and every field left unset are left out, so a class that says
 nothing about dictation restarts no data pod ([Voice
 dictation](runtime.md#voice-dictation)). So is where the list of modules on
-offer is read (`spec.modules.store`), rendered as `modules.store`.
+offer is read (`spec.modules.catalog`), rendered as `modules.catalog`.
 
 The Company's founder seed (`spec.founder`) is `api.auth.founder`: the seat
 as written, and from the Secret it names, the address, the link's id and the

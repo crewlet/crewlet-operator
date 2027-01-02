@@ -824,7 +824,7 @@ type dictationDoc struct {
 // modulesDoc is modules, from the class's spec.modules, left out as
 // dictationDoc is where the class says nothing.
 type modulesDoc struct {
-	Store string `json:"store,omitempty"`
+	Catalog string `json:"catalog,omitempty"`
 }
 
 // dictationOf is the data pods' dictation block. enabled is written only when
@@ -1002,7 +1002,7 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 		Retention:    retentionDoc{BackupOwner: in.Class.Spec.Retention.BackupOwner},
 		Backup:       backupOf(in.Company, in.Class, in.Backups),
 		Dictation:    dictationOf(in.Class.Spec.Dictation),
-		Modules:      modulesDoc{Store: in.Class.Spec.Modules.Store},
+		Modules:      modulesDoc{Catalog: in.Class.Spec.Modules.Catalog},
 		Operate:      operate,
 		PlatformMail: mail,
 		Mail:         mailOf(in.Class, in.Engine),
