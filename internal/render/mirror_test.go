@@ -1723,14 +1723,10 @@ const (
 	//     (*Leader).lookup, each inside the bound it had.
 	// So no boot window moves.
 	olderBrokerRead = "v0.1.1-0.20270101004317-76beead84927"
-	// clusterRestoreRead is crewlet/crewlet#4443's engine, read on main (e82f895352), where a
-	// backup is restored onto a cluster of the engine's own members:
-	//   - positionsHolding declares one small class more, the record that such a restore is
-	//     over. A start reads it only where its broker is a member of a cluster, as no pod's is.
-	//   - The class before that, the keys that a fleet makes for itself (crewlet/crewlet#4439),
-	//     is one that no boot reads.
-	// So no boot window moves.
-	clusterRestoreRead = "v0.1.1-0.20270101041909-e82f89535233"
+	// serverJoinRead is crewlet/crewlet#4754's engine, read on main (4a4826ed11), where a new
+	// server asks to join with a code: positionsHolding declares one small class more, the joins
+	// that wait for a person or for the server. No boot reads it, so no boot window moves.
+	serverJoinRead = "v0.1.1-0.20270102112741-4a4826ed1111"
 	// oneStoreRead is crewlet/crewlet#4608's engine, read on main (fbafb1946d), where a node by
 	// itself keeps its leases as a fleet does, and a file says nothing of it:
 	//   - A start gives back what the node's last process still holds, where that one ended
@@ -5097,8 +5093,8 @@ var mirrored = []mirror{
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, as where the company's files are is, and a key none matches is a " +
 			"small value; the nodes away, which a boot reads inside takeOver's bound alone, are more",
-		digest: "7b7692739cb239a9ca2fe197d900835b96172b24c524d758246f8693e7dc693d",
-		read:   clusterRestoreRead,
+		digest: "2b679383386f86e1d4efb22bd7bad94ec04d93275fb778215701d85d790a6f02",
+		read:   serverJoinRead,
 	},
 	{
 		file: settleGo, name: "runValue",
