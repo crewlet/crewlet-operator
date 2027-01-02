@@ -495,7 +495,8 @@ and the head of a seat's executor chain in
 `internal/render/seatpod_providers.go` were read against. It holds which
 engine pod's boxes dial their tool bridge on loopback (`boxHostURL` and
 `loopbackURL` in Crewlet's `cmd/crewlet/listeners.go`, `(*Bridge).Reaches` in
-`internal/api/mcpbridge/mcpbridge.go`) to
+`internal/api/mcpbridge/mcpbridge.go`, `toolsOutOfReach` in
+`internal/engine/boxreach.go`) to
 `internal/controller/company_workload.go`, which hands no engine pod an
 address for its boxes, to `internal/render/bootstrap.go`, which binds a seat
 pod's `api.port` on every interface so that its own boxes reach it on

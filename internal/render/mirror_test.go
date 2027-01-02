@@ -254,6 +254,7 @@ const (
 	llmProviderTypes  = "api/v1alpha1/llmprovider_types.go"
 	listenersGo       = "cmd/crewlet/listeners.go"
 	bridgeGo          = "internal/api/mcpbridge/mcpbridge.go"
+	boxReachGo        = "internal/engine/boxreach.go"
 	companyWorkloadGo = "internal/controller/company_workload.go"
 
 	// bootRevisionRead is crewlet#391's engine, read at the head of its branch
@@ -1704,6 +1705,10 @@ const (
 	// read, for every log at once. A lone data pod has such a peer only in the row of a pod now gone,
 	// and dataPodJoinSeconds says why that is not counted. So no boot window moves.
 	damagedOpenerRead = "v0.1.1-0.20270101204608-09a169b05f36"
+	// evictionPriceRead is crewlet/crewlet#4453's engine, read on main (9b7dab15af), where startCore
+	// hands the node gate one function more: what the logs lost and goes with a node that is evicted.
+	// Only an eviction calls it, and no start does. So no boot window moves.
+	evictionPriceRead = "v0.1.1-0.20270102143032-9b7dab15afaf"
 	// lateTrimRowRead is crewlet/crewlet#4537's engine, read on main (4939f134c0), where the
 	// trim writes a domain's floor only over the row it read:
 	//   - A floor is read by the one leader read of its key that it was ((*FleetStore).Floor),
@@ -2868,6 +2873,23 @@ var mirrored = []mirror{
 		read:   fleetAddressRead,
 	},
 	{
+		file: boxReachGo, name: "(*Engine).toolsOutOfReach",
+		against: append([]string{companyWorkloadGo}, bridgeVerdict...),
+		decides: "a launch is refused where toolsOutOfReach says so of its cell, and beyond that only where the cell is a " +
+			"container's that dials the fleet's own address, a cell the operator places no run in",
+		digest: "98d236f8af944dd28299b78ca076082272106bd6e9c635f331286b75b0891140",
+		read:   fleetAddressRead,
+	},
+	{
+		file: boxReachGo, name: "toolsOutOfReach",
+		against: append([]string{companyWorkloadGo}, bridgeVerdict...),
+		decides: "a box reaches its seat's tools wherever its node serves the bridge's route and the bridge has an address " +
+			"for it (Reaches), which for a cell on another machine is none of this host's loopback: so a direct box of " +
+			"any engine pod does, at the pod's own listener, and a box pod at the Service its engine pod names",
+		digest: "39bfeda4b0da99e1b9f692eaebeb35aec9b65c3f2aa49a4801b8abfb646b7caf",
+		read:   fleetAddressRead,
+	},
+	{
 		file: launchValuesGo, name: "(*Engine).launchGiven",
 		against: append([]string{renderCompanyGo, configOptionalGo}, executorBox...),
 		decides: "a run starts without a value of its environment that resolves to nothing, and without a credential " +
@@ -3928,8 +3950,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a data node starts its state logs, then makes the queue for harness memory of what they leave, " +
 			"before it reports itself recovered",
-		digest: "174be6918bb70e4a1b6eb5bcf0ac070d4a5c76e5dd404fe5458a7bad84ffbe4a",
-		read:   nodeRemovalRead,
+		digest: "9df8a7f50410867584ba47b305beb57f714a209ce3d783b091d3a4f13c11da8a",
+		read:   evictionPriceRead,
 	},
 	{
 		file: backendsGo, name: "(*Engine).keepHarnessPending",
