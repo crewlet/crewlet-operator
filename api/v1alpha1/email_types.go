@@ -210,8 +210,9 @@ type CompanyEmail struct {
 type EmailChecks struct {
 	// model is the model that reads every email that an agent is to read or has
 	// written: an LLMProvider, a platform provider or a fleet, named as a Seat's
-	// chain names one. It drives ClaudeCode or Pi, which the engine can run with no
-	// tool of its own; Crewlet refuses any other in the dry run before every apply.
+	// chain names one. It drives ClaudeCode, OpenCode or Pi, which the engine can run
+	// with no tool of its own; Crewlet refuses any other in the dry run before every
+	// apply.
 	// It alone reads what leaves, so name the more careful of your two models here.
 	// +optional
 	Model LLMProviderReference `json:"model,omitzero"`
