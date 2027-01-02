@@ -1217,9 +1217,9 @@ Two more policies come with seat pools:
   started from a template that opened it (the pod's annotation
   `crewlet.ai/leaf-listener: open`), however long the rollout that closes it
   takes or is held back. Crewlet's leaf listener admits a link only on a
-  key derived from the company's keyring, but it encrypts nothing, and
-  whoever joins it reads and writes the company's whole event stream, so
-  the policy keeps every other pod from reaching it at all: it selects the
+  key derived from the company's keyring, and whoever joins it reads and
+  writes the company's whole event stream, so the policy keeps every other
+  pod from reaching it at all: it selects the
   data pods and admits port 7422 only from pods labelled as this company's
   seat pods. Under
   `None` it also admits ports 8080, 8081 and 8082 from anywhere, which keeps
@@ -1246,12 +1246,9 @@ only while no policy of anyone else's selects them.
 > that must not read each other's streams and secrets need namespaces of
 > their own, or a namespace where nobody but the operator creates pods.
 
-Two more limits hold for every NetworkPolicy, on most CNIs (Calico and
+One more limit holds for every NetworkPolicy, on most CNIs (Calico and
 Cilium among them): traffic from the node itself, and from `hostNetwork` pods
-on the data pod's node, is not policed. And the leaf link carries the event
-stream (turn transcripts, tool results) unencrypted over the pod network:
-where that network is not trusted, run a CNI that encrypts it (WireGuard or
-IPsec, as Calico and Cilium offer).
+on the data pod's node, is not policed.
 A CNI that enforces NetworkPolicy is required for any of this to hold. Some
 Gateway implementations deliver traffic from the node rather than from a pod
 (Cilium's, for example), which no NetworkPolicy can admit by namespace; with
