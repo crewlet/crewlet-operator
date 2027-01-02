@@ -2115,12 +2115,13 @@ spec:
                                     that sets it; give the variable another name
                                   rule: '!(self in [''BASHOPTS'', ''BASHPID'', ''BASH_ALIASES'',
                                     ''BASH_ARGC'', ''BASH_ARGV'', ''BASH_CMDS'', ''BASH_COMMAND'',
-                                    ''BASH_LINENO'', ''BASH_SOURCE'', ''BASH_SUBSHELL'',
-                                    ''BASH_VERSINFO'', ''DIRSTACK'', ''EPOCHREALTIME'',
-                                    ''EPOCHSECONDS'', ''EUID'', ''FUNCNAME'', ''GROUPS'',
-                                    ''HISTCMD'', ''LINENO'', ''OPTIND'', ''PPID'',
-                                    ''RANDOM'', ''SECONDS'', ''SHELLOPTS'', ''SHLVL'',
-                                    ''SRANDOM'', ''UID'', ''_''])'
+                                    ''BASH_LINENO'', ''BASH_MONOSECONDS'', ''BASH_SOURCE'',
+                                    ''BASH_SUBSHELL'', ''BASH_VERSINFO'', ''DIRSTACK'',
+                                    ''EPOCHREALTIME'', ''EPOCHSECONDS'', ''EUID'',
+                                    ''FUNCNAME'', ''GROUPS'', ''HISTCMD'', ''LINENO'',
+                                    ''OPTIND'', ''PPID'', ''RANDOM'', ''SECONDS'',
+                                    ''SHELLOPTS'', ''SHLVL'', ''SRANDOM'', ''UID'',
+                                    ''_''])'
                               valueFrom:
                                 description: valueFrom is the Secret key the value
                                   is read from.
