@@ -1705,6 +1705,10 @@ const (
 	// read, for every log at once. A lone data pod has such a peer only in the row of a pod now gone,
 	// and dataPodJoinSeconds says why that is not counted. So no boot window moves.
 	damagedOpenerRead = "v0.1.1-0.20270101204608-09a169b05f36"
+	// evictionPriceRead is crewlet/crewlet#4453's engine, read on main (9b7dab15af), where startCore
+	// hands the node gate one function more: what the logs lost and goes with a node that is evicted.
+	// Only an eviction calls it, and no start does. So no boot window moves.
+	evictionPriceRead = "v0.1.1-0.20270102143032-9b7dab15afaf"
 	// lateTrimRowRead is crewlet/crewlet#4537's engine, read on main (4939f134c0), where the
 	// trim writes a domain's floor only over the row it read:
 	//   - A floor is read by the one leader read of its key that it was ((*FleetStore).Floor),
@@ -3946,8 +3950,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a data node starts its state logs, then makes the queue for harness memory of what they leave, " +
 			"before it reports itself recovered",
-		digest: "174be6918bb70e4a1b6eb5bcf0ac070d4a5c76e5dd404fe5458a7bad84ffbe4a",
-		read:   nodeRemovalRead,
+		digest: "9df8a7f50410867584ba47b305beb57f714a209ce3d783b091d3a4f13c11da8a",
+		read:   evictionPriceRead,
 	},
 	{
 		file: backendsGo, name: "(*Engine).keepHarnessPending",
