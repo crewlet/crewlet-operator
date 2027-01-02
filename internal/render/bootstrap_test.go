@@ -992,10 +992,10 @@ func TestBootstrapLeavesAnUnsetDictationAsItWas(t *testing.T) {
 // modules read, and nothing where it says nothing: the block would restart
 // every company's data pod on the operator's upgrade.
 func TestBootstrapModulesFollowTheClass(t *testing.T) {
-	for _, store := range []string{"", crewletNone, "registry.example.com/platform/modules"} {
-		t.Run(cmp.Or(store, "unset"), func(t *testing.T) {
+	for _, catalog := range []string{"", crewletNone, "registry.example.com/platform/modules"} {
+		t.Run(cmp.Or(catalog, "unset"), func(t *testing.T) {
 			in := bootstrapCases()[0].input(t)
-			in.Class.Spec.Modules.Store = store
+			in.Class.Spec.Modules.Catalog = catalog
 			doc, err := Bootstrap(in)
 			if err != nil {
 				t.Fatal(err)
@@ -1007,8 +1007,8 @@ func TestBootstrapModulesFollowTheClass(t *testing.T) {
 				}
 			}
 			want := map[string]any{}
-			if store != "" {
-				want["modules.store"] = store
+			if catalog != "" {
+				want["modules.catalog"] = catalog
 			}
 			if !reflect.DeepEqual(got, want) {
 				t.Errorf("modules renders %v, want %v", got, want)
@@ -1145,7 +1145,7 @@ func TestSeatPodsCarryNothingOfTheAPIs(t *testing.T) {
 				t.Fatal(err)
 			}
 			in.Class.Spec.Dictation = v1alpha1.DictationSettings{Enabled: new(false), MaxConcurrent: 8}
-			in.Class.Spec.Modules.Store = crewletNone
+			in.Class.Spec.Modules.Catalog = crewletNone
 			after, err := SeatPodBootstrap(in)
 			if err != nil {
 				t.Fatal(err)

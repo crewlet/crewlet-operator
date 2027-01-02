@@ -8,13 +8,13 @@ import (
 	"github.com/crewlet/crewlet-operator/internal/render"
 )
 
-// storeAddresses are the spec.modules.store values
+// catalogAddresses are the spec.modules.catalog values
 // TestModulesFollowTheEngine offers the API servers and the engine: none, an
 // address with and without a port and a version, each part a registry refuses,
 // and the longest repository and its neighbour.
-var storeAddresses = []string{
+var catalogAddresses = []string{
 	"none",
-	"ghcr.io/crewlet/hublet/store",
+	"ghcr.io/crewlet/hublet/catalog",
 	"registry.example.com:5000/platform/modules:2026-12",
 	"registry.example.com/" + strings.Repeat("a", 255),
 	"registry.example.com/" + strings.Repeat("a", 256),
@@ -38,10 +38,10 @@ var storeAddresses = []string{
 // pod of the class.
 func TestModulesFollowTheEngine(t *testing.T) {
 	prefix := strings.ToLower(namespacePrefix(newNamespace(t)))
-	for i, store := range storeAddresses {
+	for i, catalog := range catalogAddresses {
 		t.Run(fmt.Sprintf("%02d", i), func(t *testing.T) {
 			class := engineClass("", fmt.Sprintf("%s-modules-%02d", prefix, i))
-			class.Spec.Modules.Store = store
+			class.Spec.Modules.Catalog = catalog
 			in := bootstrapInput()
 			in.Class = class
 			doc, err := render.Bootstrap(in)
@@ -50,14 +50,14 @@ func TestModulesFollowTheEngine(t *testing.T) {
 			}
 			problems, out := validate(t, doc.YAML)
 			for _, p := range problems {
-				if p != "modules.store" {
-					t.Fatalf("crewlet validate refused the Tier A at %s, not only at modules.store:\n%s", p, out)
+				if p != "modules.catalog" {
+					t.Fatalf("crewlet validate refused the Tier A at %s, not only at modules.catalog:\n%s", p, out)
 				}
 			}
 			for _, a := range admissions(t, class) {
 				if engine := len(problems) == 0; a.admitted != engine {
 					t.Errorf("%s admits %q: %v; crewlet validate takes the crewlet.yaml the render writes for it: %v\n%s",
-						a.server, store, a.admitted, engine, out)
+						a.server, catalog, a.admitted, engine, out)
 				}
 			}
 		})

@@ -658,15 +658,15 @@ no longer than `sessionSeconds` (each read at its default when unset), and
 
 ### The modules on offer
 
-A company's Integrations page offers modules from a signed list, the store,
+A company's Integrations page offers modules from a signed list, the catalog,
 which the data pod reads from a container registry over https
 ([Crewlet's Modules](https://github.com/crewlet/crewlet/blob/main/docs/getting-started/configuration.md#modules)).
-The class's `spec.modules.store` names where, for every company of the class,
-rendered as the data pod's `modules.store`:
+The class's `spec.modules.catalog` names where, for every company of the class,
+rendered as the data pod's `modules.catalog`:
 
-| `store` | What is offered |
+| `catalog` | What is offered |
 |---|---|
-| unset | Crewlet's own list, `ghcr.io/crewlet/hublet/store` |
+| unset | Crewlet's own list, `ghcr.io/crewlet/hublet/catalog` |
 | an address, `registry.example.com/platform/modules` | your copy of it, which keeps its signature |
 | `none` | no list: a module is installed by its address or as a file |
 

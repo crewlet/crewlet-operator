@@ -1853,18 +1853,18 @@ type DictationSettings struct {
 // offers none.
 // +kubebuilder:validation:MinProperties=1
 type ModuleSettings struct {
-	// store is the container registry address of the signed list of modules
+	// catalog is the container registry address of the signed list of modules
 	// on offer, or none to offer no list: a module is then installed by its
 	// address or as a file. Unset is Crewlet's own list,
-	// ghcr.io/crewlet/hublet/store. Name a copy of it where the pods
+	// ghcr.io/crewlet/hublet/catalog. Name a copy of it where the pods
 	// cannot reach that; the copy keeps its signature, which the engine
-	// checks. Crewlet's modules.store.
+	// checks. Crewlet's modules.catalog.
 	// +optional
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=512
 	// +kubebuilder:validation:Pattern=`^(none|[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[0-9]{1,5})?/[a-z0-9]+((\.|_|__|-+)[a-z0-9]+)*(/[a-z0-9]+((\.|_|__|-+)[a-z0-9]+)*)*(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?)$`
-	// +kubebuilder:validation:XValidation:rule="size(self.substring(self.indexOf('/') + 1).split(':')[0]) <= 255",message="store may name a repository of at most 255 characters after the registry's host, the most a registry takes"
-	Store string `json:"store,omitempty"`
+	// +kubebuilder:validation:XValidation:rule="size(self.substring(self.indexOf('/') + 1).split(':')[0]) <= 255",message="catalog may name a repository of at most 255 characters after the registry's host, the most a registry takes"
+	Catalog string `json:"catalog,omitempty"`
 }
 
 // EngineClassSpec is the defaults and guard rails a platform sets once for
