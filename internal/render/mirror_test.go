@@ -1758,6 +1758,17 @@ const (
 	//     PATH, as runtime.md says.
 	// No boot window moves.
 	machineLacksRead = "v0.1.1-0.20270101231808-a349db152f86"
+	// fleetAddressRead is crewlet/crewlet#4716's engine, read on main (d7be9e6b3f), where a box goes to
+	// the fleet's own address for its agent's tools, where its node has no nearer one and no
+	// variable names another:
+	//   - launch refuses a run that would reach no tools by one rule (toolsOutOfReach), by which the
+	//     node's status also says that the cell isn't ready. A Direct run has its pod's own
+	//     listener and a box pod CREWLET_MCP_BRIDGE_URL, so neither is refused.
+	//   - Build also takes the fleet's own address, and Reaches answers it last. A node asks for it
+	//     only where one of its boxes would go by it, as none does here: nor does any for git, since
+	//     the operator offers no Gitlet.
+	// No boot window moves.
+	fleetAddressRead = "v0.1.1-0.20270102101512-d7be9e6b3faf"
 	// ledgerAtOnceRead is crewlet/crewlet#4640's engine, read on main (f168ab3616), where
 	// the completion ledger reads its keys side by side as a listing does (atOnce). For that only
 	// the words of a listing's error move: atOnce names the key, and (*leaderReader).each says that
@@ -2843,10 +2854,10 @@ var mirrored = []mirror{
 	{
 		file: agentRunGo, name: "(*agentLauncher).launch",
 		against: append([]string{renderCompanyGo, configOptionalGo}, executorLogin...),
-		decides: "a launch, on a node with a sandbox runtime and a bridge something reaches, picks its member (member), " +
-			"places the run in the member's cell (memberCell: its own run_in, else the catalogue's default), refuses " +
-			"a cell whose box cannot dial the bridge (Reaches: a direct box dials its node's own listener, which " +
-			"every engine pod serves its own boxes), gives the box what is read once the launch's waits are over " +
+		decides: "a launch, on a node with a sandbox runtime, picks its member (member), places the run in the " +
+			"member's cell (memberCell: its own run_in, else the catalogue's default), refuses a cell whose box " +
+			"would reach none of its agent's tools (toolsOutOfReach: a direct box dials its node's own listener, " +
+			"which every engine pod serves its own boxes), gives the box what is read once the launch's waits are over " +
 			"(launchGiven), seeds the box with the picked member's login but where the seat's own sign-in stands in " +
 			"place of it (agentSignIn.replacesLogin), records the providers.llm entry the run runs under, which a " +
 			"carried session continues only under unless its harness resumes on its launch's route, hands its run the " +
@@ -2857,8 +2868,8 @@ var mirrored = []mirror{
 			"hands it the entry's workflows, and its auto_mode with the people whose words count there, and names a " +
 			"Copilot run its repositories' GitHub mirrors (none for one " +
 			"the seat may not read)",
-		digest: "34730927a0f7f66be98105a549a8f71b14fd47290561ecdf804609b350570328",
-		read:   autoModeRead,
+		digest: "f32a757ad1ce393478d54199abe2c29dee217675b6e69070b98ad4c2d774d8be",
+		read:   fleetAddressRead,
 	},
 	{
 		file: launchValuesGo, name: "(*Engine).launchGiven",
@@ -3252,10 +3263,11 @@ var mirrored = []mirror{
 		file: mcpbridgeGo, name: "Build",
 		against: []string{executorGo, companyWorkloadGo},
 		decides: "a node builds its tool bridge from the loopback address of its own listener, from a base its boot " +
-			"read for a box off that loopback, or from both, and given neither builds none, so a node the operator " +
-			"runs, given no such base, builds its bridge on loopback for its direct boxes",
-		digest: "3070de7fb3bfbc255e1bbcb4642843f1c87cf0a7da57d49eee95b76dc14d8bed",
-		read:   oneModeRead,
+			"read for a box off that loopback, from the fleet's own address, or from as many of them as it has, and " +
+			"given none builds none, so a node the operator runs, given no such base, builds its bridge on loopback " +
+			"for its direct boxes",
+		digest: "ce4698967999841212449a1b028e40b979967470511862efe4c306e3fcd64ff8",
+		read:   fleetAddressRead,
 	},
 	{
 		file: listenersGo, name: "(*nodeListeners).boxHostURL",
@@ -3290,9 +3302,10 @@ var mirrored = []mirror{
 		file: bridgeGo, name: "(*Bridge).Reaches",
 		against: []string{companyWorkloadGo, executorGo},
 		decides: "a box on its node's own host dials the node's own listener wherever the node has one, ahead of " +
-			"any address the node was given for a box off its loopback, which the operator gives no engine pod",
-		digest: "c0df6ef2a0204972856c3580b014a6bccc40e3485104c9151de5a08585a1476a",
-		read:   executorRead,
+			"any address the node was given for a box off its loopback, which the operator gives an engine pod only " +
+			"for runs in pods of their own, and ahead of the fleet's own, which is what is left without either",
+		digest: "7d8fe87ef3226786ce5db3516c683620364d818a9b10666e79c3ca18accdb8a2",
+		read:   fleetAddressRead,
 	},
 	{
 		file: seedGo, name: "decideFile",
