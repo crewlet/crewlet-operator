@@ -3118,7 +3118,7 @@ spec:
                       store is the container registry address of the signed list of modules
                       on offer, or none to offer no list: a module is then installed by its
                       address or as a file. Unset is Crewlet's own list,
-                      ghcr.io/crewlet/integrations/store. Name a copy of it where the pods
+                      ghcr.io/crewlet/hublet/store. Name a copy of it where the pods
                       cannot reach that; the copy keeps its signature, which the engine
                       checks. Crewlet's modules.store.
                     maxLength: 512
