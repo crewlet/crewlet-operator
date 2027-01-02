@@ -222,16 +222,6 @@ const (
 	// (attachCoordination); and runEnvironment and sandboxMCP renamed a
 	// parameter. Each mirror that moved was read again at it.
 	executorFinalRead = "v0.1.1-0.20261028203606-c6ba342a52ad"
-	// harnessRead is crewlet/crewlet#527's engine, read on crewlet's main
-	// where it merged (986af5348e): the coding CLI is a harness throughout
-	// the engine's Go, its packages move (cliagent to llm/harness, cliprofile
-	// to harness/harnessprofile, sandbox/codingagent to sandbox/executor) and
-	// its words with them. Every mirror it moved was read again at it, and
-	// each moved by its names and its messages alone: a package qualifier, a
-	// method (Provider.Agent is Harness), a field (a launch's CodingAgent is
-	// Harness), and a refusal that says "harness" where it said "CLI". No
-	// decision any of them copies moved.
-	harnessRead = "v0.1.1-0.20261101141833-986af5348ea5"
 	// envSignInRead is crewlet#452's engine, read on crewlet's main where it
 	// merged (e0328e5d9d), which adds auth.mode env: a providers.llm entry
 	// whose env alone signs its harness in. The names
@@ -1196,14 +1186,6 @@ const (
 	// memory sync gone, no read the engine makes follows a metered link
 	// (Timing.Following), as LookupBudget's row now says.
 	noSeatMemoryRead = "v0.1.1-0.20261215004236-78f220d39fb3"
-	// keptRecordRead is crewlet/crewlet#2719's engine, read at the head of its
-	// branch (cba7fba433), where the record of the boxes a node keeps lies in
-	// files under its box root rather than in its database, so it lasts as
-	// long as the sandboxes volume does, past an engine container's restart.
-	// buildSandbox hands its manager that record for the state_dir it reads,
-	// and NewLocal makes its box root absolute through a helper both share.
-	// No field the render writes is read otherwise.
-	keptRecordRead = "v0.1.1-0.20261216204700-cba7fba4333f"
 	// supervisedJobRead is crewlet/crewlet#2750's engine, read at the head of
 	// its branch (d084831ccf), where a Direct run's job is started under a
 	// supervisor that ends every process it detached. Two declarations moved:
@@ -1623,12 +1605,6 @@ const (
 	//   - bootSecrets fails on a value under a key that the company lost, and no more on
 	//     one that the node's own keyring doesn't open: such a node is refused before.
 	keysInUseRead = "v0.1.1-0.20261231032216-308d502e5141"
-	// keysLookedForRead is crewlet/crewlet#4461's engine, read on main (5dfc32c36f), where
-	// a log that meets a record under a key that the node hasn't heard of has it read the
-	// company's keys again. startStateLog makes that look, under a SequenceBudget of its
-	// own, and start hands it to each log's runner. Only the running loop asks for it,
-	// never a start, so no bound moves.
-	keysLookedForRead = "v0.1.1-0.20261231043212-5dfc32c36fa6"
 	// wholeCopiesRead is crewlet/crewlet#4305's engine, read on main (7b4911e631), where a member
 	// of a broker cluster keeps the blocks of each stream's copy as it was when all copies
 	// were last whole, and removes them as its volume fills:
@@ -1684,14 +1660,31 @@ const (
 	//   - Settings are changed by what the leader said right before, as they were (change).
 	// So no boot window moves.
 	heardLeaderRead = "v0.1.1-0.20261231213221-299440b0330d"
-	// damagedFloorRead is crewlet/crewlet#4509's engine, read on main (b41f4587ad), where a node
-	// starts beside a trim floor that is damaged:
-	//   - The join asks who opened that log's generations, as it does where a node's row can't be
-	//     read ((*stateLog).fleetGenerationOf). Before, a node ended there and started nothing.
-	//   - It takes such a floor for one that says nothing ((*stateLog).replayable), which asks
-	//     nobody. Where it finds the node behind, it asks for a snapshot as it did ((*Engine).join).
+	// damagedRowRead is crewlet/crewlet#4561's engine, read on main (2aedd37377), where a node
+	// starts beside a row it can't read of how far its rows have a log, which ended the start before:
+	//   - startStateLog reads what the node had read of each log before the join, no more after it.
+	//     That is one more read, of the node's own position row, under the ceiling its logs are made
+	//     in, and one fewer under its consumers'. Each ends at 120 s, whatever is asked inside, and
+	//     dataPodBootSeconds counts 120 s for each, so its figure holds the read where it is now.
+	//     After a snapshot it looks at its own rows again under the second, and asks the broker nothing.
+	//   - It also makes the look for a company's keys that a log asks for on a record under one
+	//     the node hasn't heard of (crewlet/crewlet#4461). Only the running loop asks, never a start.
+	//   - join and lacking, which was part of replayable before, ask more only beside such a row.
+	//     dataPodJoinSeconds says why that is not counted.
+	//     lacking reads a log's rows before its stats, and asks no more for that.
+	//   - Beside a trim floor that is damaged the join asks who opened that log's generations, as it
+	//     does where a node's row can't be read (crewlet/crewlet#4509). Before, a node ended there.
+	//   - fleetGenerationOf takes a peer with such a row for where it last stood, which that row says.
+	//   - start holds the rows of such a log against nothing, and leaves that to the heartbeat, which
+	//     the applier waits for and no start does.
 	// So no boot window moves.
-	damagedFloorRead = "v0.1.1-0.20261231171147-b41f4587ad8e"
+	damagedRowRead = "v0.1.1-0.20270101194137-2aedd37377d7"
+	// damagedOpenerRead is crewlet/crewlet#4655's engine, read on main (09a169b05f), where
+	// fleetGenerationOf also asks a log who opened its generations beside a peer whose database can't say
+	// where its rows are, as it does beside one whose row can't be read: the log's stats and that one
+	// read, for every log at once. A lone data pod has such a peer only in the row of a pod now gone,
+	// and dataPodJoinSeconds says why that is not counted. So no boot window moves.
+	damagedOpenerRead = "v0.1.1-0.20270101204608-09a169b05f36"
 	// lateTrimRowRead is crewlet/crewlet#4537's engine, read on main (4939f134c0), where the
 	// trim writes a domain's floor only over the row it read:
 	//   - A floor is read by the one leader read of its key that it was ((*FleetStore).Floor),
@@ -1735,6 +1728,28 @@ const (
 	// as it did, and its error now says what each of those addresses last answered. No boot
 	// window moves.
 	linkOverAPIRead = "v0.1.1-0.20270101174105-49ac68983444"
+	// machineLacksRead is crewlet/crewlet#4657's engine, read on main (a349db152f), where each node
+	// says what it is without of what the company's agents run on:
+	//   - SandboxEnvOf works out what an entry brings into a box, of its values or of a company
+	//     document's texts, and SandboxEnv is that of the values. A run gets what it got.
+	//   - NewLocal makes a container cell on a machine without a runtime too, and refuses its
+	//     boxes there. A direct box is made where it was.
+	//   - A direct box is handed the engine's PATH a second time (CREWLET_HOST_PATH), which its login
+	//     shells put behind the one that the image's profile sets. So a Direct run has the pod's
+	//     PATH, as runtime.md says.
+	// No boot window moves.
+	machineLacksRead = "v0.1.1-0.20270101231808-a349db152f86"
+	// ledgerAtOnceRead is crewlet/crewlet#4640's engine, read on main (f168ab3616), where
+	// the completion ledger reads its keys side by side as a listing does (atOnce). For that only
+	// the words of a listing's error move: atOnce names the key, and (*leaderReader).each says that
+	// the pass did not deliver it. As many reads are out at a time as before, each in the bound it
+	// had, and the first that fails still ends them. So no boot window moves.
+	ledgerAtOnceRead = "v0.1.1-0.20270101195238-f168ab36164b"
+	// lineBreakRead is crewlet/crewlet#4628's engine, read on main (01f00bb207), where one rule says
+	// what breaks a line (unseen.BreaksLine). It takes the place of the one for a tool server's
+	// description and an email system's name, and of another for a seat's title, each of which
+	// refused the same characters. So the API's patterns for the three hold as they were.
+	lineBreakRead = "v0.1.1-0.20270101202257-01f00bb20701"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2716,11 +2731,12 @@ var mirrored = []mirror{
 		read:   privateHostRead,
 	},
 	{
-		file: mcpConfigGo, name: "breaksALine",
-		against: []string{mcpServerTypesGo},
-		decides: "a description is one line: no control character, line separator or paragraph separator",
-		digest:  "cb440c2ff26ea87b89269c7b122dbbc73cc6afeb0d4969fd0546140ca2d4ece4",
-		read:    entryRulesRead,
+		file: "internal/unseen/unseen.go", name: "BreaksLine",
+		against: []string{mcpServerTypesGo, "api/v1alpha1/email_types.go", seatTypesGo},
+		decides: "a tool server's description, an email system's name and a seat's title are one line: no control " +
+			"character, line separator or paragraph separator",
+		digest: "704fd23ad94477720d581accd034b0ee28e28e35365c2f5ba424d52afcd0c8ae",
+		read:   lineBreakRead,
 	},
 	{
 		file: fileRulesGo, name: "(*Company).validateHeaderSpellings",
@@ -2781,14 +2797,21 @@ var mirrored = []mirror{
 		read:   envSignInRead,
 	},
 	{
-		file: doctorGo, name: "(*Provider).SandboxEnv",
+		file: doctorGo, name: "SandboxEnvOf",
 		against: append(append([]string{engineClassGo, multiTenancyMd}, executorLogin...), executorBox...),
 		decides: "a provider's whole env follows an executor run into its box, with the sign-in its auth mode " +
 			"sets, less what the mode removes, the isolation variables and blank values: a gateway's address and " +
 			"bearer token, a cloud switch and its region reach every executor run; and the engine's zone, TZ, " +
 			"reaches every run",
-		digest: "6d6ac1557077e802661fd342638f344f12994505872e3fc439e30c1299150562",
-		read:   harnessRead,
+		digest: "e00c6450139d6d1ecebebd7136ae101e91f64f39c7d2b01d65214834fd3f7dc7",
+		read:   machineLacksRead,
+	},
+	{
+		file: doctorGo, name: "(*Provider).SandboxEnv",
+		against: append(append([]string{engineClassGo, multiTenancyMd}, executorLogin...), executorBox...),
+		decides: "an executor run's box is given what SandboxEnvOf makes of the provider's own env and sign-in",
+		digest:  "f0cbfe5c936657009220cf66797f2893fb4006f7c746769781f9fbc65f9fd1f2",
+		read:    machineLacksRead,
 	},
 	{
 		file: agentRunGo, name: "(*agentLauncher).LaunchExecutor",
@@ -2959,8 +2982,8 @@ var mirrored = []mirror{
 		against: directBox,
 		decides: "a direct box is made under its box root (BoxRoot), made absolute, so the state_dir the render " +
 			"writes puts every box on the pod's sandboxes volume",
-		digest: "aa04d1db3986079dc7d6741a0e4301ea893dd3e62e7086ed1ca2a6c4015d82c7",
-		read:   keptRecordRead,
+		digest: "d0ffd68f08a5c833b2f89c7dc763c678416471e508b8c44592b80d2a9188203e",
+		read:   machineLacksRead,
 	},
 	{
 		file: kubeGo, name: "(*KubeBoxes).podOf",
@@ -3086,10 +3109,11 @@ var mirrored = []mirror{
 		file: localBoxGo, name: "(*directBox).childEnv",
 		against: directBox,
 		decides: "a direct box's processes are given the engine's environment through hostbox.Inherit alone, the " +
-			"box's home, XDG and temporary directories, the run's environment and the box's id, so of the pod's " +
-			"environment only what PassthroughEnv names reaches a Direct run",
-		digest: "93bd4396fa104e3cae029bffb1b5938fda9ad200be2a618acb658d06a6c08b87",
-		read:   supervisedJobRead,
+			"box's home, XDG and temporary directories, the run's environment, the engine's PATH once more for its " +
+			"login shells and the box's id, so of the pod's environment only what PassthroughEnv names reaches a " +
+			"Direct run",
+		digest: "ef02eb9e4fa80488c54c671825191c0415a973ee64a7e9b9032f13263e51472c",
+		read:   machineLacksRead,
 	},
 	{
 		file: localGo, name: "(*Local).reattach",
@@ -3946,11 +3970,12 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a log's generation is judged from the floors the join read, and the log itself read only where a row " +
 			"or a floor stands past this node's rows, its stats once and whether it may go past each other node ahead, or " +
-			"where a node's row can't be read or the log's trim floor is damaged, its stats once and who opened its " +
-			"generations. A lone data node has no other, its own row is ahead only of a database older than its " +
-			"broker's store, and beside either of the two it would not have started before",
-		digest: "1e470ba59bb39d3cc3f4946d72f1dca497ead74d7917fcf83c1b0a9111567dc0",
-		read:   damagedFloorRead,
+			"where a node's row can't be read or can't say where that node's rows are, or the log's trim floor is " +
+			"damaged, its stats once and who opened its generations. A node whose row can't say that counts where it " +
+			"last stood as well, by the row already read. A lone data node has no other but one now gone, and its own " +
+			"row is ahead only of a database older than its broker's store",
+		digest: "89cf482151275cb7ca37b0fd0be42237388174385beed21f8e4ca932cd17bdc1",
+		read:   damagedOpenerRead,
 	},
 	{
 		file: "internal/engine/fleetbroker.go", name: "(*Engine).serveFleetBroker",
@@ -4053,21 +4078,23 @@ var mirrored = []mirror{
 	{
 		file: stateLogGo, name: "(*Engine).join",
 		against: bootWindows,
-		decides: "a node's join reads whether its rows can replay, and asks for a donor only when they cannot and " +
-			"hold nothing a log lost, holding every offer against the logs before the first transfer, and keeps its " +
-			"rows, asking nothing more, where no donor that answered is shown to hold them. The usage days a " +
-			"snapshot lacks it keeps in its own file before it installs that",
-		digest: "fd8515b5ffb5a56ed770daef029b042b4b2e2903805ee5797d76535da3b00846",
-		read:   damagedFloorRead,
+		decides: "a node's join reads whether its rows can replay, and asks for a donor only when they cannot " +
+			"and hold nothing a log lost, or may have lost where nothing tells how far they go, holding every offer " +
+			"against the logs before the first transfer, and keeps its rows, asking nothing more, where no donor that " +
+			"answered is shown to hold them. The usage days a snapshot lacks it keeps in its own file before it " +
+			"installs that",
+		digest: "7d83551cef1ff2668ebe81d12d4cdfa3ec169cad20652e7c6b9ff5b325d15bd4",
+		read:   damagedRowRead,
 	},
 	{
 		file: stateLogGo, name: "(*Engine).startStateLog",
 		against: bootWindows,
 		decides: "the state logs read their ceilings, are provisioned under one sequence ceiling, which the node's " +
-			"record of the fields its build reads shares, joined once the node's own database has said what it keeps " +
-			"of the others' rows, and started under another, which the read of how far the node had read each log shares",
-		digest: "b66fdfb39e3db197310c6dde9209398f74a12b1993fb3cc584263f8fb9228f45",
-		read:   keysLookedForRead,
+			"record of the fields its build reads and, after them, one read of how far the node had read each log " +
+			"share (120 s in a data pod), joined once the node's own database has said what it keeps of the others' " +
+			"rows, and started under another",
+		digest: "bd460565bbf625e8f29d318c573d2b920419f74b641725375145a8c59468edef",
+		read:   damagedRowRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).provisionAll",
@@ -4079,13 +4106,21 @@ var mirrored = []mirror{
 	{
 		file: stateLogGo, name: "(*stateLog).replayable",
 		against: bootWindows,
-		decides: "the join lists the fleet's positions, goes by those that read, asks each log for a readmission of " +
-			"another node whose row can't be read, and reads every log's trim floor at once, then reads each log's stats, " +
-			"by a member's word at a start whose log has no leader, and judges its floor, a damaged one as one that says " +
-			"nothing, and what the trim removed, from that one read, and, where a log cannot replay, asks every log at " +
+		decides: "the join asks what its logs need (lacking), and only where one of them can't replay asks every log at " +
 			"once what the node's rows hold that it lost (undecided)",
-		digest: "aa7c18748ba92a752cd6913d5067d32f09ee30f0959c462d1c472d19baedc27f",
-		read:   heardLeaderRead,
+		digest: "db37dc213cf99ae0a91619e883afed808d555c61fabd63fcdc47543b97dd0d0c",
+		read:   damagedRowRead,
+	},
+	{
+		file: stateLogGo, name: "(*stateLog).lacking",
+		against: bootWindows,
+		decides: "what the logs need is read from the fleet's positions, going by those that read, from each log for a " +
+			"readmission of another node whose row can't be read, from every log's trim floor at once, and from each log's " +
+			"stats, by a member's word at a start whose log has no leader, and its floor, a damaged one as one that says " +
+			"nothing, and what the trim removed are judged from that one read. Only of a log whose checkpoint can't be read " +
+			"does it ask the stats once more, and twice for the newest record that the rows name (rowsOf)",
+		digest: "2c869b6d55e4593e2b5da486b9593f6ce30828798a84627249a10b5e8e540d1f",
+		read:   damagedRowRead,
 	},
 	{
 		file: "internal/engine/adoptundecided.go", name: "askEveryLog",
@@ -4109,9 +4144,10 @@ var mirrored = []mirror{
 			"the read of what the trim removed and the keeping of what the log lost, attaches its consumer, and, only where " +
 			"a leader gave the stats, judges whether the log lost what the node had read and verifies its checkpoint; else " +
 			"it writes down in the node's own database what it couldn't read of that (asksUnheard), and the applier waits " +
-			"for the heartbeat that judges both, which no start waits for",
-		digest: "3bf99d690bd072d018bdfdf450738ce21e87cb92dacf6d96a571115a3314e1f8",
-		read:   heardLeaderRead,
+			"for the heartbeat that judges both, which no start waits for. Of a log whose checkpoint can't be read it asks " +
+			"and writes down neither",
+		digest: "e73b2e8a7ad60e97f185d563e2ef373b9460807e64f7dea2cfdd8c4e38312d4a",
+		read:   damagedRowRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).startLog",
@@ -4574,16 +4610,16 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the keys a listing reads by themselves are read side by side (atOnce), and one after another where " +
 			"a read's reply is given a crossing of its own, which none is in process",
-		digest: "48d855280a583251909ac3c9c6e6254b6d44d1ca3f143cf79ac95838135d10e4",
-		read:   provenKeyRead,
+		digest: "63161985482eda3c7b4b9960b336b7425c6c1c66cd400a77af5cb07c3133dc7c",
+		read:   ledgerAtOnceRead,
 	},
 	{
 		file: walkGo, name: "atOnce",
 		against: bootWindows,
 		decides: "each of the keys read side by side is one read of its own ((*leaderReader).proven), and the first that " +
 			"fails ends them all",
-		digest: "cf62dc235d9a575b0c2acbd4ea3b9444e78450c2dcfea56fca185f9cab0cb4b8",
-		read:   provenKeyRead,
+		digest: "f77313272a900562eab7fa7894b78543639d0596acc5f889b8f11f4b9f09b13b",
+		read:   ledgerAtOnceRead,
 	},
 	{
 		file: fleetGo, name: "(*FleetStore).get",

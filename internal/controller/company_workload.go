@@ -224,8 +224,15 @@ const (
 	// and who opened its generations, 30 s each and every log at once, and
 	// whether that pod was readmitted, 5 s for every log together. Such a row
 	// is damaged or a newer engine's. Beside a log's damaged trim floor it asks
-	// that log the first two. Before Crewlet asked this, either ended every
-	// start, so a window that cuts one short takes nothing a pod had.
+	// that log the first two. Beside a row of its own database it can't read, of
+	// how far its rows have a log, it asks that log for its stats again, for the
+	// newest record those rows name, and who is evicted there. Before Crewlet
+	// asked this, each of the three ended every start, so a window that cuts one
+	// short takes nothing a pod had.
+	// Nor are the first two beside a row that reads and says that its node can't
+	// tell how far its rows have a log. In a company with one data pod that is a
+	// pod now gone, and the log is in this pod's own broker, which has just
+	// answered for it.
 	dataPodJoinSeconds = 3*(5+30+2*5) + 5 + 5 + 30*dataPodStateLogs + 41
 	// dataPodBootSeconds is every bound the engine puts on a data pod's
 	// boot but its object store's, each step waiting after the one before
@@ -275,8 +282,10 @@ const (
 	//   - 10: the fleet broker's registration;
 	//   - 35: the state logs' ceilings, read together under LookupBudget,
 	//     then the broker's limit at 5 s;
-	//   - 120: the state logs' streams, and the node's record of the fields
-	//     its build reads on each (soloSequenceBudget);
+	//   - 120: the state logs' streams, the node's record of the fields its
+	//     build reads on each, and after them its own position row, which
+	//     says how far it had read each, all in one window
+	//     (soloSequenceBudget);
 	//   - 70: the queue for harness memory no data node could store, made
 	//     once the logs have their room: its bucket looked up (LookupBudget,
 	//     30 s), created (soloBudget, 30 s), read back where the create went

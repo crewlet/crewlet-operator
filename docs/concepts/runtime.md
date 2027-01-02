@@ -666,7 +666,7 @@ rendered as the data pod's `modules.store`:
 
 | `store` | What is offered |
 |---|---|
-| unset | Crewlet's own list, `ghcr.io/crewlet/integrations/store` |
+| unset | Crewlet's own list, `ghcr.io/crewlet/hublet/store` |
 | an address, `registry.example.com/platform/modules` | your copy of it, which keeps its signature |
 | `none` | no list: a module is installed by its address or as a file |
 

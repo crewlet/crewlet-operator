@@ -3499,7 +3499,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `store` _string_ | store is the container registry address of the signed list of modules<br />on offer, or none to offer no list: a module is then installed by its<br />address or as a file. Unset is Crewlet's own list,<br />ghcr.io/crewlet/integrations/store. Name a copy of it where the pods<br />cannot reach that; the copy keeps its signature, which the engine<br />checks. Crewlet's modules.store. |  | MaxLength: 512 <br />MinLength: 1 <br />Pattern: `^(none\|[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[0-9]\{1,5\})?/[a-z0-9]+((\.\|_\|__\|-+)[a-z0-9]+)*(/[a-z0-9]+((\.\|_\|__\|-+)[a-z0-9]+)*)*(:[A-Za-z0-9_][A-Za-z0-9._-]\{0,127\})?)$` <br />Optional: \{\} <br /> |
+| `store` _string_ | store is the container registry address of the signed list of modules<br />on offer, or none to offer no list: a module is then installed by its<br />address or as a file. Unset is Crewlet's own list,<br />ghcr.io/crewlet/hublet/store. Name a copy of it where the pods<br />cannot reach that; the copy keeps its signature, which the engine<br />checks. Crewlet's modules.store. |  | MaxLength: 512 <br />MinLength: 1 <br />Pattern: `^(none\|[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[0-9]\{1,5\})?/[a-z0-9]+((\.\|_\|__\|-+)[a-z0-9]+)*(/[a-z0-9]+((\.\|_\|__\|-+)[a-z0-9]+)*)*(:[A-Za-z0-9_][A-Za-z0-9._-]\{0,127\})?)$` <br />Optional: \{\} <br /> |
 
 
 #### NamespacedSecretEnvVar
