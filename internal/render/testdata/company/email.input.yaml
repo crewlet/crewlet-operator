@@ -123,7 +123,7 @@ metadata:
 spec:
   companyRef:
     name: post
-  harness: Pi
+  harness: OpenCode
   model: openrouter/example/other
   webTools: Denied
   auth:

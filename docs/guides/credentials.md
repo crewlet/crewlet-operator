@@ -88,7 +88,7 @@ spec:
 
 A harness holds one sign-in and rotates nothing: a second key is a second
 provider, later in a seat's chain, which the seat falls back to while the
-first is out of its limits. Hermes, Pi and OpenCode take their model
+first is out of its limits. Hermes and OpenCode take their model
 provider's key in `env` instead, and a subscription's login is a headless
 token or a credential bundle ([A harness's login](#a-harnesss-login)).
 
@@ -157,7 +157,7 @@ the Seat as `Applied=False Invalid`.
 
 Every agent seat's executor is its harness's own run in a box, signed in
 by the provider the launch picked: the first of its executor chain that
-drives `ClaudeCode`, `Codex`, `QwenCode`, `OpenCode`, `Copilot`, `Grok`, `MuseCode`, `KimiCode`, `Hermes`, `Pi` or `AntigravityCLI`,
+drives `ClaudeCode`, `Codex`, `QwenCode`, `OpenCode`, `Copilot`, `Grok`, `MuseCode`, `KimiCode`, `Hermes` or `AntigravityCLI`,
 an `LLMProvider` or a platform provider ([Where a seat's executor runs](harnesses.md#where-a-seats-executor-runs)).
 The engine hands the run the provider's headless token or its
 `auth.apiKeySecretRef` key, under the variable its harness reads
@@ -165,7 +165,7 @@ The engine hands the run the provider's headless token or its
 AntigravityCLI's `GEMINI_API_KEY`,
 QwenCode's `OPENAI_API_KEY`, `COPILOT_GITHUB_TOKEN`, `XAI_API_KEY`, `META_API_KEY`,
 `KIMI_MODEL_API_KEY`), and the provider's whole
-`env`, beneath the seat's own variables: an OpenCode, Hermes or Pi provider's
+`env`, beneath the seat's own variables: an OpenCode or Hermes provider's
 model provider key, and a gateway's address (`ANTHROPIC_BASE_URL`) and the bearer
 token it takes (`ANTHROPIC_AUTH_TOKEN`), or a cloud switch and its region,
 which the run reaches its model through as the provider's other phases do.
@@ -205,7 +205,7 @@ way to the provider's instead, at the provider's address, unless the seat sets
 the address it is for. Every other variable of the provider's `env` is added
 beneath the seat's variables, so a seat variable of the same name wins.
 
-Hermes, Pi and OpenCode take a key per model provider, so there a seat's key
+Hermes and OpenCode take a key per model provider, so there a seat's key
 stands in place of its provider's for that model provider alone. The
 provider's login, which may hold several, stays in the box unless the seat sets
 a model provider's address as well as its key. It is then left out whole, and
@@ -227,7 +227,7 @@ A provider signs its harness in with a headless subscription token or with a
 credential bundle `crewlet llm export` wrote (for OpenCode, its exported
 login: [An OpenCode login in a bundle](harnesses.md#an-opencode-login-in-a-bundle)),
 each a Secret key; with `auth.mode: APIKey`, with the key of
-`auth.apiKeySecretRef`; or, for Hermes, Pi and OpenCode, with its model
+`auth.apiKeySecretRef`; or, for Hermes and OpenCode, with its model
 provider's key in `env`, which may never set the harness's own token or key
 variable, since `auth` owns it, nor a variable the engine sets to keep the
 harness inside its seat's home ([Signing in](harnesses.md#signing-in)):

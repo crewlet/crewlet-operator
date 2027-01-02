@@ -835,73 +835,6 @@ spec:
     image: <your registry>/crewlet-hermes@sha256:<digest>   # crewlet <commit>
 ```
 
-### Pi
-
-Crewlet drives the Pi Coding Agent 1.6.0 or later, npm's
-`@earendil-works/pi-coding-agent`, which runs on Node.js 22.19 or newer; its
-runner refuses a box with an older release by name. The engine image ships
-no Node.js, so this Dockerfile installs both in a stage of the node image
-that shares the engine image's Debian release, and keeps only the node
-binary and the package tree:
-
-```dockerfile
-# The engine image you run, by digest.
-ARG ENGINE_IMAGE
-
-# Node.js and pi are installed here, with the npm the engine image does not
-# ship: only the node binary and the installed package tree leave this stage.
-# npm checks each package against the integrity the registry records.
-FROM node:26.13.1-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc AS pi
-ARG PI_CODING_AGENT_VERSION=1.6.0
-RUN npm install --global --prefix /opt/pi "@earendil-works/pi-coding-agent@${PI_CODING_AGENT_VERSION}"
-
-FROM ${ENGINE_IMAGE}
-USER root
-# node links libatomic, which the engine image's Debian does not ship; the
-# engine image and the node stage share a Debian release, so its package fits.
-RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
-    && rm -rf /var/lib/apt/lists/*
-COPY --from=pi --chown=0:0 /usr/local/bin/node /usr/local/bin/node
-COPY --from=pi --chown=0:0 /opt/pi /opt/pi
-RUN ln -s /opt/pi/bin/pi /usr/local/bin/pi
-USER crewlet
-```
-
-Pin the newest `@earendil-works/pi-coding-agent` release, 1.6.0 or later,
-and the newest Node.js LTS release by digest. The package of the older
-`@mariozechner` scope is a different, frozen program. Pi's version and
-update checks are off on every call Crewlet makes (`PI_OFFLINE`), and the
-root filesystem is read-only anyway.
-
-Build it from the engine image, or from another image of
-[One image with a harness](tool-servers.md#one-image-with-a-harness),
-
-```bash
-docker build --build-arg ENGINE_IMAGE=<your registry>/crewlet@sha256:<digest> \
-  -t <your registry>/crewlet-pi:<crewlet commit> .
-```
-
-then check that pi runs in it as the engine's pod runs it, as uid 10001 on a
-read-only root, with an empty `HOME`, no capabilities and no network,
-
-```bash
-image=<your registry>/crewlet-pi:<crewlet commit>
-docker run --rm --read-only --network none --user 10001:10001 --cap-drop ALL \
-  --tmpfs /tmp:exec --tmpfs /home/crewlet:exec,uid=10001,gid=10001 -e HOME=/home/crewlet \
-  -e PI_OFFLINE=1 --entrypoint /usr/local/bin/pi "$image" --version
-```
-
-which passes when it prints `1.6.0`. A missing shared library shows here as
-node's `error while loading shared libraries`: `libatomic.so.1` is the one
-the engine image lacks. Then name it in the class:
-
-```yaml
-# EngineClass with-pi, excerpt
-spec:
-  engine:
-    image: <your registry>/crewlet-pi@sha256:<digest>   # crewlet <commit>
-```
-
 ### Antigravity CLI
 
 Antigravity CLI is Google's `agy`, one static binary per platform, which
@@ -993,8 +926,8 @@ a gateway, signs in with `env` alone:
 | `auth.tokenSecretRef` | a long-lived headless token the harness mints, such as the `CLAUDE_CODE_OAUTH_TOKEN` of `claude setup-token` | the harness is Claude Code, the one harness whose Crewlet profile names a token variable: it never needs refreshing |
 | `auth.credentialBundleSecretRef` | a bundle of the harness's login (its credential files, or for OpenCode the document `opencode auth export --standalone` prints), from `crewlet llm export <key>` on a machine where you logged in | any harness: none but Claude Code mints a token Crewlet hands on (for `QwenCode`, its Qwen subscription login, not measured against Qwen's service) |
 | `auth.mode: APIKey` with `auth.apiKeySecretRef` | the harness's metered API key | the harness's Crewlet profile names a key variable ([below](#a-metered-key)) |
-| `env`, with `auth.mode: Subscription` | the key of the model provider the harness runs on, in the variable the harness reads for it (`OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `NOUS_API_KEY`, ...) | the harness is Hermes, Pi or OpenCode: with its model provider's key in its environment, it needs no login |
-| `env`, with `auth.mode: Env` | what signs the harness in from its environment: for Claude Code a gateway's `ANTHROPIC_AUTH_TOKEN`, or a cloud provider's switch and that provider's credentials; for Copilot a GitHub token in `GH_TOKEN` or `GITHUB_TOKEN`; for Hermes, Pi and OpenCode their model provider's key | the harness reaches its model through a cloud provider or a gateway rather than on the vendor's own subscription or key ([below](#a-cloud-provider-or-a-gateway)) |
+| `env`, with `auth.mode: Subscription` | the key of the model provider the harness runs on, in the variable the harness reads for it (`OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `NOUS_API_KEY`, ...) | the harness is Hermes or OpenCode: with its model provider's key in its environment, it needs no login |
+| `env`, with `auth.mode: Env` | what signs the harness in from its environment: for Claude Code a gateway's `ANTHROPIC_AUTH_TOKEN`, or a cloud provider's switch and that provider's credentials; for Copilot a GitHub token in `GH_TOKEN` or `GITHUB_TOKEN`; for Hermes and OpenCode their model provider's key | the harness reaches its model through a cloud provider or a gateway rather than on the vendor's own subscription or key ([below](#a-cloud-provider-or-a-gateway)) |
 
 What each harness takes, in the engine the operator is tested against, Crewlet's
 `main` (Crewlet's profiles name the variables; a test holds the API's rules and this
@@ -1012,7 +945,6 @@ can fall behind it):
 | `KimiCode` | no | `KIMI_MODEL_API_KEY`, a Moonshot API key, beside the provider's `model` in `KIMI_MODEL_NAME` | no | no | yes | yes, on any sign-in |
 | `OpenCode` | no | no | yes | a key in `env` | yes | yes, on any sign-in |
 | `Hermes` | no | no | yes | a key in `env` | yes | yes, on any sign-in |
-| `Pi` | no | no | yes | a key in `env` | yes | yes, on any sign-in |
 | `AntigravityCLI` | no | `GEMINI_API_KEY`, a Gemini API key | no | no | yes: its Application Default Credentials, `.config/gcloud/application_default_credentials.json`, run with `AGY_ADC_AUTH` set | yes, on any sign-in |
 
 A provider names one of the two logins: given both, which login the harness acts
@@ -1023,7 +955,7 @@ profile names none, since it would reach nothing, so the API server
 refuses `tokenSecretRef` on any harness but `ClaudeCode` first. A
 Subscription provider that names neither is refused, with one exception:
 
-- **Hermes, Pi and OpenCode on a key in `env`.** Each fronts many model
+- **Hermes and OpenCode on a key in `env`.** Each fronts many model
   providers and reads each provider's key from that provider's own
   variable, so Crewlet's profile for it names no key variable and marks it
   as signing in through its environment: Crewlet passes the provider's `env`
@@ -1078,7 +1010,6 @@ its message and this table to the engine's lists:
 | `OPENCODE_CONFIG_DIR`, `OPENCODE_CONFIG_PROJECT_DISABLE` | `OpenCode` |
 | `KIMI_CODE_HOME` | `KimiCode` |
 | `HERMES_HOME` | `Hermes` |
-| `PI_CODING_AGENT_DIR` | `Pi` |
 
 Nor may `env` set `TZ`. The engine hands every harness it starts its own zone,
 the `TZ` of its pod where that names a zone it knows and `UTC` otherwise, and
@@ -1214,7 +1145,7 @@ whose box is seeded with the login
 
 ### Which `env` entries sign a harness in
 
-This is the sign-in of a Hermes, Pi or OpenCode provider in
+This is the sign-in of a Hermes or OpenCode provider in
 `auth.mode: Subscription` with neither a token nor a bundle, or in
 `auth.mode: Env`: a key in its `env`. Crewlet counts an entry as that sign-in only when its name says it
 holds a credential: one of its parts between underscores is, in any case,
@@ -1243,7 +1174,7 @@ seat pod too.
 billing the metered account: Claude Code on an Anthropic API key, Codex on an
 OpenAI one. Crewlet hands the key over in the variable the harness's profile
 names (the table above); where it names none the key would reach nothing, so
-the engine refuses the mode and the API server refuses it first. Hermes, Pi
+the engine refuses the mode and the API server refuses it first. Hermes
 and OpenCode take their model provider's key in `env` instead.
 
 ```yaml
@@ -1350,7 +1281,7 @@ does (the table above):
   names its profile lists. Both outrank the login Copilot keeps, so they are
   refused in `env` under `Subscription` and `APIKey`; under `APIKey` its key
   is `COPILOT_GITHUB_TOKEN`.
-- **Hermes, Pi and OpenCode** need their model provider's key under a name
+- **Hermes and OpenCode** need their model provider's key under a name
   Crewlet reads as a credential ([below](#which-env-entries-sign-a-harness-in)),
   as under `Subscription`, with no login of theirs beside it.
 - **Every other harness** is refused the mode: its Crewlet profile names nothing
@@ -1551,8 +1482,7 @@ The API admits each harness's own levels: `low`, `medium`, `high`, `xhigh` or
 `max` on `ClaudeCode`; `none`, `minimal`, `low`, `medium`, `high`, `xhigh`,
 `max`, `ultra` or `persistent` on `Codex`; `none`, `minimal`, `low`, `medium`,
 `high`, `xhigh` or `max` on `OpenCode`, `Copilot` and `Grok`; those and `ultra`
-on `Hermes`; `minimal` to `max` on `MuseCode`; `low` to `max` on `KimiCode`; `off`, `minimal`, `low`,
-`medium`, `high`, `xhigh` or `max` on `Pi`; and `none`, `low`, `medium`,
+on `Hermes`; `minimal` to `max` on `MuseCode`; `low` to `max` on `KimiCode`; and `none`, `low`, `medium`,
 `high`, `xhigh` or `max` on `AntigravityCLI`. `QwenCode` has no
 setting Crewlet passes, and refuses it. Crewlet also
 refuses a level a Claude model runs without, such as any level on
@@ -1710,7 +1640,7 @@ do:
   company's document: applied, it would log out every seat on that login,
   the data pod's included. Sign it in with
   `tokenSecretRef` (Claude Code), `auth.mode: APIKey` (a harness the table
-  above gives a key variable) or, for Hermes, Pi or OpenCode, its model
+  above gives a key variable) or, for Hermes or OpenCode, its model
   provider's key in `env`, or place the seat in `data`.
 
 ## Fleets
@@ -1773,15 +1703,14 @@ outside a box, with no tool of its own (no shell, no file reader, no tool
 server but the engine's own, which serves the person's Ask Crewlet tools). Any
 provider of a harness Crewlet can run that way may be Ask Crewlet's model, one
 the company's seats run on included, and those seats keep their own web tools.
-Today that is `ClaudeCode` or `Pi`: `Codex` keeps a shell its read-only sandbox
-only confines, `OpenCode`'s deny-all policy has not been measured to take its
-tools away, and no other harness has a measured way to turn its web tools off,
-so a provider of any of them is refused for Ask Crewlet though it may still run
-a seat. The model may also name a fleet (`kind: LLMFleet`), each of whose
+Today that is `ClaudeCode` or `OpenCode`: `Codex` keeps a patch tool that
+has no switch, and no other harness has a measured way to run with no tool of its
+own, so a provider of any of them is refused for Ask Crewlet though it may still
+run a seat. The model may also name a fleet (`kind: LLMFleet`), each of whose
 members is held to the same rule. Ask Crewlet runs its model in the engine's
 pod, as a seat's phases but the executor run. Where the class sets `boxPods`
-each answer has a box pod of its own instead, closed to the network, with the
-harness's own shell and files
+each answer on `ClaudeCode` has a box pod of its own instead, closed to
+the network, with the harness's own shell and files
 ([Box Pods](../reference/box-pods.md#guards-the-operator-owns)). Ask Crewlet is
 off until the model is set:
 
@@ -1846,7 +1775,7 @@ A provider may still turn its harness's web tools off for the seats on it
 with `webTools: Denied`, which renders as the entry's
 `overrides: {web_tools: denied}`. The API admits it only for a harness Crewlet
 can run with the web off: `ClaudeCode`, `Codex`, `OpenCode`, `Copilot`,
-`KimiCode`, `Pi` and `AntigravityCLI` (`Pi` has no web tool to turn off).
+`KimiCode` and `AntigravityCLI`.
 Every other harness's profile carries no measured web denial, and Crewlet
 refuses the setting.
 
@@ -1857,8 +1786,8 @@ link on a page it read or an address field of a record it read in Crewlet. It
 searches the web through one more run of its provider, the harness's own web
 search and no other tool, handed the query alone, whatever the provider's
 `webTools` says, and the search's tokens are charged to the turn. `ClaudeCode`
-has such a run; `Pi` does not, and Ask Crewlet on `Pi` reads pages but does not
-search. Crewlet's
+has such a run; `OpenCode` does not, and Ask Crewlet on `OpenCode` reads pages but
+does not search. Crewlet's
 [Ask Crewlet guide](https://github.com/crewlet/crewlet/blob/main/docs/guides/assistant.md#web-research)
 describes both.
 
@@ -1868,8 +1797,8 @@ needs the company's code, generated files to keep or hours of steps is one it
 proposes for one of the company's agent seats, which the person approves like
 any other change; the seat then does the work in its own box, with its own
 tools and budget. The images a person attaches to a question reach the model
-where its harness takes them: `ClaudeCode` does, `Pi` does not, and Ask Crewlet
-on `Pi` takes no image.
+where its harness takes them: `ClaudeCode` does, `OpenCode` does not, and Ask
+Crewlet on `OpenCode` takes no image.
 
 ## What v1alpha1 does not offer
 
@@ -1887,7 +1816,7 @@ write such a field can have the engine send the value anywhere. The operator
 puts no credential of the engine's own into its environment for the same
 reason ([Credential Positions](../concepts/credentials.md)); `tokenSecretRef`,
 `credentialBundleSecretRef`, `auth.mode: APIKey` and a key in `env` for
-Hermes, Pi or OpenCode take the login from a Secret instead.
+Hermes or OpenCode take the login from a Secret instead.
 
 ## See also
 

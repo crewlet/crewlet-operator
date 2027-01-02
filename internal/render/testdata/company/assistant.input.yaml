@@ -2,7 +2,7 @@
 # tools for any seat on it: Crewlet turns them off for Ask Crewlet's own run,
 # so the provider needs no webTools. Each person's Ask Crewlet has a daily
 # budget of its own, and the company's instructions keep answers brief, a
-# TL;DR first, in British spelling. A Pi provider beside it, on its model
+# TL;DR first, in British spelling. An OpenCode provider beside it, on its model
 # provider's key, turns its harness's web tools off for every run, which
 # renders as its entry's overrides.
 apiVersion: crewlet.ai/v1alpha1
@@ -47,11 +47,11 @@ spec:
 apiVersion: crewlet.ai/v1alpha1
 kind: LLMProvider
 metadata:
-  name: pi
+  name: opencode
 spec:
   companyRef:
     name: helm
-  harness: Pi
+  harness: OpenCode
   model: openrouter/anthropic/claude-sonnet-5
   webTools: Denied
   auth:

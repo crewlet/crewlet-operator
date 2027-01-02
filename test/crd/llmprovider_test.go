@@ -276,7 +276,7 @@ func TestLLMProviderSignInValidation(t *testing.T) {
 	// metered signs the provider in with auth mode APIKey on one key.
 	metered := v1.HarnessAuth{Mode: v1.HarnessAuthAPIKey, APIKeySecretRef: secretKey(providerName, apiKeyKey)}
 	// keyInEnv signs harness in to a subscription with no login of its own,
-	// its model provider's key in env: the route Crewlet's Hermes, Pi and
+	// its model provider's key in env: the route Crewlet's Hermes and
 	// OpenCode profiles document, as they name no key variable for the
 	// engine to fill.
 	keyInEnv := func(harness v1.Harness, key string) func(*v1.LLMProvider) {
@@ -427,18 +427,7 @@ func TestLLMProviderSignInValidation(t *testing.T) {
 				p.Spec.Auth = v1.HarnessAuth{CredentialBundleSecretRef: secretKey("copilot", "bundle")}
 			},
 		},
-		{
-			name:   "Pi on its model provider's key in env is accepted",
-			mutate: keyInEnv(v1.HarnessPi, envAnthropicKey),
-		},
-		{
-			name: "Pi on an exported login is accepted",
-			mutate: func(p *v1.LLMProvider) {
-				p.Spec.Model = modelViaAnthropic
-				p.Spec.Harness = v1.HarnessPi
-				p.Spec.Auth = v1.HarnessAuth{CredentialBundleSecretRef: secretKey("pi", "bundle")}
-			},
-		},
+
 		{
 			name:   "Hermes on its model provider's key in env is accepted",
 			mutate: keyInEnv(v1.HarnessHermes, "OPENROUTER_API_KEY"),
@@ -502,8 +491,8 @@ func TestLLMProviderSignInValidation(t *testing.T) {
 		},
 		{
 			// Crewlet compares a name's parts ignoring case.
-			name:   "Pi on a key in env under a lower-case name is accepted",
-			mutate: keyInEnv(v1.HarnessPi, "openrouter_api_key"),
+			name:   "Hermes on a key in env under a lower-case name is accepted",
+			mutate: keyInEnv(v1.HarnessHermes, "openrouter_api_key"),
 		},
 		{
 			// A name whose parts are KEY or TOKEN only inside a longer

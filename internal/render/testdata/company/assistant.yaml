@@ -23,19 +23,19 @@ providers:
       model: sonnet
       state_dir: /var/lib/crewlet/llm-harness/assistant
       timeout_seconds: 90
-    pi:
+    opencode:
       auth:
         mode: subscription
       env:
         OPENROUTER_API_KEY: ${K8S_OPENROUTER_API_KEY_A54OX7VM4MZL}
-      harness: pi
+      harness: opencode
       model: openrouter/anthropic/claude-sonnet-5
       overrides:
         web_tools: denied
-      state_dir: /var/lib/crewlet/llm-harness/pi
+      state_dir: /var/lib/crewlet/llm-harness/opencode
   llm_order:
   - assistant
-  - pi
+  - opencode
   sandbox:
     default_run_in: direct
     local:

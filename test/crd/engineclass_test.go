@@ -1362,7 +1362,7 @@ func TestPlatformLLMProviders(t *testing.T) {
 		}
 	}
 	// keyInEnv signs harness in with its model provider's key in env, as
-	// Hermes, Pi and OpenCode sign in.
+	// Hermes and OpenCode sign in.
 	keyInEnv := func(harness v1.Harness, name string) func(*v1.PlatformLLMProvider) {
 		return func(p *v1.PlatformLLMProvider) {
 			p.Harness = harness

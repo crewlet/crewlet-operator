@@ -17,7 +17,7 @@ import (
 // would restore it at each start and then refresh it on its own, beside the
 // data pod: a vendor that rotates refresh tokens retires the token the
 // others hold at each refresh, and logs the company out. A headless token
-// (tokenSecretRef), an API key, or the model provider's key a Hermes, Pi or
+// (tokenSecretRef), an API key, or the model provider's key a Hermes or
 // OpenCode reads from its env never refreshes, and is portable: a ${NAME}
 // every pod resolves from the fleet's encrypted store. Crewlet applies a
 // document that places such a seat in a seat pool, so the refusal is the
@@ -66,7 +66,7 @@ func (r *renderer) seatPodProviders(s *v1alpha1.Seat, pool string) {
 				"runs on LLMProvider %s%s, whose harness signs in with a credential bundle, and places the seat in seat pool %s: "+
 					"a seat pod keeps the login on a volume it loses at every start, restores the bundle each time and "+
 					"refreshes it on its own, which logs every pod out once the vendor rotates the refresh token. Sign "+
-					"the harness in with auth.tokenSecretRef (ClaudeCode), auth mode APIKey, or for Hermes, Pi or OpenCode "+
+					"the harness in with auth.tokenSecretRef (ClaudeCode), auth mode APIKey, or for Hermes or OpenCode "+
 					"its model provider's key in env, in place of the bundle, or place the seat in data",
 				link.provider, memberOf(link.fleet), pool))
 		}

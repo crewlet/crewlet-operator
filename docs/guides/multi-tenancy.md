@@ -104,7 +104,7 @@ signs in with a key alone: `auth.mode: APIKey` with `auth.apiKeySecretRef`;
 the gateway's `ANTHROPIC_BASE_URL` with the per-tenant token it issued in
 `ANTHROPIC_AUTH_TOKEN`
 ([A cloud provider or a gateway](harnesses.md#a-cloud-provider-or-a-gateway));
-or, for Hermes, Pi and OpenCode, their model provider's key in `env`. A
+or, for Hermes and OpenCode, their model provider's key in `env`. A
 subscription's headless token or login is one account's, which every tenant
 of the class would share, so the API refuses one there: it belongs on a
 tenant's own `LLMProvider`. A seat's executor run launched on a platform

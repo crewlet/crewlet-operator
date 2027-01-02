@@ -49,7 +49,7 @@ providers:
         mode: subscription
       env:
         OPENROUTER_API_KEY: ${K8S_OPENROUTER_API_KEY_A54OX7VM4MZL}
-      harness: pi
+      harness: opencode
       model: openrouter/example/other
       overrides:
         web_tools: denied

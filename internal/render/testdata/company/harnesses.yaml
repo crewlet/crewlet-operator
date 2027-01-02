@@ -41,21 +41,12 @@ providers:
       harness: opencode
       model: anthropic/claude-sonnet-5
       state_dir: /var/lib/crewlet/llm-harness/opencode
-    pi:
-      auth:
-        mode: subscription
-      env:
-        OPENROUTER_API_KEY: ${K8S_OPENROUTER_API_KEY_A54OX7VM4MZL}
-      harness: pi
-      model: openrouter/anthropic/claude-sonnet-5
-      state_dir: /var/lib/crewlet/llm-harness/pi
   llm_order:
   - claude-cli
   - claude-gateway
   - codex
   - hermes
   - opencode
-  - pi
   sandbox:
     commit_attribution: false
     default_run_in: direct
